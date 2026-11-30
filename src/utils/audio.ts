@@ -188,7 +188,28 @@ class AudioManager {
   }
 }
 
+export interface SpeakOptions {
+  /**
+   * Only set to true when the user explicitly requests interruption
+   * (e.g., Replay button, manual rank/question switch). Defaults to false
+   * so ongoing praise/feedback is never cut off.
+   */
+  interrupt?: boolean;
+  /**
+   * Invoked once after the utterance finishes (utterance.onend + postEndDelayMs)
+   * or when the safety fallback timer elapses. Not invoked if aborted via stop().
+   */
+  onComplete?: () => void;
+  /** Silence gap in ms after utterance.onend before calling onComplete. Default: 0. */
+  postEndDelayMs?: number;
+  /** Maximum safety timeout in ms in case browser TTS is muted, unsupported, or stalls. Default: 4500. */
+  fallbackTimeoutMs?: number;
+}
+
 class VoiceManager {
+  private activeUtterances = new Set<SpeechSynthesisUtterance>();
+  private activeAborts = new Set<() => void>();
+
   constructor() {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.onvoiceschanged = () => {
@@ -197,10 +218,95 @@ class VoiceManager {
     }
   }
 
-  speak(text: string, lang: 'en-US' | 'id-ID' = 'en-US'): void {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  /**
+   * Speaks text via Web Speech API. Returns an abort function that cancels only
+   * the pending onComplete callback/timers for this call (without calling speechSynthesis.cancel()).
+   */
+  speak(
+    text: string,
+    lang: 'en-US' | 'id-ID' = 'en-US',
+    options: SpeakOptions = {},
+  ): () => void {
+    const {
+      interrupt = false,
+      onComplete,
+      postEndDelayMs = 0,
+      fallbackTimeoutMs = 4500,
+    } = options;
+
+    if (interrupt) {
+      this.stop();
+    }
+
+    let settled = false;
+    let aborted = false;
+    let fallbackTimer: number | null = null;
+    let postEndTimer: number | null = null;
+
+    const clearTimers = () => {
+      if (fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      if (postEndTimer !== null) {
+        window.clearTimeout(postEndTimer);
+        postEndTimer = null;
+      }
+    };
+
+    const abort = () => {
+      aborted = true;
+      settled = true;
+      clearTimers();
+      this.activeAborts.delete(abort);
+    };
+
+    this.activeAborts.add(abort);
+
+    const finish = (delayMs: number) => {
+      if (settled || aborted) return;
+      settled = true;
+      if (fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      if (!onComplete) {
+        this.activeAborts.delete(abort);
+        return;
+      }
+      if (delayMs > 0) {
+        postEndTimer = window.setTimeout(() => {
+          postEndTimer = null;
+          this.activeAborts.delete(abort);
+          if (!aborted) {
+            onComplete();
+          }
+        }, delayMs);
+      } else {
+        this.activeAborts.delete(abort);
+        onComplete();
+      }
+    };
+
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      if (onComplete) {
+        fallbackTimer = globalThis.setTimeout(
+          () => finish(0),
+          Math.min(fallbackTimeoutMs, 600),
+        ) as unknown as number;
+      } else {
+        this.activeAborts.delete(abort);
+      }
+      return abort;
+    }
+
+    if (onComplete) {
+      fallbackTimer = window.setTimeout(() => {
+        finish(0);
+      }, fallbackTimeoutMs);
+    }
+
     try {
-      window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = lang;
       utter.rate = lang.startsWith('en') ? 0.92 : 0.98;
@@ -212,13 +318,42 @@ class VoiceManager {
         const match = voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
         if (match) utter.voice = match;
       }
+
+      // Retain reference until utterance ends to prevent Chromium GC from dropping onend
+      this.activeUtterances.add(utter);
+
+      utter.onend = () => {
+        this.activeUtterances.delete(utter);
+        finish(postEndDelayMs);
+      };
+
+      utter.onerror = (ev) => {
+        this.activeUtterances.delete(utter);
+        if (aborted || ev.error === 'canceled' || ev.error === 'interrupted') {
+          abort();
+          return;
+        }
+        finish(Math.max(postEndDelayMs, 400));
+      };
+
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
       window.speechSynthesis.speak(utter);
     } catch {
-      // Ignore synthesis errors
+      finish(Math.max(postEndDelayMs, 400));
     }
+
+    return abort;
   }
 
   stop(): void {
+    for (const abort of Array.from(this.activeAborts)) {
+      abort();
+    }
+    this.activeAborts.clear();
+    this.activeUtterances.clear();
+
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();

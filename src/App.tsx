@@ -301,6 +301,7 @@ export default function App() {
     VoiceMgr.speak(
       `Rank switched to ${rankName} star ${star}! Until evolved into ${uMeta.title}!`,
       'en-US',
+      { interrupt: true },
     );
   };
 

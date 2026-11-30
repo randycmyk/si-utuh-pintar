@@ -81,6 +81,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
 
   const [hearts, setHearts] = useState(buffs.maxHearts);
   const [locked, setLocked] = useState(false);
+  const [feedbackSpeaking, setFeedbackSpeaking] = useState(false);
   const [showIndoHelp, setShowIndoHelp] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string; shield?: boolean } | null>(
     null,
@@ -103,7 +104,19 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
   );
 
   const recognitionRef = useRef<SpeechRecognitionInstanceLike | null>(null);
-  const timerRef = useRef<number | null>(null);
+  const cancelPendingVoiceRef = useRef<(() => void) | null>(null);
+  const coinSfxTimerRef = useRef<number | null>(null);
+
+  const clearPendingVoiceCallback = () => {
+    if (cancelPendingVoiceRef.current) {
+      cancelPendingVoiceRef.current();
+      cancelPendingVoiceRef.current = null;
+    }
+    if (coinSfxTimerRef.current !== null) {
+      window.clearTimeout(coinSfxTimerRef.current);
+      coinSfxTimerRef.current = null;
+    }
+  };
 
   const stopSpeechRecognition = () => {
     if (recognitionRef.current) {
@@ -120,13 +133,11 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
   // Initialize lesson whenever lessonIdx, mission, rankIndex, or star changes
   useEffect(() => {
     stopSpeechRecognition();
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
+    clearPendingVoiceCallback();
 
     setHearts(buffs.maxHearts);
     setLocked(false);
+    setFeedbackSpeaking(false);
     setShowIndoHelp(false);
     setFeedback(null);
     setSelectedIndices([]);
@@ -158,14 +169,12 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
       setMicTranscript('Press the microphone and read the correct sentence clearly!');
     }
 
-    VoiceMgr.speak(lesson.npc, 'en-US');
+    // Never cancel ongoing speech when a new question appears
+    VoiceMgr.speak(lesson.npc, 'en-US', { interrupt: false });
 
     return () => {
       stopSpeechRecognition();
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
+      clearPendingVoiceCallback();
     };
   }, [lessonIdx, mission, rankIndex, star, mode, lesson, buffs.maxHearts]);
 
@@ -177,14 +186,18 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
   const shieldReady = buffs.hasMistakeShield && !missionShieldUsed;
 
   const handleAnswerResult = (isCorrect: boolean, customErrorMsg?: string) => {
-    if (locked) return;
+    if (locked || feedbackSpeaking) return;
 
     if (isCorrect) {
       setLocked(true);
       stopSpeechRecognition();
+      clearPendingVoiceCallback();
       const awarded = onAwardLessonCoins(5);
       AudioMgr.playSFX('correct');
-      window.setTimeout(() => AudioMgr.playSFX('coin'), 220);
+      coinSfxTimerRef.current = window.setTimeout(() => {
+        coinSfxTimerRef.current = null;
+        AudioMgr.playSFX('coin');
+      }, 220);
 
       const bonusSuffix = buffs.coinBonusPct > 0 ? ` (+${buffs.coinBonusPct}% buff)` : '';
       setFeedback({ ok: true, text: `Correct! +${awarded} LexBux!${bonusSuffix}` });
@@ -194,26 +207,49 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
         `Great job, Kenzo! Plus ${awarded} LexBux!`,
         'Fantastic answer! Keep going!',
       ];
-      VoiceMgr.speak(praises[lessonIdx % praises.length], 'en-US');
 
-      timerRef.current = window.setTimeout(() => {
-        if (lessonIdx < mission.lessons.length - 1) {
-          onAdvanceLesson(lessonIdx + 1);
-        } else {
-          onMissionComplete();
-        }
-      }, 1450);
+      cancelPendingVoiceRef.current = VoiceMgr.speak(
+        praises[lessonIdx % praises.length],
+        'en-US',
+        {
+          interrupt: false,
+          postEndDelayMs: 400,
+          fallbackTimeoutMs: 4500,
+          onComplete: () => {
+            cancelPendingVoiceRef.current = null;
+            if (lessonIdx < mission.lessons.length - 1) {
+              onAdvanceLesson(lessonIdx + 1);
+            } else {
+              onMissionComplete();
+            }
+          },
+        },
+      );
     } else {
       // Check Accessory Mistake Shield first!
       if (shieldReady) {
         onUseMistakeShield();
         AudioMgr.playSFX('evolve');
+        setFeedbackSpeaking(true);
         setFeedback({
           ok: false,
           shield: true,
           text: 'Perisai Kesalahan aktif! Nyawa tetap utuh — coba jawab lagi!',
         });
-        VoiceMgr.speak('Mistake shield activated! No heart lost. Try again, Kenzo!', 'en-US');
+        clearPendingVoiceCallback();
+        cancelPendingVoiceRef.current = VoiceMgr.speak(
+          'Mistake shield activated! No heart lost. Try again, Kenzo!',
+          'en-US',
+          {
+            interrupt: false,
+            postEndDelayMs: 400,
+            fallbackTimeoutMs: 4500,
+            onComplete: () => {
+              cancelPendingVoiceRef.current = null;
+              setFeedbackSpeaking(false);
+            },
+          },
+        );
         return;
       }
 
@@ -223,51 +259,84 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
       AudioMgr.playSFX('wrong');
 
       if (nextHearts >= 2) {
+        setFeedbackSpeaking(true);
         setFeedback({
           ok: false,
           text: customErrorMsg || 'Not quite right! You lost 1 heart. Try again!',
         });
-        VoiceMgr.speak('Oops! That is not quite right. You lost one heart. Try again!', 'en-US');
+        clearPendingVoiceCallback();
+        cancelPendingVoiceRef.current = VoiceMgr.speak(
+          'Oops! That is not quite right. You lost one heart. Try again!',
+          'en-US',
+          {
+            interrupt: false,
+            postEndDelayMs: 400,
+            fallbackTimeoutMs: 4500,
+            onComplete: () => {
+              cancelPendingVoiceRef.current = null;
+              setFeedbackSpeaking(false);
+            },
+          },
+        );
       } else if (nextHearts === 1) {
+        setFeedbackSpeaking(true);
         setFeedback({
           ok: false,
           text: '1 heart left! You can do it! Tap glowing Until for a hint!',
         });
-        VoiceMgr.speak(
+        clearPendingVoiceCallback();
+        cancelPendingVoiceRef.current = VoiceMgr.speak(
           'Careful, Kenzo! Only one heart left! You can do it! Tap Until if you need help.',
           'en-US',
+          {
+            interrupt: false,
+            postEndDelayMs: 400,
+            fallbackTimeoutMs: 4500,
+            onComplete: () => {
+              cancelPendingVoiceRef.current = null;
+              setFeedbackSpeaking(false);
+            },
+          },
         );
       } else {
         setLocked(true);
         stopSpeechRecognition();
+        clearPendingVoiceCallback();
         setFeedback({
           ok: false,
           text: 'Out of hearts! Resetting this lesson so you can master it!',
         });
-        VoiceMgr.speak(
+        cancelPendingVoiceRef.current = VoiceMgr.speak(
           'Oh no! You ran out of hearts. Do not give up! Let us try this lesson again.',
           'en-US',
+          {
+            interrupt: false,
+            postEndDelayMs: 400,
+            fallbackTimeoutMs: 4500,
+            onComplete: () => {
+              cancelPendingVoiceRef.current = null;
+              setHearts(buffs.maxHearts);
+              setLocked(false);
+              setFeedbackSpeaking(false);
+              setShowIndoHelp(false);
+              setFeedback(null);
+              setSelectedIndices([]);
+              setTypedValue('');
+              setSelectedSimIdx(-1);
+              VoiceMgr.speak(lesson.npc, 'en-US', { interrupt: false });
+            },
+          },
         );
-        timerRef.current = window.setTimeout(() => {
-          setHearts(buffs.maxHearts);
-          setLocked(false);
-          setShowIndoHelp(false);
-          setFeedback(null);
-          setSelectedIndices([]);
-          setTypedValue('');
-          setSelectedSimIdx(-1);
-          VoiceMgr.speak(lesson.npc, 'en-US');
-        }, 2100);
       }
     }
   };
 
   const handleCheckBlocks = () => {
-    if (locked) return;
+    if (locked || feedbackSpeaking) return;
     const userWords = selectedIndices.map((idx) => shuffledWords[idx]);
     if (userWords.length === 0) {
       setFeedback({ ok: false, text: 'Please select word blocks first!' });
-      VoiceMgr.speak('Please pick some word blocks first!', 'en-US');
+      VoiceMgr.speak('Please pick some word blocks first!', 'en-US', { interrupt: false });
       return;
     }
     const ok = normalizeSentence(userWords.join(' ')) === normalizeSentence(lesson.answer.join(' '));
@@ -276,11 +345,11 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
 
   const handleSubmitTyping = (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (locked) return;
+    if (locked || feedbackSpeaking) return;
     const typed = normalizeSentence(typedValue);
     if (!typed) {
       setFeedback({ ok: false, text: 'Please type your English answer first!' });
-      VoiceMgr.speak('Please type your English sentence first!', 'en-US');
+      VoiceMgr.speak('Please type your English sentence first!', 'en-US', { interrupt: false });
       return;
     }
     const expected = normalizeSentence(lesson.answer.join(' '));
@@ -288,7 +357,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
   };
 
   const evaluateSpokenText = (transcript: string) => {
-    if (locked) return;
+    if (locked || feedbackSpeaking) return;
     const target = lesson.answer.join(' ');
     setMicTranscript(`You said: "${transcript}"`);
     const score = sentenceMatchScore(transcript, target);
@@ -300,7 +369,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
   };
 
   const handleMicClick = () => {
-    if (locked) return;
+    if (locked || feedbackSpeaking) return;
     if (isListening) {
       stopSpeechRecognition();
       return;
@@ -375,7 +444,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
   };
 
   const handleSimulateVoice = () => {
-    if (locked) return;
+    if (locked || feedbackSpeaking) return;
     if (selectedSimIdx < 0 || !speechOptions[selectedSimIdx]) {
       AudioMgr.playSFX('wrong');
       setMicTranscript('Tap 1 of the 3 options above first, then click Simulate Mic!');
@@ -392,7 +461,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
       onUseUntilHint();
     }
     setShowIndoHelp(true);
-    VoiceMgr.speak(lesson.indoHelp, 'id-ID');
+    VoiceMgr.speak(lesson.indoHelp, 'id-ID', { interrupt: false });
   };
 
   const blocksHint =
@@ -487,6 +556,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
             onClick={() => {
               AudioMgr.playSFX('click');
               stopSpeechRecognition();
+              clearPendingVoiceCallback();
               onClose();
             }}
             aria-label="Close Dialog"
@@ -507,11 +577,19 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
         </div>
         <button
           type="button"
+          disabled={locked}
           onClick={() => {
+            if (locked) return;
             AudioMgr.playSFX('click');
-            VoiceMgr.speak(lesson.npc, 'en-US');
+            clearPendingVoiceCallback();
+            setFeedbackSpeaking(false);
+            VoiceMgr.speak(lesson.npc, 'en-US', { interrupt: true });
           }}
-          className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-extrabold text-white shadow-[0_2px_0_#1e40af] transition-transform hover:bg-blue-500 active:translate-y-0.5"
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-extrabold text-white shadow-[0_2px_0_#1e40af] transition-transform ${
+            locked
+              ? 'cursor-not-allowed opacity-50'
+              : 'cursor-pointer hover:bg-blue-500 active:translate-y-0.5'
+          }`}
         >
           <Volume2 className="h-3.5 w-3.5" />
           <span>Replay</span>
@@ -628,8 +706,13 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
             </button>
             <button
               type="button"
+              disabled={locked || feedbackSpeaking}
               onClick={handleCheckBlocks}
-              className="inline-flex flex-[2] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-[0_3px_0_#047857] transition-transform hover:brightness-105 active:translate-y-0.5"
+              className={`inline-flex flex-[2] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-[0_3px_0_#047857] transition-transform ${
+                locked || feedbackSpeaking
+                  ? 'cursor-not-allowed opacity-60'
+                  : 'cursor-pointer hover:brightness-105 active:translate-y-0.5'
+              }`}
             >
               <Check className="h-4 w-4" />
               <span>Check Answer</span>
@@ -676,7 +759,12 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
             </button>
             <button
               type="submit"
-              className="inline-flex flex-[2] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-[0_3px_0_#047857] transition-transform hover:brightness-105 active:translate-y-0.5"
+              disabled={locked || feedbackSpeaking}
+              className={`inline-flex flex-[2] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-600 px-4 py-2.5 text-sm font-extrabold text-white shadow-[0_3px_0_#047857] transition-transform ${
+                locked || feedbackSpeaking
+                  ? 'cursor-not-allowed opacity-60'
+                  : 'cursor-pointer hover:brightness-105 active:translate-y-0.5'
+              }`}
             >
               <Check className="h-4 w-4" />
               <span>Submit Reply</span>
@@ -719,11 +807,14 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
 
           <button
             type="button"
+            disabled={locked || feedbackSpeaking}
             onClick={handleMicClick}
-            className={`flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-extrabold text-white transition-transform active:translate-y-0.5 ${
-              isListening
-                ? 'animate-mic-pulse bg-gradient-to-b from-rose-500 to-rose-700 shadow-[0_4px_0_#881337]'
-                : 'bg-gradient-to-b from-pink-500 to-pink-700 shadow-[0_4px_0_#831843] hover:brightness-105'
+            className={`flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-extrabold text-white transition-transform ${
+              locked || feedbackSpeaking
+                ? 'cursor-not-allowed bg-pink-700/60 opacity-60'
+                : isListening
+                  ? 'animate-mic-pulse cursor-pointer bg-gradient-to-b from-rose-500 to-rose-700 shadow-[0_4px_0_#881337] active:translate-y-0.5'
+                  : 'cursor-pointer bg-gradient-to-b from-pink-500 to-pink-700 shadow-[0_4px_0_#831843] hover:brightness-105 active:translate-y-0.5'
             }`}
           >
             {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
@@ -738,8 +829,13 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
             <span>No mic on device? Select an option above, then:</span>
             <button
               type="button"
+              disabled={locked || feedbackSpeaking}
               onClick={handleSimulateVoice}
-              className="shrink-0 cursor-pointer rounded-lg bg-slate-700 px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-slate-600"
+              className={`shrink-0 rounded-lg bg-slate-700 px-3 py-1.5 text-[11px] font-extrabold text-white ${
+                locked || feedbackSpeaking
+                  ? 'cursor-not-allowed opacity-50'
+                  : 'cursor-pointer hover:bg-slate-600'
+              }`}
             >
               Simulate Mic
             </button>
