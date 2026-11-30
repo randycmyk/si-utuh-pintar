@@ -15,6 +15,7 @@ import {
   WORLD_W,
 } from '../types/game';
 import { AudioMgr } from '../utils/audio';
+import { computeActiveBuffs } from '../utils/buffs';
 
 export interface WorldViewportHandle {
   spawnBurst: (target: 'until' | 'bridge' | 'chest', color: string, count?: number) => void;
@@ -275,9 +276,11 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
           const mag = Math.hypot(ix, iy);
           if (mag > 0.08) {
+            const activeBuffs = computeActiveBuffs(st.equippedLoadout, st.rankIndex);
+            const effectiveSpeed = player.speed * (1 + activeBuffs.speedBonusPct / 100);
             const norm = mag > 1 ? 1 / mag : 1;
-            const vx = ix * norm * player.speed;
-            const vy = iy * norm * player.speed;
+            const vx = ix * norm * effectiveSpeed;
+            const vy = iy * norm * effectiveSpeed;
             const nx = player.x + vx * dt;
             const ny = player.y + vy * dt;
 
@@ -285,11 +288,22 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             if (!isBlocked(player.x, ny)) player.y = ny;
 
             player.facingX = ix;
-            player.walkPhase += dt * 11;
+            player.walkPhase += dt * (11 * (1 + activeBuffs.speedBonusPct / 200));
             player.stepTimer += dt;
-            if (player.stepTimer > 0.32) {
+            if (player.stepTimer > 0.32 / (1 + activeBuffs.speedBonusPct / 180)) {
               player.stepTimer = 0;
               AudioMgr.playSFX('step');
+              if (st.equippedLoadout.shoes === 'shoes_rocket') {
+                particlesRef.current.push({
+                  x: player.x + (Math.random() - 0.5) * 10,
+                  y: player.y + 18,
+                  vx: -vx * 0.25 + (Math.random() - 0.5) * 20,
+                  vy: -vy * 0.25 + (Math.random() - 0.5) * 20,
+                  life: 0.35,
+                  color: Math.random() > 0.5 ? '#38BDF8' : '#FACC15',
+                  size: 4,
+                });
+              }
             }
           } else {
             player.walkPhase = 0;
@@ -372,7 +386,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           roamingBots,
           particles: particlesRef.current,
           rankIndex: st.rankIndex,
-          equippedItems: st.equippedItems,
+          equippedLoadout: st.equippedLoadout,
           bridgeRepaired: st.bridgeRepaired,
           chestOpened: st.chestOpened,
         });

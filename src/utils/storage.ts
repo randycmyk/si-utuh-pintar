@@ -1,4 +1,9 @@
-import { InputMode, PersistedGameState, STORAGE_KEY } from '../types/game';
+import {
+  EquippedLoadout,
+  InputMode,
+  PersistedGameState,
+  STORAGE_KEY,
+} from '../types/game';
 
 export function getTodayStr(): string {
   const d = new Date();
@@ -11,6 +16,15 @@ export function getYesterdayStr(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+export function defaultLoadout(): EquippedLoadout {
+  return {
+    hat: null,
+    outfit: null,
+    shoes: null,
+    accessory: null,
+  };
+}
+
 export function defaultState(): PersistedGameState {
   const today = getTodayStr();
   return {
@@ -18,9 +32,13 @@ export function defaultState(): PersistedGameState {
     star: 1,
     missionsInStar: 0,
     totalMissions: 0,
+    activeLessonIdx: 0,
+    missionMistakes: 0,
+    missionShieldUsed: false,
+    missionHintsUsed: 0,
     coins: 60,
     ownedItems: [],
-    equippedItems: { cap: false, visor: false, cape: false, sword: false },
+    equippedLoadout: defaultLoadout(),
     dailyCount: 0,
     dailyDate: today,
     lastPlayedDate: today,
@@ -38,11 +56,38 @@ export function loadState(): PersistedGameState {
   try {
     const raw =
       localStorage.getItem(STORAGE_KEY) || localStorage.getItem('si_utuh_pintar_v1_state');
-    const st: PersistedGameState = raw
-      ? { ...defaultState(), ...JSON.parse(raw) }
-      : defaultState();
-    if (!st.equippedItems) {
-      st.equippedItems = { cap: false, visor: false, cape: false, sword: false };
+    const parsed = raw ? JSON.parse(raw) : null;
+    const st: PersistedGameState = parsed ? { ...defaultState(), ...parsed } : defaultState();
+
+    // Migrate legacy boolean equippedItems -> slot-based equippedLoadout
+    if (!parsed?.equippedLoadout) {
+      const legacy = parsed?.equippedItems as
+        | { cap?: boolean; visor?: boolean; cape?: boolean; sword?: boolean }
+        | undefined;
+      st.equippedLoadout = {
+        hat: legacy?.cap ? 'cap' : null,
+        outfit: legacy?.cape ? 'cape' : null,
+        shoes: null,
+        accessory: legacy?.sword ? 'sword' : legacy?.visor ? 'visor' : null,
+      };
+    } else {
+      st.equippedLoadout = {
+        ...defaultLoadout(),
+        ...parsed.equippedLoadout,
+      };
+    }
+
+    if (typeof st.activeLessonIdx !== 'number' || st.activeLessonIdx < 0 || st.activeLessonIdx > 9) {
+      st.activeLessonIdx = 0;
+    }
+    if (typeof st.missionMistakes !== 'number' || st.missionMistakes < 0) {
+      st.missionMistakes = 0;
+    }
+    if (typeof st.missionHintsUsed !== 'number' || st.missionHintsUsed < 0) {
+      st.missionHintsUsed = 0;
+    }
+    if (typeof st.missionShieldUsed !== 'boolean') {
+      st.missionShieldUsed = false;
     }
 
     const today = getTodayStr();

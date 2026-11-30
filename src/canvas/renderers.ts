@@ -1,7 +1,7 @@
 import {
   BRIDGE,
   CHEST,
-  EquippedItems,
+  EquippedLoadout,
   NPCEntity,
   Particle,
   RIVER,
@@ -19,7 +19,7 @@ export function drawKenzo(
   scale: number,
   walkPhase: number,
   facingX: number,
-  equipped: EquippedItems,
+  loadout: EquippedLoadout,
 ): void {
   ctx.save();
   ctx.translate(x, y);
@@ -29,12 +29,29 @@ export function drawKenzo(
   const legSwing = Math.sin(walkPhase) * 6;
   const armSwing = -Math.sin(walkPhase) * 5;
 
+  // Ground shadow
   ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
   ctx.beginPath();
   ctx.ellipse(0, 22, 16, 7, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  if (equipped.cape) {
+  // ACCESSORY: Explorer Backpack (behind torso)
+  if (loadout.accessory === 'acc_pack') {
+    ctx.fillStyle = '#B45309';
+    ctx.beginPath();
+    ctx.roundRect(-14, -12 - bob, 28, 19, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#78350F';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.arc(12, -8 - bob, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // OUTFIT: Hero Cape Suit (flowing red cape behind torso)
+  if (loadout.outfit === 'cape') {
     ctx.fillStyle = '#DC2626';
     ctx.beginPath();
     ctx.moveTo(-12, -10 - bob);
@@ -48,21 +65,67 @@ export function drawKenzo(
     ctx.stroke();
   }
 
-  ctx.fillStyle = '#1E293B';
+  // Legs
+  ctx.fillStyle = loadout.outfit === 'outfit_cyber' ? '#475569' : '#1E293B';
   ctx.fillRect(-10, 6 - bob + legSwing * 0.4, 8, 13);
   ctx.fillRect(2, 6 - bob - legSwing * 0.4, 8, 13);
-  ctx.fillStyle = '#EF4444';
-  ctx.fillRect(-11, 17 - bob + legSwing * 0.4, 9, 5);
-  ctx.fillRect(2, 17 - bob - legSwing * 0.4, 9, 5);
 
+  // SHOES (Default vs Sprint / Turbo / Rocket Jet-Boots)
+  const leftShoeY = 17 - bob + legSwing * 0.4;
+  const rightShoeY = 17 - bob - legSwing * 0.4;
+  if (loadout.shoes === 'shoes_rocket') {
+    // Hyper Gold Jet-Boots with glowing jet flames
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(-11.5, leftShoeY - 1, 9.5, 6);
+    ctx.fillRect(2, rightShoeY - 1, 9.5, 6);
+    ctx.fillStyle = '#92400E';
+    ctx.fillRect(-11.5, leftShoeY + 3.5, 9.5, 2);
+    ctx.fillRect(2, rightShoeY + 3.5, 9.5, 2);
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillRect(-9, leftShoeY + 5, 4, 3);
+    ctx.fillRect(4.5, rightShoeY + 5, 4, 3);
+  } else if (loadout.shoes === 'shoes_turbo') {
+    // Turbo Sky Boots
+    ctx.fillStyle = '#0EA5E9';
+    ctx.fillRect(-11, leftShoeY - 1, 9, 6);
+    ctx.fillRect(2, rightShoeY - 1, 9, 6);
+    ctx.fillStyle = '#E0F2FE';
+    ctx.fillRect(-11, leftShoeY + 3.5, 9, 2);
+    ctx.fillRect(2, rightShoeY + 3.5, 9, 2);
+    ctx.fillStyle = '#FEF08A';
+    ctx.fillRect(-12.5, leftShoeY, 2, 2.5);
+    ctx.fillRect(10.5, rightShoeY, 2, 2.5);
+  } else if (loadout.shoes === 'shoes_sprint') {
+    // Crimson Sprint Shoes with crisp white sole
+    ctx.fillStyle = '#EF4444';
+    ctx.fillRect(-11, leftShoeY, 9.5, 5);
+    ctx.fillRect(2, rightShoeY, 9.5, 5);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(-11, leftShoeY + 3.5, 9.5, 1.8);
+    ctx.fillRect(2, rightShoeY + 3.5, 9.5, 1.8);
+  } else {
+    // Default shoes
+    ctx.fillStyle = '#EF4444';
+    ctx.fillRect(-11, leftShoeY, 9, 5);
+    ctx.fillRect(2, rightShoeY, 9, 5);
+  }
+
+  // Arms & Sleeves
   ctx.fillStyle = '#FFCC99';
   ctx.fillRect(-17, -9 - bob + armSwing * 0.4, 6, 15);
   ctx.fillRect(11, -9 - bob - armSwing * 0.4, 6, 15);
-  ctx.fillStyle = '#1D4ED8';
+  const sleeveColor =
+    loadout.outfit === 'outfit_scout'
+      ? '#15803D'
+      : loadout.outfit === 'outfit_cyber'
+        ? '#CBD5E1'
+        : '#1D4ED8';
+  ctx.fillStyle = sleeveColor;
   ctx.fillRect(-17, -11 - bob + armSwing * 0.4, 6, 7);
   ctx.fillRect(11, -11 - bob - armSwing * 0.4, 6, 7);
 
-  if (equipped.sword) {
+  // ACCESSORY: Golden Hero Blade
+  if (loadout.accessory === 'sword') {
     ctx.save();
     ctx.translate(15, 2 - bob - armSwing * 0.4);
     ctx.rotate(-0.45);
@@ -77,32 +140,69 @@ export function drawKenzo(
     ctx.restore();
   }
 
-  ctx.fillStyle = '#2563EB';
-  ctx.fillRect(-11, -12 - bob, 22, 20);
-  ctx.strokeStyle = '#1E3A8A';
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(-11, -12 - bob, 22, 20);
+  // Torso / Outfit
+  if (loadout.outfit === 'outfit_scout') {
+    ctx.fillStyle = '#15803D';
+    ctx.fillRect(-11, -12 - bob, 22, 20);
+    ctx.strokeStyle = '#14532D';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(-11, -12 - bob, 22, 20);
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillRect(-8, 1 - bob, 5, 4);
+    ctx.fillRect(3, 1 - bob, 5, 4);
+    ctx.fillStyle = '#FACC15';
+    ctx.font = '900 11px "Fredoka", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('K', 0, -5 - bob);
+  } else if (loadout.outfit === 'outfit_cyber') {
+    ctx.fillStyle = '#CBD5E1';
+    ctx.fillRect(-11.5, -12 - bob, 23, 20);
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(-11.5, -12 - bob, 23, 20);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(-11, -11.5 - bob, 22, 3);
+    ctx.fillRect(-10, 4.5 - bob, 20, 2.5);
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.moveTo(0, -7 - bob);
+    ctx.lineTo(4.5, -2.5 - bob);
+    ctx.lineTo(0, 2 - bob);
+    ctx.lineTo(-4.5, -2.5 - bob);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.fillStyle = '#2563EB';
+    ctx.fillRect(-11, -12 - bob, 22, 20);
+    ctx.strokeStyle = '#1E3A8A';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(-11, -12 - bob, 22, 20);
 
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 15px "Fredoka", Arial, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('K', 0, -1.5 - bob);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '900 15px "Fredoka", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('K', 0, -1.5 - bob);
+  }
 
+  // Head
   ctx.fillStyle = '#FFCC99';
   ctx.fillRect(-11, -33 - bob, 22, 21);
   ctx.strokeStyle = '#D97706';
   ctx.lineWidth = 1.2;
   ctx.strokeRect(-11, -33 - bob, 22, 21);
 
+  // Hair
   ctx.fillStyle = '#3E2723';
   ctx.fillRect(-12, -36 - bob, 24, 8);
   ctx.fillRect(-12, -32 - bob, 4, 8);
   ctx.fillRect(8, -32 - bob, 4, 8);
   ctx.fillRect(-5, -39 - bob, 10, 4);
 
+  // Eyes or Cyber Visor
   const eyeShift = facingX > 0.2 ? 1.5 : facingX < -0.2 ? -1.5 : 0;
-  if (equipped.visor) {
+  if (loadout.accessory === 'visor') {
     ctx.fillStyle = '#0F172A';
     ctx.fillRect(-10, -25 - bob, 20, 7);
     ctx.fillStyle = '#22D3EE';
@@ -118,19 +218,47 @@ export function drawKenzo(
     ctx.fillRect(3.3 + eyeShift, -23.5 - bob, 1.5, 1.5);
   }
 
+  // Smile
   ctx.strokeStyle = '#7C2D12';
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.arc(eyeShift * 0.5, -17.5 - bob, 4, 0.15 * Math.PI, 0.85 * Math.PI);
   ctx.stroke();
 
-  if (equipped.cap) {
+  // HATS (Red Explorer Cap / Emerald Ranger Hat / Royal Gold Crown)
+  if (loadout.hat === 'cap') {
     ctx.fillStyle = '#EF4444';
     ctx.fillRect(-13, -39 - bob, 26, 7);
     ctx.fillStyle = '#B91C1C';
     ctx.fillRect(-13, -33 - bob, 30, 3.5);
     ctx.fillStyle = '#FACC15';
     ctx.fillRect(-3, -37.5 - bob, 6, 3.5);
+  } else if (loadout.hat === 'hat_ranger') {
+    ctx.fillStyle = '#10B981';
+    ctx.fillRect(-11, -42 - bob, 22, 9);
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillRect(-11, -36 - bob, 22, 3);
+    ctx.fillStyle = '#047857';
+    ctx.fillRect(-17, -33.5 - bob, 34, 3.5);
+  } else if (loadout.hat === 'hat_crown') {
+    ctx.fillStyle = '#FACC15';
+    ctx.beginPath();
+    ctx.moveTo(-12, -33 - bob);
+    ctx.lineTo(-11, -44 - bob);
+    ctx.lineTo(-5, -38 - bob);
+    ctx.lineTo(0, -46 - bob);
+    ctx.lineTo(5, -38 - bob);
+    ctx.lineTo(11, -44 - bob);
+    ctx.lineTo(12, -33 - bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#B45309';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+    ctx.fillStyle = '#EF4444';
+    ctx.beginPath();
+    ctx.arc(0, -37.5 - bob, 2.2, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   ctx.restore();
@@ -563,7 +691,7 @@ export interface WorldRenderParams {
   roamingBots: NPCEntity[];
   particles: Particle[];
   rankIndex: number;
-  equippedItems: EquippedItems;
+  equippedLoadout: EquippedLoadout;
   bridgeRepaired: boolean;
   chestOpened: boolean;
 }
@@ -581,7 +709,7 @@ export function renderWorldScene(params: WorldRenderParams): void {
     roamingBots,
     particles,
     rankIndex,
-    equippedItems,
+    equippedLoadout,
     bridgeRepaired,
     chestOpened,
   } = params;
@@ -801,7 +929,7 @@ export function renderWorldScene(params: WorldRenderParams): void {
   drawList.push({
     y: player.y,
     draw: () => {
-      drawKenzo(ctx, player.x, player.y, 1.05, player.walkPhase, player.facingX, equippedItems);
+      drawKenzo(ctx, player.x, player.y, 1.05, player.walkPhase, player.facingX, equippedLoadout);
       ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';

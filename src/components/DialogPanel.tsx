@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, HelpCircle, Mic, MicOff, RotateCcw, Volume2, X } from 'lucide-react';
-import { InputMode, MissionSet } from '../types/game';
+import { Check, HelpCircle, Mic, MicOff, RotateCcw, Shield, Sparkles, Volume2, X } from 'lucide-react';
+import { ActiveBuffs, InputMode, MissionSet } from '../types/game';
 import { AudioMgr, VoiceMgr } from '../utils/audio';
+import { applyCoinMultiplier } from '../utils/buffs';
 import {
   getInputMode,
   normalizeSentence,
@@ -47,8 +48,14 @@ interface DialogPanelProps {
   lessonIdx: number;
   rankIndex: number;
   star: number;
+  buffs: ActiveBuffs;
+  missionShieldUsed: boolean;
+  missionHintsUsed: number;
+  onUseMistakeShield: () => void;
+  onUseUntilHint: () => void;
+  onRecordMistake: () => void;
   onAdvanceLesson: (nextIdx: number) => void;
-  onAwardLessonCoins: (amount: number) => void;
+  onAwardLessonCoins: (baseAmount: number) => number;
   onMissionComplete: () => void;
   onClose: () => void;
 }
@@ -58,6 +65,12 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
   lessonIdx,
   rankIndex,
   star,
+  buffs,
+  missionShieldUsed,
+  missionHintsUsed,
+  onUseMistakeShield,
+  onUseUntilHint,
+  onRecordMistake,
   onAdvanceLesson,
   onAwardLessonCoins,
   onMissionComplete,
@@ -66,10 +79,12 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
   const lesson = mission.lessons[lessonIdx];
   const mode: InputMode = getInputMode(rankIndex, star);
 
-  const [hearts, setHearts] = useState(3);
+  const [hearts, setHearts] = useState(buffs.maxHearts);
   const [locked, setLocked] = useState(false);
   const [showIndoHelp, setShowIndoHelp] = useState(false);
-  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ ok: boolean; text: string; shield?: boolean } | null>(
+    null,
+  );
 
   // Mode 1: Word blocks
   const [shuffledWords, setShuffledWords] = useState<string[]>([]);
@@ -110,7 +125,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
       timerRef.current = null;
     }
 
-    setHearts(3);
+    setHearts(buffs.maxHearts);
     setLocked(false);
     setShowIndoHelp(false);
     setFeedback(null);
@@ -152,7 +167,14 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
         timerRef.current = null;
       }
     };
-  }, [lessonIdx, mission, rankIndex, star, mode, lesson]);
+  }, [lessonIdx, mission, rankIndex, star, mode, lesson, buffs.maxHearts]);
+
+  const hintsRemaining = Math.max(0, buffs.untilHintQuota - missionHintsUsed);
+  const canUseUntilHint = !locked && (
+    showIndoHelp ||
+    (buffs.untilEmergencyOnly ? hearts === 1 : hintsRemaining > 0)
+  );
+  const shieldReady = buffs.hasMistakeShield && !missionShieldUsed;
 
   const handleAnswerResult = (isCorrect: boolean, customErrorMsg?: string) => {
     if (locked) return;
@@ -160,15 +182,16 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
     if (isCorrect) {
       setLocked(true);
       stopSpeechRecognition();
-      onAwardLessonCoins(5);
+      const awarded = onAwardLessonCoins(5);
       AudioMgr.playSFX('correct');
       window.setTimeout(() => AudioMgr.playSFX('coin'), 220);
 
-      setFeedback({ ok: true, text: 'Correct! +5 LexBux!' });
+      const bonusSuffix = buffs.coinBonusPct > 0 ? ` (+${buffs.coinBonusPct}% buff)` : '';
+      setFeedback({ ok: true, text: `Correct! +${awarded} LexBux!${bonusSuffix}` });
 
       const praises = [
-        'Awesome! You earned five LexBux!',
-        'Great job, Kenzo! Plus five LexBux!',
+        `Awesome! You earned ${awarded} LexBux!`,
+        `Great job, Kenzo! Plus ${awarded} LexBux!`,
         'Fantastic answer! Keep going!',
       ];
       VoiceMgr.speak(praises[lessonIdx % praises.length], 'en-US');
@@ -181,11 +204,25 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
         }
       }, 1450);
     } else {
+      // Check Accessory Mistake Shield first!
+      if (shieldReady) {
+        onUseMistakeShield();
+        AudioMgr.playSFX('evolve');
+        setFeedback({
+          ok: false,
+          shield: true,
+          text: 'Perisai Kesalahan aktif! Nyawa tetap utuh — coba jawab lagi!',
+        });
+        VoiceMgr.speak('Mistake shield activated! No heart lost. Try again, Kenzo!', 'en-US');
+        return;
+      }
+
+      onRecordMistake();
       const nextHearts = hearts - 1;
       setHearts(nextHearts);
       AudioMgr.playSFX('wrong');
 
-      if (nextHearts === 2) {
+      if (nextHearts >= 2) {
         setFeedback({
           ok: false,
           text: customErrorMsg || 'Not quite right! You lost 1 heart. Try again!',
@@ -212,8 +249,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
           'en-US',
         );
         timerRef.current = window.setTimeout(() => {
-          // Reset current lesson
-          setHearts(3);
+          setHearts(buffs.maxHearts);
           setLocked(false);
           setShowIndoHelp(false);
           setFeedback(null);
@@ -270,12 +306,13 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
       return;
     }
 
-    const SpeechRecCtor = (
-      window as unknown as {
-        SpeechRecognition?: new () => SpeechRecognitionInstanceLike;
-        webkitSpeechRecognition?: new () => SpeechRecognitionInstanceLike;
-      }
-    ).SpeechRecognition ||
+    const SpeechRecCtor =
+      (
+        window as unknown as {
+          SpeechRecognition?: new () => SpeechRecognitionInstanceLike;
+          webkitSpeechRecognition?: new () => SpeechRecognitionInstanceLike;
+        }
+      ).SpeechRecognition ||
       (
         window as unknown as {
           webkitSpeechRecognition?: new () => SpeechRecognitionInstanceLike;
@@ -349,8 +386,11 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
   };
 
   const handleUntilHelp = () => {
-    if (hearts !== 1 || locked) return;
+    if (!canUseUntilHint) return;
     AudioMgr.playSFX('click');
+    if (!showIndoHelp && !buffs.untilEmergencyOnly) {
+      onUseUntilHint();
+    }
     setShowIndoHelp(true);
     VoiceMgr.speak(lesson.indoHelp, 'id-ID');
   };
@@ -362,10 +402,12 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
         ? 'Watch out for 1 extra word!'
         : 'Watch out for extra words!';
 
+  const previewLessonReward = applyCoinMultiplier(5, buffs.coinBonusPct);
+
   return (
-    <div className="absolute right-0 bottom-0 left-0 z-40 mx-auto flex max-h-[66dvh] w-full max-w-2xl flex-col gap-2.5 overflow-y-auto rounded-t-3xl border-t-2 border-sky-400/80 bg-slate-950/96 px-4 pt-3 pb-4 shadow-[0_-12px_36px_rgba(0,0,0,0.75)] sm:bottom-4 sm:rounded-3xl sm:border sm:border-sky-400/50">
+    <div className="absolute right-0 bottom-0 left-0 z-40 mx-auto flex max-h-[68dvh] w-full max-w-2xl flex-col gap-2.5 overflow-y-auto rounded-t-3xl border-t-2 border-sky-400/80 bg-slate-950/96 px-4 pt-3 pb-4 shadow-[0_-12px_36px_rgba(0,0,0,0.75)] sm:bottom-4 sm:rounded-3xl sm:border sm:border-sky-400/50">
       {/* Header Row */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-bold">
           <span className="font-[var(--font-mono)] text-sky-300 tabular-nums">
             Lesson {lessonIdx + 1}/10
@@ -376,34 +418,69 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
           <span className="text-emerald-300">
             {mode === 'blocks' ? 'Word Blocks' : mode === 'typing' ? 'Text Typing' : 'Mic Speech'}
           </span>
+          {buffs.coinBonusPct > 0 && (
+            <>
+              <span aria-hidden="true" className="text-slate-600">
+                ·
+              </span>
+              <span className="font-[var(--font-mono)] text-amber-300 tabular-nums">
+                +{previewLessonReward}🪙
+              </span>
+            </>
+          )}
         </div>
 
-        {/* Hearts */}
-        <div className="flex items-center gap-1 text-base" aria-label={`${hearts} of 3 hearts left`}>
-          {[0, 1, 2].map((i) => (
+        {/* Hearts + Mistake Shield */}
+        <div className="flex items-center gap-2">
+          <div
+            className="flex items-center gap-0.5 text-sm sm:text-base"
+            aria-label={`${hearts} of ${buffs.maxHearts} hearts left`}
+          >
+            {Array.from({ length: buffs.maxHearts }).map((_, i) => (
+              <span
+                key={i}
+                className={i < hearts ? 'opacity-100 transition-opacity' : 'opacity-25 grayscale'}
+              >
+                ❤️
+              </span>
+            ))}
+          </div>
+
+          {buffs.hasMistakeShield && (
             <span
-              key={i}
-              className={i < hearts ? 'opacity-100 transition-opacity' : 'opacity-25 grayscale'}
+              title={shieldReady ? '1x Free Mistake Shield Ready' : 'Mistake Shield Used'}
+              className={`inline-flex items-center gap-1 text-[11px] font-extrabold ${
+                shieldReady ? 'text-sky-300' : 'text-slate-500 line-through'
+              }`}
             >
-              ❤️
+              <Shield className="h-3.5 w-3.5" />
+              <span>{shieldReady ? '1x' : '0'}</span>
             </span>
-          ))}
+          )}
         </div>
 
         <div className="flex items-center gap-2">
           <button
             type="button"
-            disabled={hearts !== 1 || locked}
+            disabled={!canUseUntilHint}
             onClick={handleUntilHelp}
-            title="Available when 1 heart is left"
+            title={
+              buffs.untilEmergencyOnly
+                ? 'Available when 1 heart is left (Until v1.0)'
+                : `Until Hint (${hintsRemaining}/${buffs.untilHintQuota} left this mission)`
+            }
             className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-extrabold transition-all ${
-              hearts === 1 && !locked
-                ? 'animate-glow-pulse cursor-pointer border-sky-400 bg-gradient-to-br from-[#5D4037] to-[#3E2723] text-white'
+              canUseUntilHint
+                ? `${hearts === 1 ? 'animate-glow-pulse' : ''} cursor-pointer border-sky-400 bg-gradient-to-br from-[#5D4037] to-[#3E2723] text-white`
                 : 'cursor-not-allowed border-slate-700 bg-slate-900 text-slate-500 opacity-55'
             }`}
           >
             <HelpCircle className="h-3.5 w-3.5" />
-            <span>Until Hint</span>
+            <span>
+              {buffs.untilEmergencyOnly
+                ? 'Until Hint'
+                : `Until (${hintsRemaining}/${buffs.untilHintQuota})`}
+            </span>
           </button>
           <button
             type="button"
@@ -441,7 +518,18 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
         </button>
       </div>
 
-      {/* Bahasa Indonesia Help Box (Only when Until button tapped at 1 heart) */}
+      {/* Until v4.0 PRO Automatic First-Word Hint */}
+      {buffs.autoFirstWordHint && (
+        <div className="flex items-center gap-2 rounded-xl border border-amber-400/50 bg-amber-500/12 px-3 py-1.5 text-xs font-bold text-amber-200">
+          <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+          <span>
+            Until v4.0 Auto-Hint — Kata pertama:{' '}
+            <strong className="text-white">&ldquo;{lesson.answer[0]}&rdquo;</strong> ...
+          </span>
+        </div>
+      )}
+
+      {/* Bahasa Indonesia Help Box */}
       {showIndoHelp && (
         <div className="rounded-xl border border-amber-400/70 bg-gradient-to-br from-[#4E342E] to-slate-900 px-3.5 py-2 text-xs leading-relaxed text-amber-100">
           <strong className="text-amber-300">Bantuan Until:</strong> {lesson.indoHelp}
@@ -454,7 +542,9 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
           className={`rounded-xl border px-3 py-1.5 text-center text-xs font-extrabold ${
             feedback.ok
               ? 'border-emerald-500/70 bg-emerald-500/20 text-emerald-200'
-              : 'border-rose-500/70 bg-rose-500/20 text-rose-200'
+              : feedback.shield
+                ? 'border-sky-400/70 bg-sky-500/20 text-sky-200'
+                : 'border-rose-500/70 bg-rose-500/20 text-rose-200'
           }`}
         >
           {feedback.text}
@@ -475,20 +565,31 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
                 Tap English word blocks below to build your sentence...
               </span>
             ) : (
-              selectedIndices.map((wordIdx, pos) => (
-                <button
-                  key={`${wordIdx}-${pos}`}
-                  type="button"
-                  onClick={() => {
-                    if (locked) return;
-                    AudioMgr.playSFX('click');
-                    setSelectedIndices((prev) => prev.filter((_, idx) => idx !== pos));
-                  }}
-                  className="cursor-pointer rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-600 px-3.5 py-1.5 text-sm font-extrabold text-white shadow-[0_3px_0_#047857] transition-transform active:translate-y-0.5"
-                >
-                  {shuffledWords[wordIdx]}
-                </button>
-              ))
+              selectedIndices.map((wordIdx, pos) => {
+                const word = shuffledWords[wordIdx];
+                return (
+                  <button
+                    key={`${wordIdx}-${pos}`}
+                    type="button"
+                    aria-label={`Remove "${word}"`}
+                    title="Tap to remove this word"
+                    onClick={() => {
+                      if (locked) return;
+                      AudioMgr.playSFX('click');
+                      setSelectedIndices((prev) => prev.filter((_, idx) => idx !== pos));
+                    }}
+                    className="group inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-600 py-1.5 pr-2 pl-3 text-sm font-extrabold text-white shadow-[0_3px_0_#047857] transition-all hover:brightness-105 active:translate-y-0.5"
+                  >
+                    <span>{word}</span>
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-emerald-950/35 text-[11px] leading-none font-black text-emerald-100 transition-colors group-hover:bg-rose-500/80 group-hover:text-white"
+                    >
+                      ×
+                    </span>
+                  </button>
+                );
+              })
             )}
           </div>
 

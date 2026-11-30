@@ -46,7 +46,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         ctx.fillRect(sx, sy, 6, 6);
       }
 
-      drawKenzo(ctx, 134, 118, 1.9, t * 2.5, 0.3, state.equippedItems);
+      drawKenzo(ctx, 134, 118, 1.9, t * 2.5, 0.3, state.equippedLoadout);
       drawUntil(ctx, 270, 114, 1.92, t, state.rankIndex, t * 3.5);
 
       animId = requestAnimationFrame(render);
@@ -54,7 +54,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
     animId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(animId);
-  }, [state.equippedItems, state.rankIndex]);
+  }, [state.equippedLoadout, state.rankIndex]);
 
   const rankName = RANKS[Math.min(state.rankIndex, RANKS.length - 1)];
   const untilInfo = UNTIL_META[Math.min(state.rankIndex, UNTIL_META.length - 1)];
@@ -91,6 +91,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
               <span className="text-sky-300">
                 {untilInfo.ver} · {rankName}
               </span>
+            </div>
+            <div className="px-3 pt-1 text-center text-[11px] font-semibold text-amber-300">
+              Passive: {untilInfo.shortSkill}
             </div>
           </div>
 

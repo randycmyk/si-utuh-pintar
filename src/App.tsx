@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DialogPanel } from './components/DialogPanel';
 import {
   CelebrationModal,
@@ -22,6 +22,7 @@ import {
   UNTIL_META,
 } from './types/game';
 import { AudioMgr, VoiceMgr } from './utils/audio';
+import { applyCoinMultiplier, computeActiveBuffs } from './utils/buffs';
 import {
   getInputMode,
   getInputModeLabel,
@@ -45,7 +46,6 @@ export default function App() {
   // Active Mission Dialog
   const [dialogOpen, setDialogOpen] = useState(false);
   const [activeMissionIdx, setActiveMissionIdx] = useState(0);
-  const [lessonIdx, setLessonIdx] = useState(0);
 
   // Toast
   const [toast, setToast] = useState<string | null>(null);
@@ -53,6 +53,11 @@ export default function App() {
 
   const minimapRef = useRef<HTMLCanvasElement | null>(null);
   const worldRef = useRef<WorldViewportHandle | null>(null);
+
+  const activeBuffs = useMemo(
+    () => computeActiveBuffs(gameState.equippedLoadout, gameState.rankIndex),
+    [gameState.equippedLoadout, gameState.rankIndex],
+  );
 
   const isWorldPaused =
     pauseOpen || shopOpen || evoOpen || exitSummaryOpen || celebration !== null;
@@ -90,10 +95,15 @@ export default function App() {
     };
   }, []);
 
-  const awardCoins = useCallback((amount: number) => {
-    setGameState((prev) => ({ ...prev, coins: prev.coins + amount }));
-    setSessionCoinsEarned((prev) => prev + amount);
-  }, []);
+  const awardBoostedCoins = useCallback(
+    (baseAmount: number): number => {
+      const finalAmount = applyCoinMultiplier(baseAmount, activeBuffs.coinBonusPct);
+      setGameState((prev) => ({ ...prev, coins: prev.coins + finalAmount }));
+      setSessionCoinsEarned((prev) => prev + finalAmount);
+      return finalAmount;
+    },
+    [activeBuffs.coinBonusPct],
+  );
 
   const handleStartAdventure = () => {
     const fresh = loadState();
@@ -121,7 +131,7 @@ export default function App() {
       'Welcome to Spawn Island, Kenzo! Follow the yellow arrow to meet Officer Bob!',
       'en-US',
     );
-    showToast('Walk to Officer Bob! Open Pause to test Ranks & Until Evolutions.', 3200);
+    showToast('Walk to Officer Bob! Open Shop or Pause to equip gear & test Evolutions.', 3200);
   };
 
   const handleInteract = useCallback(
@@ -129,23 +139,27 @@ export default function App() {
       AudioMgr.playSFX('click');
 
       if (target.type === 'mission_npc') {
-        setActiveMissionIdx(gameState.totalMissions % MISSION_BANK.length);
-        setLessonIdx(0);
+        const missionIdx = gameState.totalMissions % MISSION_BANK.length;
+        setActiveMissionIdx(missionIdx);
         setDialogOpen(true);
       } else if (target.type === 'shop') {
         setShopOpen(true);
       } else if (target.type === 'chest') {
         if (!gameState.chestOpened) {
+          const chestCoins = applyCoinMultiplier(20, activeBuffs.coinBonusPct);
           setGameState((prev) => ({
             ...prev,
             chestOpened: true,
-            coins: prev.coins + 20,
+            coins: prev.coins + chestCoins,
           }));
-          setSessionCoinsEarned((prev) => prev + 20);
+          setSessionCoinsEarned((prev) => prev + chestCoins);
           AudioMgr.playSFX('coin');
           worldRef.current?.spawnBurst('chest', '#FACC15', 22);
-          showToast('Found 20 LexBux in the Explorer Chest!');
-          VoiceMgr.speak('Awesome! You found twenty LexBux in the treasure chest!', 'en-US');
+          showToast(`Found ${chestCoins} LexBux in the Explorer Chest!`);
+          VoiceMgr.speak(
+            `Awesome! You found ${chestCoins} LexBux in the treasure chest!`,
+            'en-US',
+          );
         } else {
           showToast('Explorer Chest is already opened.');
         }
@@ -161,7 +175,13 @@ export default function App() {
         }
       }
     },
-    [gameState.bridgeRepaired, gameState.chestOpened, gameState.totalMissions, showToast],
+    [
+      activeBuffs.coinBonusPct,
+      gameState.bridgeRepaired,
+      gameState.chestOpened,
+      gameState.totalMissions,
+      showToast,
+    ],
   );
 
   const handleMissionComplete = useCallback(() => {
@@ -190,7 +210,15 @@ export default function App() {
       dailyJustFinished && gameState.lastCompletedDate !== today
         ? gameState.streak + 1
         : gameState.streak;
-    const bonusCoins = 30 + (dailyJustFinished ? 100 : 0);
+
+    const isPerfect = gameState.missionMistakes === 0;
+    const perfectBonusBase = isPerfect ? activeBuffs.perfectMissionBonus : 0;
+
+    const missionCoins = applyCoinMultiplier(30, activeBuffs.coinBonusPct);
+    const perfectCoins =
+      perfectBonusBase > 0 ? applyCoinMultiplier(perfectBonusBase, activeBuffs.coinBonusPct) : 0;
+    const dailyCoins = dailyJustFinished ? applyCoinMultiplier(100, activeBuffs.coinBonusPct) : 0;
+    const totalBonusCoins = missionCoins + perfectCoins + dailyCoins;
 
     setGameState((prev) => ({
       ...prev,
@@ -198,14 +226,18 @@ export default function App() {
       star: nextStar,
       missionsInStar: nextMissionsInStar,
       totalMissions: prev.totalMissions + 1,
+      activeLessonIdx: 0,
+      missionMistakes: 0,
+      missionShieldUsed: false,
+      missionHintsUsed: 0,
       bridgeRepaired: true,
-      coins: prev.coins + bonusCoins,
+      coins: prev.coins + totalBonusCoins,
       dailyCount: nextDailyCount,
       dailyBonusClaimed: dailyJustFinished ? true : prev.dailyBonusClaimed,
       streak: nextStreak,
       lastCompletedDate: dailyJustFinished ? today : prev.lastCompletedDate,
     }));
-    setSessionCoinsEarned((prev) => prev + bonusCoins);
+    setSessionCoinsEarned((prev) => prev + totalBonusCoins);
 
     if (nextRank > prevRank) {
       AudioMgr.playSFX('evolve');
@@ -217,12 +249,17 @@ export default function App() {
       AudioMgr.playSFX('victory');
     }
 
+    const rewardParts = [`+${missionCoins} Mission`];
+    if (perfectCoins > 0) rewardParts.push(`+${perfectCoins} Perfect (Until v3.0+)`);
+    if (dailyCoins > 0) rewardParts.push(`+${dailyCoins} Daily Bonus`);
+    const rewardSummary = `${rewardParts.join(' · ')} LexBux!`;
+
     if (dailyJustFinished) {
       setCelebration({
         emoji: '🎉',
         title: 'DAILY TARGET COMPLETE!',
         desc: `Awesome job, Kenzo! You completed 10/10 missions today! Your Daily Streak is now ${nextStreak} day(s). Take a healthy rest and come back tomorrow!`,
-        reward: '+30 Mission + 100 Daily Bonus LexBux!',
+        reward: rewardSummary,
       });
       VoiceMgr.speak(
         'Awesome job, Kenzo! Your daily mission is complete. Take a rest, and see you tomorrow!',
@@ -230,20 +267,29 @@ export default function App() {
       );
     } else {
       setCelebration({
-        emoji: justFixedBridge ? '🌉' : '🏆',
-        title: justFixedBridge ? 'SIGNAL BRIDGE FIXED!' : 'MISSION COMPLETE!',
-        desc: `You finished all 10 lessons! Daily Progress: ${nextDailyCount}/10 Missions Today.`,
-        reward: '+30 Mission Bonus LexBux!',
+        emoji: isPerfect && perfectCoins > 0 ? '🌟' : justFixedBridge ? '🌉' : '🏆',
+        title: justFixedBridge
+          ? 'SIGNAL BRIDGE FIXED!'
+          : isPerfect && perfectCoins > 0
+            ? 'PERFECT MISSION!'
+            : 'MISSION COMPLETE!',
+        desc: `You finished all 10 lessons${isPerfect ? ' with ZERO mistakes!' : '!'} Daily Progress: ${nextDailyCount}/10 Missions Today.`,
+        reward: rewardSummary,
       });
       VoiceMgr.speak(
-        'Mission complete! Amazing work, Kenzo! You earned thirty bonus LexBux!',
+        `Mission complete! Amazing work, Kenzo! You earned ${totalBonusCoins} bonus LexBux!`,
         'en-US',
       );
     }
-  }, [gameState]);
+  }, [activeBuffs.coinBonusPct, activeBuffs.perfectMissionBonus, gameState]);
 
   const handleSwitchRank = (rank: number, star: number) => {
-    setGameState((prev) => ({ ...prev, rankIndex: rank, star }));
+    setGameState((prev) => ({
+      ...prev,
+      rankIndex: rank,
+      star,
+      missionHintsUsed: 0,
+    }));
     AudioMgr.playSFX('evolve');
     worldRef.current?.spawnBurst('until', '#FACC15', 28);
     worldRef.current?.spawnBurst('until', '#38BDF8', 18);
@@ -251,7 +297,7 @@ export default function App() {
     const rankName = RANKS[rank];
     const uMeta = UNTIL_META[rank];
     const modeName = getInputModeLabel(getInputMode(rank, star));
-    showToast(`Switched to ${rankName} ★${star} (${uMeta.ver}) · ${modeName}!`, 3000);
+    showToast(`${rankName} ★${star} (${uMeta.ver}) · ${uMeta.shortSkill} · ${modeName}`, 3400);
     VoiceMgr.speak(
       `Rank switched to ${rankName} star ${star}! Until evolved into ${uMeta.title}!`,
       'en-US',
@@ -267,9 +313,13 @@ export default function App() {
         ...prev,
         coins: prev.coins - item.price,
         ownedItems: prev.ownedItems.includes(id) ? prev.ownedItems : [...prev.ownedItems, id],
-        equippedItems: { ...prev.equippedItems, [id]: true },
+        equippedLoadout: {
+          ...prev.equippedLoadout,
+          [item.category]: id,
+        },
       }));
       AudioMgr.playSFX('coin');
+      showToast(`${item.name} dipakai! (${item.buffLabel})`);
       VoiceMgr.speak(`Awesome! You bought and equipped the ${item.name}!`, 'en-US');
     } else {
       AudioMgr.playSFX('wrong');
@@ -279,13 +329,19 @@ export default function App() {
   };
 
   const handleToggleEquipItem = (id: ShopItemId) => {
-    setGameState((prev) => ({
-      ...prev,
-      equippedItems: {
-        ...prev.equippedItems,
-        [id]: !prev.equippedItems[id],
-      },
-    }));
+    const item = SHOP_CATALOG.find((i) => i.id === id);
+    if (!item) return;
+
+    setGameState((prev) => {
+      const isEquipped = prev.equippedLoadout[item.category] === id;
+      return {
+        ...prev,
+        equippedLoadout: {
+          ...prev.equippedLoadout,
+          [item.category]: isEquipped ? null : id,
+        },
+      };
+    });
   };
 
   const handleOpenSaveExit = () => {
@@ -336,33 +392,51 @@ export default function App() {
             onInteract={handleInteract}
           />
 
-          <TopHud
-            state={gameState}
-            minimapRef={minimapRef}
-            onOpenShop={() => {
-              AudioMgr.playSFX('click');
-              setShopOpen(true);
-            }}
-            onOpenSaveExit={handleOpenSaveExit}
-            onOpenPause={() => {
-              AudioMgr.playSFX('click');
-              setPauseOpen(true);
-            }}
-          />
+          {!dialogOpen && (
+            <TopHud
+              state={gameState}
+              minimapRef={minimapRef}
+              onOpenShop={() => {
+                AudioMgr.playSFX('click');
+                setShopOpen(true);
+              }}
+              onOpenSaveExit={handleOpenSaveExit}
+              onOpenPause={() => {
+                AudioMgr.playSFX('click');
+                setPauseOpen(true);
+              }}
+            />
+          )}
 
           {dialogOpen && (
             <DialogPanel
               mission={activeMission}
-              lessonIdx={lessonIdx}
+              lessonIdx={gameState.activeLessonIdx}
               rankIndex={gameState.rankIndex}
               star={gameState.star}
-              onAdvanceLesson={setLessonIdx}
-              onAwardLessonCoins={awardCoins}
+              buffs={activeBuffs}
+              missionShieldUsed={gameState.missionShieldUsed}
+              missionHintsUsed={gameState.missionHintsUsed}
+              onUseMistakeShield={() =>
+                setGameState((prev) => ({ ...prev, missionShieldUsed: true }))
+              }
+              onUseUntilHint={() =>
+                setGameState((prev) => ({ ...prev, missionHintsUsed: prev.missionHintsUsed + 1 }))
+              }
+              onRecordMistake={() =>
+                setGameState((prev) => ({ ...prev, missionMistakes: prev.missionMistakes + 1 }))
+              }
+              onAdvanceLesson={(nextIdx) =>
+                setGameState((prev) => ({ ...prev, activeLessonIdx: nextIdx }))
+              }
+              onAwardLessonCoins={awardBoostedCoins}
               onMissionComplete={handleMissionComplete}
               onClose={() => {
                 setDialogOpen(false);
                 VoiceMgr.stop();
-                showToast('Mission paused. Unfinished mission is not counted yet, coins stay saved!');
+                showToast(
+                  `Mission paused at Lesson ${gameState.activeLessonIdx + 1}/10. Progress & coins stay saved!`,
+                );
               }}
             />
           )}
@@ -427,7 +501,9 @@ export default function App() {
         open={exitSummaryOpen}
         sessionCoinsEarned={sessionCoinsEarned}
         state={gameState}
-        unfinishedLessonNumber={dialogOpen ? lessonIdx + 1 : null}
+        unfinishedLessonNumber={
+          dialogOpen || gameState.activeLessonIdx > 0 ? gameState.activeLessonIdx + 1 : null
+        }
         onConfirmExit={handleConfirmExitToTitle}
         onCancel={() => {
           AudioMgr.playSFX('click');

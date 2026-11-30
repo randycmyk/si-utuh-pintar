@@ -1,14 +1,17 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Coins,
   Flame,
+  Heart,
   Home,
   Play,
   Save,
+  Shield,
   Sparkles,
   Volume2,
   X,
+  Zap,
 } from 'lucide-react';
 import { drawUntil } from '../canvas/renderers';
 import {
@@ -17,10 +20,14 @@ import {
   PersistedGameState,
   RANKS,
   SHOP_CATALOG,
+  SHOP_CATEGORY_LABELS,
+  ShopCategory,
   ShopItemId,
   UNTIL_META,
 } from '../types/game';
 import { AudioMgr } from '../utils/audio';
+import { computeActiveBuffs } from '../utils/buffs';
+import { ShopItemIcon } from './ShopItemIcon';
 
 /* ==================== PAUSE MODAL ==================== */
 interface PauseModalProps {
@@ -210,7 +217,7 @@ export const EvoGalleryModal: React.FC<EvoGalleryModalProps> = ({
         const ctx = c.getContext('2d');
         if (!ctx) continue;
         ctx.clearRect(0, 0, c.width, c.height);
-        drawUntil(ctx, 64, 66, 1.5, t, r, t * 4);
+        drawUntil(ctx, 64, 64, 1.45, t, r, t * 4);
       }
       animId = requestAnimationFrame(render);
     };
@@ -223,10 +230,10 @@ export const EvoGalleryModal: React.FC<EvoGalleryModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
-      <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
+      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="font-[var(--font-display)] text-xl font-bold text-white">
-            Until Evolutions
+            Until 4-Stage Evolutions &amp; Passive Skills
           </h2>
           <button
             type="button"
@@ -239,40 +246,58 @@ export const EvoGalleryModal: React.FC<EvoGalleryModalProps> = ({
         </div>
 
         <p className="mb-4 text-xs leading-relaxed text-sky-200">
-          Until evolves automatically as Kenzo ranks up! Signature Dark Brown &amp; White cat bot
-          design across all 4 generations.
+          Until berevolusi otomatis seiring kenaikan Rank Kenzo dan membuka Passive Skill baru yang
+          membantu menyelesaikan misi Bahasa Inggris lebih mudah!
         </p>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {UNTIL_META.map((meta, idx) => {
             const isActive = idx === activeRankIndex;
+            const isUnlocked = idx <= activeRankIndex;
             return (
               <div
                 key={meta.ver}
-                className={`flex flex-col items-center rounded-2xl border p-3 text-center ${
+                className={`flex flex-col rounded-2xl border p-3.5 ${
                   isActive
-                    ? 'border-amber-400 bg-slate-950 shadow-[0_0_16px_rgba(250,204,21,0.22)]'
-                    : 'border-slate-800 bg-slate-950/80'
+                    ? 'border-amber-400 bg-slate-950 shadow-[0_0_18px_rgba(250,204,21,0.2)]'
+                    : isUnlocked
+                      ? 'border-sky-500/40 bg-slate-950/85'
+                      : 'border-slate-800 bg-slate-950/75'
                 }`}
               >
-                <canvas
-                  ref={(el) => {
-                    canvasRefs.current[idx] = el;
-                  }}
-                  width={128}
-                  height={104}
-                  className="mb-1 block rounded-xl bg-[radial-gradient(circle_at_50%_60%,rgba(56,189,248,0.18),transparent_72%)]"
-                />
-                <div
-                  className={`text-[10px] font-extrabold tracking-wider uppercase ${
-                    isActive ? 'text-amber-400' : 'text-sky-400'
-                  }`}
-                >
-                  Rank: {RANKS[idx]} {isActive ? '· Active' : ''}
+                <div className="flex items-center gap-3">
+                  <canvas
+                    ref={(el) => {
+                      canvasRefs.current[idx] = el;
+                    }}
+                    width={128}
+                    height={100}
+                    className="h-[88px] w-[112px] shrink-0 rounded-xl bg-[radial-gradient(circle_at_50%_60%,rgba(56,189,248,0.18),transparent_72%)]"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div
+                      className={`text-[10px] font-extrabold tracking-wider uppercase ${
+                        isActive ? 'text-amber-400' : 'text-sky-400'
+                      }`}
+                    >
+                      Rank: {RANKS[idx]} {isActive ? '· Active' : isUnlocked ? '· Unlocked' : ''}
+                    </div>
+                    <div className="mt-0.5 text-sm font-extrabold text-white">{meta.ver}</div>
+                    <div className="text-[11px] font-semibold text-slate-300">{meta.title}</div>
+                    <p className="mt-0.5 text-[10.5px] leading-snug text-slate-400">{meta.desc}</p>
+                  </div>
                 </div>
-                <div className="mt-0.5 text-sm font-extrabold text-white">{meta.ver}</div>
-                <div className="text-[11px] font-semibold text-slate-300">{meta.title}</div>
-                <p className="mt-1 text-[10px] leading-snug text-slate-400">{meta.desc}</p>
+
+                {/* Passive Skill Detail */}
+                <div className="mt-2.5 border-t border-slate-800 pt-2">
+                  <div className="flex items-center gap-1 text-[11px] font-extrabold text-amber-300">
+                    <Sparkles className="h-3 w-3 shrink-0" />
+                    <span>Passive Skill: {meta.skillTitle}</span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] leading-relaxed text-slate-200">
+                    {meta.skillDesc}
+                  </p>
+                </div>
               </div>
             );
           })}
@@ -306,49 +331,123 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   onBuyItem,
   onToggleEquip,
 }) => {
+  const [selectedCategory, setSelectedCategory] = useState<'all' | ShopCategory>('all');
+
   if (!open) return null;
 
+  const buffs = computeActiveBuffs(state.equippedLoadout, state.rankIndex);
+  const visibleItems =
+    selectedCategory === 'all'
+      ? SHOP_CATALOG
+      : SHOP_CATALOG.filter((item) => item.category === selectedCategory);
+
+  const categoryTabs: Array<{ key: 'all' | ShopCategory; label: string }> = [
+    { key: 'all', label: `Semua (${SHOP_CATALOG.length})` },
+    { key: 'hat', label: SHOP_CATEGORY_LABELS.hat },
+    { key: 'outfit', label: SHOP_CATEGORY_LABELS.outfit },
+    { key: 'shoes', label: SHOP_CATEGORY_LABELS.shoes },
+    { key: 'accessory', label: SHOP_CATEGORY_LABELS.accessory },
+  ];
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
-      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-[var(--font-display)] text-xl font-bold text-white">LexBux Shop</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Shop"
-            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl bg-slate-800 text-slate-200 hover:bg-slate-700"
-          >
-            <X className="h-4 w-4" />
-          </button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-sm sm:p-4">
+      <div className="flex max-h-[92dvh] w-full max-w-xl flex-col rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-2xl sm:p-5">
+        {/* Header */}
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div>
+            <h2 className="font-[var(--font-display)] text-xl font-bold text-white">LexBux Shop</h2>
+            <p className="text-xs text-slate-400">
+              12 Item Berkategori dengan Buff Nyata untuk Kenzo
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/60 bg-amber-500/15 px-3 py-1.5 font-[var(--font-mono)] text-xs font-extrabold text-amber-200 tabular-nums">
+              <Coins className="h-3.5 w-3.5 text-amber-400" />
+              <span>{state.coins}</span>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Shop"
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl bg-slate-800 text-slate-200 hover:bg-slate-700"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
-        <div className="mb-4 flex items-center justify-between rounded-xl border border-amber-500/60 bg-amber-500/15 px-3.5 py-2.5 text-sm font-bold text-amber-200">
-          <span>Your Balance</span>
-          <span className="inline-flex items-center gap-1.5 font-[var(--font-mono)] tabular-nums">
-            <Coins className="h-4 w-4 text-amber-400" />
-            {state.coins} LexBux
+        {/* Active Buffs Summary Bar */}
+        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-[11px] font-bold">
+          <span className="inline-flex items-center gap-1 text-amber-300">
+            <Coins className="h-3.5 w-3.5" />+{buffs.coinBonusPct}% LexBux
+          </span>
+          <span className="inline-flex items-center gap-1 text-rose-300">
+            <Heart className="h-3.5 w-3.5" />
+            {buffs.maxHearts} Maks Hati
+          </span>
+          <span className="inline-flex items-center gap-1 text-emerald-300">
+            <Zap className="h-3.5 w-3.5" />+{buffs.speedBonusPct}% Kecepatan
+          </span>
+          <span className="inline-flex items-center gap-1 text-sky-300">
+            <Shield className="h-3.5 w-3.5" />
+            {buffs.hasMistakeShield ? 'Perisai Aktif (1x)' : 'Belum Ada Perisai'}
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          {SHOP_CATALOG.map((item) => {
+        {/* Category Filter Tabs */}
+        <div className="mb-3 flex items-center gap-1 overflow-x-auto rounded-xl bg-slate-950 p-1">
+          {categoryTabs.map((tab) => {
+            const active = selectedCategory === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => {
+                  AudioMgr.playSFX('click');
+                  setSelectedCategory(tab.key);
+                }}
+                className={`shrink-0 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-extrabold whitespace-nowrap transition-colors ${
+                  active
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-slate-400 hover:text-slate-100'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Scrollable Item Grid */}
+        <div className="grid flex-1 grid-cols-2 gap-2.5 overflow-y-auto pr-0.5 sm:grid-cols-3">
+          {visibleItems.map((item) => {
             const owned = state.ownedItems.includes(item.id);
-            const equipped = state.equippedItems[item.id];
+            const equipped = state.equippedLoadout[item.category] === item.id;
+
             return (
               <div
                 key={item.id}
-                className={`flex flex-col items-center rounded-2xl border p-3.5 text-center ${
+                className={`flex flex-col justify-between rounded-2xl border p-3 text-center transition-colors ${
                   equipped
                     ? 'border-emerald-500 bg-slate-950 shadow-[0_0_12px_rgba(16,185,129,0.2)]'
                     : 'border-slate-800 bg-slate-950/85'
                 }`}
               >
-                <div className="flex h-10 items-center justify-center text-3xl" aria-hidden="true">
-                  {item.icon}
+                <div className="flex flex-col items-center">
+                  <div className="mb-1 text-[10px] font-bold tracking-wide text-slate-400 uppercase">
+                    {SHOP_CATEGORY_LABELS[item.category]}
+                  </div>
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-900/90 p-1">
+                    <ShopItemIcon id={item.id} className="h-10 w-10" />
+                  </div>
+                  <div className="mt-2 text-xs leading-tight font-extrabold text-white">
+                    {item.name}
+                  </div>
+                  <div className="mt-1 text-[11px] font-extrabold text-emerald-300">
+                    {item.buffLabel}
+                  </div>
+                  <p className="mt-1 text-[10px] leading-snug text-slate-400">{item.desc}</p>
                 </div>
-                <div className="mt-1.5 text-xs font-extrabold text-white">{item.name}</div>
-                <div className="mt-0.5 text-[11px] text-slate-400">{item.desc}</div>
 
                 <button
                   type="button"
@@ -360,12 +459,12 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                       onToggleEquip(item.id);
                     }
                   }}
-                  className={`mt-3 inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded-xl px-2.5 py-2 text-xs font-extrabold text-white transition-transform active:translate-y-0.5 ${
+                  className={`mt-3 inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded-xl px-2.5 py-2 text-xs font-extrabold transition-transform active:translate-y-0.5 ${
                     !owned
-                      ? 'bg-gradient-to-b from-amber-500 to-amber-600 text-slate-950 hover:brightness-105'
+                      ? 'bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 hover:brightness-105'
                       : equipped
-                        ? 'bg-emerald-600 hover:bg-emerald-500'
-                        : 'bg-blue-600 hover:bg-blue-500'
+                        ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                        : 'bg-blue-600 text-white hover:bg-blue-500'
                   }`}
                 >
                   {!owned ? (
@@ -376,10 +475,10 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   ) : equipped ? (
                     <>
                       <Check className="h-3.5 w-3.5" />
-                      <span>Equipped</span>
+                      <span>Dipakai</span>
                     </>
                   ) : (
-                    <span>Equip</span>
+                    <span>Pakai</span>
                   )}
                 </button>
               </div>
@@ -390,7 +489,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         <button
           type="button"
           onClick={onClose}
-          className="mt-4 w-full cursor-pointer rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-extrabold text-white hover:bg-slate-700"
+          className="mt-3 w-full shrink-0 cursor-pointer rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-extrabold text-white hover:bg-slate-700"
         >
           Back to Island
         </button>
@@ -459,9 +558,9 @@ export const ExitSummaryModal: React.FC<ExitSummaryModalProps> = ({
         {unfinishedLessonNumber !== null && (
           <div className="mb-4 rounded-xl border border-sky-400/40 bg-sky-500/12 px-3.5 py-2.5 text-left text-xs leading-relaxed text-sky-200">
             <strong>Note:</strong> You are currently on{' '}
-            <strong>Lesson {unfinishedLessonNumber}/10</strong> of an unfinished mission. Exiting now
-            will not count this unfinished mission, while all LexBux coins and previously completed
-            missions remain <strong>100% safely saved</strong>.
+            <strong>Lesson {unfinishedLessonNumber}/10</strong> of an unfinished mission. Your
+            lesson progress, LexBux coins, and completed missions remain{' '}
+            <strong>100% safely saved</strong>.
           </div>
         )}
 
@@ -504,7 +603,7 @@ export const CelebrationModal: React.FC<CelebrationModalProps> = ({ data, onClos
         </div>
         <h2 className="font-[var(--font-display)] text-2xl font-bold text-white">{data.title}</h2>
         <p className="mt-2 text-sm leading-relaxed text-slate-300">{data.desc}</p>
-        <div className="my-4 rounded-xl border border-amber-500/70 bg-amber-500/15 px-4 py-3 font-[var(--font-mono)] text-sm font-extrabold text-amber-200">
+        <div className="my-4 rounded-xl border border-amber-500/70 bg-amber-500/15 px-4 py-3 font-[var(--font-mono)] text-xs font-extrabold text-amber-200 sm:text-sm">
           {data.reward}
         </div>
         <button
