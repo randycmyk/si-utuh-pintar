@@ -1,0 +1,233 @@
+export type SfxType =
+  | 'click'
+  | 'step'
+  | 'coin'
+  | 'correct'
+  | 'wrong'
+  | 'evolve'
+  | 'bridge'
+  | 'victory';
+
+class AudioManager {
+  private ctx: AudioContext | null = null;
+  private bgmGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
+  private bgmTimer: number | null = null;
+  private step = 0;
+  private started = false;
+  private bgmVol = 0.45;
+  private sfxVol = 0.75;
+  private activeChecker: () => boolean = () => false;
+
+  init(bgmVol: number, sfxVol: number, isActivePlaying: () => boolean): void {
+    this.bgmVol = bgmVol;
+    this.sfxVol = sfxVol;
+    this.activeChecker = isActivePlaying;
+
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+
+    if (!this.started) {
+      this.ctx = new AudioCtx();
+      this.bgmGain = this.ctx.createGain();
+      this.sfxGain = this.ctx.createGain();
+      this.bgmGain.gain.value = this.bgmVol * 0.22;
+      this.sfxGain.gain.value = this.sfxVol * 0.45;
+      this.bgmGain.connect(this.ctx.destination);
+      this.sfxGain.connect(this.ctx.destination);
+      this.started = true;
+    }
+
+    if (this.ctx && this.ctx.state === 'suspended') {
+      void this.ctx.resume();
+    }
+    this.restoreBgmGain();
+    this.startFocusBGM();
+  }
+
+  setBgmVol(v: number): void {
+    this.bgmVol = v;
+    if (this.bgmGain && this.ctx) {
+      this.bgmGain.gain.setTargetAtTime(v * 0.22, this.ctx.currentTime, 0.05);
+    }
+  }
+
+  setSfxVol(v: number): void {
+    this.sfxVol = v;
+    if (this.sfxGain && this.ctx) {
+      this.sfxGain.gain.setTargetAtTime(v * 0.45, this.ctx.currentTime, 0.05);
+    }
+  }
+
+  startFocusBGM(): void {
+    this.stopFocusBGM(false);
+    const melody = [
+      261.63, 329.63, 392.0, 329.63, 440.0, 392.0, 329.63, 293.66, 261.63, 293.66, 329.63, 392.0,
+      523.25, 440.0, 392.0, 329.63,
+    ];
+    const bass = [130.81, 130.81, 174.61, 174.61, 196.0, 196.0, 164.81, 146.83];
+
+    this.bgmTimer = window.setInterval(() => {
+      if (
+        !this.ctx ||
+        !this.bgmGain ||
+        this.ctx.state !== 'running' ||
+        !this.activeChecker() ||
+        this.bgmVol <= 0.01
+      ) {
+        return;
+      }
+      const now = this.ctx.currentTime;
+      const note = melody[this.step % melody.length];
+
+      const osc = this.ctx.createOscillator();
+      const env = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(note, now);
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.exponentialRampToValueAtTime(0.32, now + 0.04);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
+      osc.connect(env);
+      env.connect(this.bgmGain);
+      osc.start(now);
+      osc.stop(now + 0.5);
+
+      if (this.step % 2 === 0) {
+        const bOsc = this.ctx.createOscillator();
+        const bEnv = this.ctx.createGain();
+        bOsc.type = 'sine';
+        bOsc.frequency.setValueAtTime(bass[(this.step / 2) % bass.length], now);
+        bEnv.gain.setValueAtTime(0.0001, now);
+        bEnv.gain.exponentialRampToValueAtTime(0.28, now + 0.08);
+        bEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.9);
+        bOsc.connect(bEnv);
+        bEnv.connect(this.bgmGain);
+        bOsc.start(now);
+        bOsc.stop(now + 0.95);
+      }
+      this.step++;
+    }, 520);
+  }
+
+  stopFocusBGM(mute = true): void {
+    if (this.bgmTimer !== null) {
+      window.clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    }
+    if (mute && this.bgmGain && this.ctx) {
+      try {
+        this.bgmGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.03);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  restoreBgmGain(): void {
+    if (this.bgmGain && this.ctx) {
+      this.bgmGain.gain.setTargetAtTime(this.bgmVol * 0.22, this.ctx.currentTime, 0.05);
+    }
+  }
+
+  playSFX(type: SfxType): void {
+    if (!this.ctx || !this.sfxGain || this.sfxVol <= 0.01) return;
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume();
+    }
+    const now = this.ctx.currentTime;
+    const ctx = this.ctx;
+    const sfxGain = this.sfxGain;
+
+    const tone = (
+      freq: number,
+      dur: number,
+      wave: OscillatorType = 'sine',
+      delay = 0,
+      vol = 0.4,
+    ) => {
+      const osc = ctx.createOscillator();
+      const env = ctx.createGain();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(freq, now + delay);
+      env.gain.setValueAtTime(0.001, now + delay);
+      env.gain.exponentialRampToValueAtTime(vol, now + delay + 0.015);
+      env.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
+      osc.connect(env);
+      env.connect(sfxGain);
+      osc.start(now + delay);
+      osc.stop(now + delay + dur + 0.02);
+    };
+
+    if (type === 'click') {
+      tone(620, 0.06, 'triangle', 0, 0.25);
+    } else if (type === 'step') {
+      tone(140 + Math.random() * 35, 0.045, 'triangle', 0, 0.12);
+    } else if (type === 'coin') {
+      tone(987.77, 0.09, 'sine', 0, 0.35);
+      tone(1318.51, 0.22, 'sine', 0.08, 0.4);
+    } else if (type === 'correct') {
+      tone(523.25, 0.1, 'triangle', 0, 0.35);
+      tone(659.25, 0.1, 'triangle', 0.09, 0.35);
+      tone(783.99, 0.22, 'triangle', 0.18, 0.4);
+    } else if (type === 'wrong') {
+      tone(220, 0.14, 'sawtooth', 0, 0.22);
+      tone(175, 0.22, 'sawtooth', 0.12, 0.22);
+    } else if (type === 'evolve') {
+      [392, 523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
+        tone(f, 0.22, 'triangle', i * 0.08, 0.42),
+      );
+    } else if (type === 'bridge') {
+      [392, 493.88, 587.33, 783.99].forEach((f, i) => tone(f, 0.2, 'triangle', i * 0.1, 0.4));
+    } else if (type === 'victory') {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
+        tone(f, 0.25, 'triangle', i * 0.11, 0.45),
+      );
+    }
+  }
+}
+
+class VoiceManager {
+  constructor() {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = () => {
+        window.speechSynthesis.getVoices();
+      };
+    }
+  }
+
+  speak(text: string, lang: 'en-US' | 'id-ID' = 'en-US'): void {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = lang;
+      utter.rate = lang.startsWith('en') ? 0.92 : 0.98;
+      utter.pitch = lang.startsWith('en') ? 1.05 : 1.1;
+
+      const voices = window.speechSynthesis.getVoices();
+      if (voices && voices.length) {
+        const prefix = lang.slice(0, 2).toLowerCase();
+        const match = voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
+        if (match) utter.voice = match;
+      }
+      window.speechSynthesis.speak(utter);
+    } catch {
+      // Ignore synthesis errors
+    }
+  }
+
+  stop(): void {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore
+      }
+    }
+  }
+}
+
+export const AudioMgr = new AudioManager();
+export const VoiceMgr = new VoiceManager();

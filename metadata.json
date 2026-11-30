@@ -1,0 +1,6 @@
+{
+  "name": "SI UTUH PINTAR - Kenzo & Until: English Adventure",
+  "description": "An open-world English learning adventure game starring Kenzo and Until on Spawn Island, featuring tiered word block, typing, and voice challenges, 4-stage robot cat evolutions, and a LexBux customization shop.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
