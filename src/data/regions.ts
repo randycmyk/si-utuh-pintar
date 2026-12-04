@@ -31,6 +31,10 @@ export interface WorldRegionDef {
   spawnY: number;
 }
 
+export const MAX_MAIN_MISSIONS = 100;
+export const MISSIONS_PER_RANK = 25;
+export const MISSIONS_PER_STAR = 5;
+
 export const WORLD_REGIONS: WorldRegionDef[] = [
   {
     id: 'spawn_island',
@@ -41,8 +45,8 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
     rankName: 'NOOB',
     englishTopic: 'Dasar sapaan, benda rumah, & pengenalan diri',
     descriptionId:
-      'Pulau awal petualangan Kenzo & Until. Pelajari sapaan dasar bersama Officer Bob, jelajahi Kenzo’s House, dan perbaiki Signal Bridge!',
-    unlockRequirementText: 'Terbuka sejak awal permainan (Rank NOOB)',
+      'Pulau awal petualangan bersama Until. Pelajari sapaan dasar bersama Officer Bob, jelajahi rumahmu, dan perbaiki Signal Bridge!',
+    unlockRequirementText: 'Terbuka sejak awal permainan (0–24 Misi Utama · Rank NOOB)',
     requiredMissions: 0,
     accentFrom: '#10B981',
     accentTo: '#0EA5E9',
@@ -62,8 +66,8 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
     englishTopic: 'Hewan, arah jalan, & transportasi',
     descriptionId:
       'Kawasan sungai zamrud dan padang ternak! Kendarai sepeda & perahu kayu, kenali suara hewan, serta kuasai kosakata arah jalan.',
-    unlockRequirementText: 'Capai Rank EXPLORER atau selesaikan 3 Misi Utama',
-    requiredMissions: 3,
+    unlockRequirementText: 'Selesaikan 25 Misi Utama untuk mencapai Rank EXPLORER',
+    requiredMissions: 25,
     accentFrom: '#059669',
     accentTo: '#14B8A6',
     badgeColor: '#2DD4BF',
@@ -82,8 +86,8 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
     englishTopic: 'Belanja, sekolah, & percakapan sehari-hari',
     descriptionId:
       'Pusat kota pintar dengan Smart School dan Town Market. Latih percakapan jual-beli dengan Shopkeeper Luna dan belajar di kelas Ms. Clara!',
-    unlockRequirementText: 'Capai Rank ADVENTURER atau selesaikan 6 Misi Utama',
-    requiredMissions: 6,
+    unlockRequirementText: 'Selesaikan 50 Misi Utama untuk mencapai Rank ADVENTURER',
+    requiredMissions: 50,
     accentFrom: '#2563EB',
     accentTo: '#6366F1',
     badgeColor: '#60A5FA',
@@ -101,9 +105,9 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
     rankName: 'PRO',
     englishTopic: 'Cerita petualangan, waktu, & kalimat kompleks',
     descriptionId:
-      'Benteng inovasi di atas awan khusus para juara Bahasa Inggris! Taklukkan tantangan kalimat kompleks bersama Cyber Guardian Until v4.0.',
-    unlockRequirementText: 'Capai Rank PRO atau selesaikan 10 Misi Utama',
-    requiredMissions: 10,
+      'Benteng inovasi di atas awan khusus para juara Bahasa Inggris! Taklukkan tantangan kalimat kompleks bersama Cyber Guardian Until v4.0 hingga misi ke-100.',
+    unlockRequirementText: 'Selesaikan 75 Misi Utama untuk mencapai Rank PRO (Tamat di Misi ke-100)',
+    requiredMissions: 75,
     accentFrom: '#D97706',
     accentTo: '#9333EA',
     badgeColor: '#FACC15',
@@ -116,6 +120,64 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
 
 export const VALID_REGION_IDS: WorldRegionId[] = WORLD_REGIONS.map((r) => r.id);
 
+export interface RankProgressBreakdown {
+  completedMainMissions: number;
+  rankIndex: number;
+  star: number;
+  missionsInStar: number;
+  unlockedRegions: WorldRegionId[];
+}
+
+/**
+ * Single source of truth for Rank, Star (1-5), and Region Unlocks.
+ * Strictly derived ONLY from completedMainMissions (0..100):
+ *  - 0..24  -> NOOB (★1..★5)       · Spawn Island
+ *  - 25..49 -> EXPLORER (★1..★5)   · unlocks Emerald River & Farm
+ *  - 50..74 -> ADVENTURER (★1..★5) · unlocks Metro Smart Town
+ *  - 75..100 -> PRO (★1..★5)       · unlocks Sky Innovation Citadel (finishes at 100)
+ */
+export function computeRankFromMainMissions(rawCompleted: number): RankProgressBreakdown {
+  const completedMainMissions =
+    typeof rawCompleted === 'number' && Number.isFinite(rawCompleted)
+      ? Math.max(0, Math.floor(rawCompleted))
+      : 0;
+
+  let rankIndex = 0;
+  let star = 1;
+  let missionsInStar = 0;
+
+  if (completedMainMissions >= 75) {
+    rankIndex = 3; // PRO (75..100)
+    const offset = completedMainMissions - 75;
+    star = Math.min(5, Math.floor(offset / MISSIONS_PER_STAR) + 1);
+    missionsInStar = completedMainMissions >= MAX_MAIN_MISSIONS ? MISSIONS_PER_STAR : offset % MISSIONS_PER_STAR;
+  } else if (completedMainMissions >= 50) {
+    rankIndex = 2; // ADVENTURER (50..74)
+    const offset = completedMainMissions - 50;
+    star = Math.floor(offset / MISSIONS_PER_STAR) + 1;
+    missionsInStar = offset % MISSIONS_PER_STAR;
+  } else if (completedMainMissions >= 25) {
+    rankIndex = 1; // EXPLORER (25..49)
+    const offset = completedMainMissions - 25;
+    star = Math.floor(offset / MISSIONS_PER_STAR) + 1;
+    missionsInStar = offset % MISSIONS_PER_STAR;
+  } else {
+    rankIndex = 0; // NOOB (0..24)
+    star = Math.floor(completedMainMissions / MISSIONS_PER_STAR) + 1;
+    missionsInStar = completedMainMissions % MISSIONS_PER_STAR;
+  }
+
+  const unlockedRegions = computeUnlockedRegions(completedMainMissions);
+
+  return {
+    completedMainMissions,
+    rankIndex,
+    star,
+    missionsInStar,
+    unlockedRegions,
+  };
+}
+
 export function getRegionById(id: WorldRegionId): WorldRegionDef {
   return WORLD_REGIONS.find((r) => r.id === id) ?? WORLD_REGIONS[0];
 }
@@ -127,50 +189,40 @@ export function getRegionForRank(rankIndex: number): WorldRegionDef {
 
 export function isRegionUnlockedByProgress(
   region: WorldRegionDef,
-  rankIndex: number,
-  totalMissions: number,
+  completedMainMissions: number,
 ): boolean {
   if (region.id === 'spawn_island') return true;
-  return rankIndex >= region.rankIndex || totalMissions >= region.requiredMissions;
+  const safeCompleted =
+    typeof completedMainMissions === 'number' && Number.isFinite(completedMainMissions)
+      ? Math.max(0, Math.floor(completedMainMissions))
+      : 0;
+  return safeCompleted >= region.requiredMissions;
 }
 
-export function computeUnlockedRegions(
-  rankIndex: number,
-  totalMissions: number,
-  existingUnlocked: WorldRegionId[] = [],
-  preserveExisting = true,
-): WorldRegionId[] {
-  const set = new Set<WorldRegionId>(['spawn_island']);
-  if (preserveExisting) {
-    existingUnlocked.forEach((id) => {
-      if (VALID_REGION_IDS.includes(id)) set.add(id);
-    });
-  }
-  WORLD_REGIONS.forEach((region) => {
-    if (isRegionUnlockedByProgress(region, rankIndex, totalMissions)) {
-      set.add(region.id);
-    }
-  });
-  return WORLD_REGIONS.map((r) => r.id).filter((id) => set.has(id));
+export function computeUnlockedRegions(completedMainMissions: number): WorldRegionId[] {
+  return WORLD_REGIONS.filter((region) =>
+    isRegionUnlockedByProgress(region, completedMainMissions),
+  ).map((r) => r.id);
 }
 
 export function getRegionMissions(
   regionId: WorldRegionId,
   state: PersistedGameState,
 ): RegionMissionInfo[] {
+  const completed = state.completedMainMissions;
   const hasQuest = (qId: PersistedGameState['completedWorldQuests'][number]) =>
     state.completedWorldQuests.includes(qId);
 
   if (regionId === 'spawn_island') {
-    const bridgeDone = state.bridgeRepaired || state.totalMissions >= 1;
-    const patrolDone = state.totalMissions >= 2;
+    const bridgeDone = state.bridgeRepaired || completed >= 1;
+    const noobTierDone = completed >= 25;
     const wrenchDone = hasQuest('wrench_to_bob');
 
     return [
       {
         id: 'si_bridge',
         title: 'Repair the Signal Bridge',
-        subtitle: 'Bicara dengan Officer Bob di sisi timur pulau (10 Lesson sapaan & dasar).',
+        subtitle: 'Bicara dengan Officer Bob di sisi timur pulau (Misi Utama #1 · 10 Lesson).',
         typeLabel: 'Misi Utama',
         status: bridgeDone ? 'done' : 'active',
         progressText: bridgeDone
@@ -182,7 +234,7 @@ export function getRegionMissions(
       {
         id: 'si_wrench',
         title: 'Bring a Wrench to Officer Bob',
-        subtitle: 'Masuk ke Kenzo’s House, ambil Wrench, lalu serahkan ke Officer Bob.',
+        subtitle: 'Masuk ke Rumahmu, ambil Wrench, lalu serahkan ke Officer Bob (Hadiah LexBux).',
         typeLabel: 'World Quest',
         status: wrenchDone ? 'done' : state.heldItem === 'wrench' ? 'active' : 'todo',
         progressText: wrenchDone ? 'Selesai' : state.heldItem === 'wrench' ? 'Sedang dibawa' : undefined,
@@ -196,19 +248,11 @@ export function getRegionMissions(
       },
       {
         id: 'si_patrol',
-        title: 'Island Supply Patrol',
-        subtitle: 'Selesaikan misi kedua bersama Officer Bob untuk patroli kosakata pulau.',
+        title: 'Capai Rank EXPLORER (25 Misi Utama)',
+        subtitle: 'Selesaikan 25 Misi Utama Bahasa Inggris untuk naik ke Rank EXPLORER & membuka Emerald River.',
         typeLabel: 'Misi Utama',
-        status: patrolDone
-          ? 'done'
-          : bridgeDone
-            ? 'active'
-            : 'todo',
-        progressText: patrolDone
-          ? '10/10'
-          : bridgeDone && (state.missionInProgress || state.activeLessonIdx > 0)
-            ? `Lesson ${state.activeLessonIdx + 1}/10`
-            : undefined,
+        status: noobTierDone ? 'done' : bridgeDone ? 'active' : 'todo',
+        progressText: `${Math.min(completed, 25)}/25 Misi`,
       },
     ];
   }
@@ -217,13 +261,13 @@ export function getRegionMissions(
     const bikeDone = hasQuest('bike_to_school');
     const boatDone = hasQuest('boat_to_east_island');
     const horseDone = hasQuest('feed_horse_apple');
-    const riverMissionsDone = state.totalMissions >= 5;
+    const explorerTierDone = completed >= 50;
 
     return [
       {
         id: 'er_bike',
         title: 'Ride the Bicycle to Smart School',
-        subtitle: 'Naiki Sepeda di dekat Kenzo’s House dan kayuh hingga gerbang Smart School.',
+        subtitle: 'Naiki Sepeda di dekat Rumah dan kayuh hingga gerbang Smart School.',
         typeLabel: 'World Quest',
         status: bikeDone ? 'done' : state.ridingVehicle === 'bicycle' ? 'active' : 'todo',
       },
@@ -243,11 +287,11 @@ export function getRegionMissions(
       },
       {
         id: 'er_patrol',
-        title: 'Explorer River Patrol (5 Misi)',
-        subtitle: 'Selesaikan total 5 Misi Utama Bahasa Inggris untuk memperkuat kemampuan Explorer.',
+        title: 'Capai Rank ADVENTURER (50 Misi Utama)',
+        subtitle: 'Selesaikan total 50 Misi Utama Bahasa Inggris untuk naik ke Rank ADVENTURER & membuka Metro Smart Town.',
         typeLabel: 'Misi Utama',
-        status: riverMissionsDone ? 'done' : state.totalMissions >= 2 ? 'active' : 'todo',
-        progressText: `${Math.min(state.totalMissions, 5)}/5 Misi`,
+        status: explorerTierDone ? 'done' : completed >= 25 ? 'active' : 'todo',
+        progressText: `${Math.min(completed, 50)}/50 Misi`,
       },
     ];
   }
@@ -255,8 +299,8 @@ export function getRegionMissions(
   if (regionId === 'metro_town') {
     const appleTeacherDone = hasQuest('apple_to_teacher');
     const bookMarketDone = hasQuest('book_to_market');
-    const shopDone = state.ownedItems.length >= 1;
-    const townMissionsDone = state.totalMissions >= 8;
+    const shopDone = state.ownedItems.length > 4;
+    const adventurerTierDone = completed >= 75;
 
     return [
       {
@@ -276,27 +320,27 @@ export function getRegionMissions(
       {
         id: 'mt_shop',
         title: 'Upgrade Gear di LexBux Shop',
-        subtitle: 'Beli dan pakai minimal 1 perlengkapan berkemampuan di LexBux Shop.',
+        subtitle: 'Beli dan pakai minimal 1 perlengkapan baru di LexBux Shop.',
         typeLabel: 'Eksplorasi',
         status: shopDone ? 'done' : 'active',
-        progressText: `${state.ownedItems.length}/12 Item`,
+        progressText: `${Math.max(0, state.ownedItems.length - 4)} Item Dibeli`,
       },
       {
         id: 'mt_dialogue',
-        title: 'Town Conversation Mastery (8 Misi)',
-        subtitle: 'Selesaikan total 8 Misi Utama untuk melatih percakapan kota sehari-hari.',
+        title: 'Capai Rank PRO (75 Misi Utama)',
+        subtitle: 'Selesaikan total 75 Misi Utama untuk mencapai Rank PRO & membuka Sky Innovation Citadel.',
         typeLabel: 'Misi Utama',
-        status: townMissionsDone ? 'done' : state.totalMissions >= 5 ? 'active' : 'todo',
-        progressText: `${Math.min(state.totalMissions, 8)}/8 Misi`,
+        status: adventurerTierDone ? 'done' : completed >= 50 ? 'active' : 'todo',
+        progressText: `${Math.min(completed, 75)}/75 Misi`,
       },
     ];
   }
 
-  // sky_citadel (PRO)
+  // sky_citadel (PRO: 75..100)
   const dailyDone = state.dailyCount >= 10 || state.dailyBonusClaimed;
   const allQuestsDone = state.completedWorldQuests.length >= 6;
-  const proRankDone = state.rankIndex >= 3;
-  const grandChallengeDone = state.totalMissions >= 10;
+  const proRankDone = completed >= 75;
+  const grandChallengeDone = completed >= MAX_MAIN_MISSIONS;
 
   return [
     {
@@ -318,18 +362,18 @@ export function getRegionMissions(
     {
       id: 'sc_until',
       title: 'Awaken Cyber Guardian Until v4.0',
-      subtitle: 'Capai tingkatan Rank PRO untuk membuka sayap hologram & Auto 1st-Word Hint.',
+      subtitle: 'Capai Rank PRO (75 Misi Utama) untuk membuka sayap hologram & Auto 1st-Word Hint.',
       typeLabel: 'Target',
-      status: proRankDone ? 'done' : state.rankIndex >= 2 ? 'active' : 'todo',
+      status: proRankDone ? 'done' : completed >= 50 ? 'active' : 'todo',
       progressText: RANKS[Math.min(state.rankIndex, RANKS.length - 1)],
     },
     {
       id: 'sc_grand',
-      title: 'Grand Citadel Challenge (10 Misi)',
-      subtitle: 'Selesaikan minimal 10 Misi Utama dengan kalimat kompleks & pengucapan lancar.',
+      title: 'Grand Citadel Finale (100 Misi Utama)',
+      subtitle: 'Tamatkan seluruh 100 Misi Utama Bahasa Inggris untuk menjadi Master SI UTUH PINTAR!',
       typeLabel: 'Misi Utama',
-      status: grandChallengeDone ? 'done' : state.totalMissions >= 8 ? 'active' : 'todo',
-      progressText: `${Math.min(state.totalMissions, 10)}/10 Misi`,
+      status: grandChallengeDone ? 'done' : completed >= 75 ? 'active' : 'todo',
+      progressText: `${Math.min(completed, MAX_MAIN_MISSIONS)}/${MAX_MAIN_MISSIONS} Misi`,
     },
   ];
 }

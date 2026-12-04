@@ -223,6 +223,9 @@ export interface KenzoRig {
   twinTailRightPivot: THREE.Group | null;
   horrorEyeMats: THREE.MeshStandardMaterial[];
   neonHairMats: THREE.MeshStandardMaterial[];
+  haloGroup: THREE.Group | null;
+  dragonOrbitGroup: THREE.Group | null;
+  flameHairMeshes: THREE.Object3D[];
   totalHeight: number;
 }
 
@@ -326,6 +329,46 @@ function getBodyProportions(bodyId: string | null): BodyProportions {
       heroicShoulders: true,
     };
   }
+  if (bodyId === 'body_aether_titan') {
+    return {
+      legH: 0.84,
+      legW: 0.38,
+      hipSpread: 0.24,
+      torsoW: 1.02,
+      torsoH: 0.98,
+      torsoD: 0.50,
+      armW: 0.30,
+      armH: 0.86,
+      headR: 0.36,
+      headH: 0.68,
+      headBevel: 0.11,
+      headScaleX: 1.01,
+      headScaleY: 1.02,
+      headScaleZ: 1.0,
+      roundedTorso: false,
+      heroicShoulders: true,
+    };
+  }
+  if (bodyId === 'body_astral_knight') {
+    return {
+      legH: 0.88,
+      legW: 0.40,
+      hipSpread: 0.25,
+      torsoW: 1.06,
+      torsoH: 1.02,
+      torsoD: 0.52,
+      armW: 0.32,
+      armH: 0.88,
+      headR: 0.37,
+      headH: 0.68,
+      headBevel: 0.11,
+      headScaleX: 1.02,
+      headScaleY: 1.02,
+      headScaleZ: 1.0,
+      roundedTorso: false,
+      heroicShoulders: true,
+    };
+  }
   // Standard Classic Roblox Hero (Default)
   return {
     legH: 0.56,
@@ -398,13 +441,13 @@ export function createKenzoModel(
       ? '#A16207'
       : activePants === 'pants_denim'
         ? '#1D4ED8'
-        : activePants === 'pants_cyber'
+        : activePants === 'pants_cyber' || activePants === 'pants_hyperdrive_quantum'
           ? '#0F172A'
           : '#1E293B';
   const legMat = makeMat(
     pantsColor,
-    activePants === 'pants_cyber' ? 0.34 : 0.72,
-    activePants === 'pants_cyber' ? 0.45 : 0.06,
+    activePants === 'pants_cyber' || activePants === 'pants_hyperdrive_quantum' ? 0.3 : 0.72,
+    activePants === 'pants_hyperdrive_quantum' ? 0.62 : activePants === 'pants_cyber' ? 0.45 : 0.06,
   );
 
   const sleeveColor =
@@ -416,38 +459,62 @@ export function createKenzoModel(
           ? '#1E293B'
           : activeOutfit === 'outfit_champion'
             ? '#F59E0B'
-            : '#1D4ED8';
+            : activeOutfit === 'outfit_galactic_emperor'
+              ? '#4C1D95'
+              : '#1D4ED8';
   const sleeveMat = makeMat(
     sleeveColor,
-    activeOutfit === 'outfit_cyber' || activeOutfit === 'outfit_champion' ? 0.28 : 0.62,
-    activeOutfit === 'outfit_champion' ? 0.72 : activeOutfit === 'outfit_cyber' ? 0.55 : 0.05,
+    activeOutfit === 'outfit_cyber' ||
+      activeOutfit === 'outfit_champion' ||
+      activeOutfit === 'outfit_galactic_emperor'
+      ? 0.28
+      : 0.62,
+    activeOutfit === 'outfit_champion'
+      ? 0.72
+      : activeOutfit === 'outfit_galactic_emperor'
+        ? 0.58
+        : activeOutfit === 'outfit_cyber'
+          ? 0.55
+          : 0.05,
   );
 
-  // 4 Distinct 3D Shoe Sets — all anchored strictly flush at y = 0.000 via leftFootAnchor / rightFootAnchor
+  // Distinct 3D Shoe Sets — all anchored strictly flush at y = 0.000 via leftFootAnchor / rightFootAnchor
   const shoeColor =
-    activeShoes === 'shoes_rocket'
-      ? '#F8FAFC'
-      : activeShoes === 'shoes_turbo'
-        ? '#78350F'
-        : activeShoes === 'shoes_sprint'
-          ? '#2563EB'
-          : '#EF4444';
+    activeShoes === 'shoes_phoenix_jet'
+      ? '#DC2626'
+      : activeShoes === 'shoes_rocket'
+        ? '#F8FAFC'
+        : activeShoes === 'shoes_turbo'
+          ? '#78350F'
+          : activeShoes === 'shoes_sprint'
+            ? '#2563EB'
+            : '#EF4444';
   const shoeMat = makeMat(
     shoeColor,
-    activeShoes === 'shoes_rocket' ? 0.22 : activeShoes === 'shoes_turbo' ? 0.74 : 0.42,
-    activeShoes === 'shoes_rocket' ? 0.52 : 0.1,
+    activeShoes === 'shoes_rocket' || activeShoes === 'shoes_phoenix_jet'
+      ? 0.22
+      : activeShoes === 'shoes_turbo'
+        ? 0.74
+        : 0.42,
+    activeShoes === 'shoes_phoenix_jet' ? 0.62 : activeShoes === 'shoes_rocket' ? 0.52 : 0.1,
   );
   const soleColor =
-    activeShoes === 'shoes_rocket'
-      ? '#38BDF8'
-      : activeShoes === 'shoes_turbo'
-        ? '#292524'
-        : '#FFFFFF';
+    activeShoes === 'shoes_phoenix_jet'
+      ? '#FACC15'
+      : activeShoes === 'shoes_rocket'
+        ? '#38BDF8'
+        : activeShoes === 'shoes_turbo'
+          ? '#292524'
+          : '#FFFFFF';
   const soleMat = makeMat(
     soleColor,
-    activeShoes === 'shoes_turbo' ? 0.85 : 0.36,
-    activeShoes === 'shoes_rocket' ? 0.25 : 0.08,
-    activeShoes === 'shoes_rocket' ? { emissive: '#0EA5E9', emissiveIntensity: 0.78 } : undefined,
+    activeShoes === 'shoes_turbo' ? 0.85 : 0.3,
+    activeShoes === 'shoes_phoenix_jet' ? 0.65 : activeShoes === 'shoes_rocket' ? 0.25 : 0.08,
+    activeShoes === 'shoes_phoenix_jet'
+      ? { emissive: '#F97316', emissiveIntensity: 0.85 }
+      : activeShoes === 'shoes_rocket'
+        ? { emissive: '#0EA5E9', emissiveIntensity: 0.78 }
+        : undefined,
   );
 
   /* ==================== EXACT GROUND FEET ANCHOR ==================== */
@@ -521,6 +588,26 @@ export function createKenzoModel(
         );
         kneePad.position.set(0, -bp.legH * 0.48, bp.legW * 0.5 + 0.02);
         pivot.add(neonStrip, kneePad);
+      } else if (activePants === 'pants_hyperdrive_quantum') {
+        // Mythical Hyperdrive Quantum Pants: dual magenta/cyan quantum energy rails + gold knee shields
+        const qColor = side < 0 ? '#E879F9' : '#38BDF8';
+        const qEmissive = side < 0 ? '#D946EF' : '#0EA5E9';
+        const quantumRail = new THREE.Mesh(
+          new THREE.BoxGeometry(0.04, bp.legH * 0.9, 0.065),
+          makeMat(qColor, 0.14, 0.3, { emissive: qEmissive, emissiveIntensity: 1.25 }),
+        );
+        quantumRail.position.set(side * (bp.legW * 0.5 + 0.015), -bp.legH * 0.5, 0);
+        const goldKnee = new THREE.Mesh(
+          new THREE.BoxGeometry(bp.legW * 0.82, 0.13, 0.06),
+          makeMat('#FACC15', 0.2, 0.88, { emissive: '#B45309', emissiveIntensity: 0.2 }),
+        );
+        goldKnee.position.set(0, -bp.legH * 0.46, bp.legW * 0.5 + 0.025);
+        const thighRing = new THREE.Mesh(
+          new THREE.BoxGeometry(bp.legW + 0.04, 0.045, bp.legW + 0.05),
+          makeMat('#FACC15', 0.22, 0.85),
+        );
+        thighRing.position.set(0, -bp.legH * 0.16, 0);
+        pivot.add(quantumRail, goldKnee, thighRing);
       }
     }
 
@@ -598,6 +685,31 @@ export function createKenzoModel(
       thrusterFlame.position.set(0, -shoeH * 0.5, -(bp.legW * 0.5 + 0.11));
       thrusterFlame.rotation.x = -Math.PI * 0.58;
       footAnchor.add(goldTrim, thrusterHousing, thrusterFlame);
+    } else if (activeShoes === 'shoes_phoenix_jet') {
+      // Mythical Phoenix Jet Boots: crimson-gold armored boots + golden ankle wings + plasma flame jets
+      const phoenixGold = makeMat('#FACC15', 0.18, 0.9, { emissive: '#D97706', emissiveIntensity: 0.28 });
+      const cuff = new THREE.Mesh(
+        new THREE.BoxGeometry(bp.legW + 0.08, 0.075, bp.legW + 0.1),
+        phoenixGold,
+      );
+      cuff.position.set(0, 0.02, 0.01);
+      // Swept golden phoenix side wing-fin
+      const wingFin = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, 0.26), phoenixGold);
+      wingFin.position.set(side * (bp.legW * 0.5 + 0.055), 0.02, -0.06);
+      wingFin.rotation.set(0.38, side * 0.24, side * 0.28);
+      const nozzle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.06, 0.08, 0.1, 10),
+        makeMat('#F59E0B', 0.2, 0.85),
+      );
+      nozzle.position.set(0, -shoeH * 0.38, -(bp.legW * 0.5 + 0.055));
+      nozzle.rotation.x = Math.PI * 0.42;
+      const plasmaJet = new THREE.Mesh(
+        new THREE.ConeGeometry(0.075, 0.22, 10),
+        makeMat('#FDE047', 0.1, 0.1, { emissive: '#F97316', emissiveIntensity: 1.65 }),
+      );
+      plasmaJet.position.set(0, -shoeH * 0.48, -(bp.legW * 0.5 + 0.16));
+      plasmaJet.rotation.x = -Math.PI * 0.58;
+      footAnchor.add(cuff, wingFin, nozzle, plasmaJet);
     }
 
     return { pivot, footAnchor };
@@ -622,17 +734,35 @@ export function createKenzoModel(
           ? '#0F172A'
           : activeOutfit === 'outfit_champion'
             ? '#F59E0B'
-            : '#2563EB';
-  const isMetallicOutfit = activeOutfit === 'outfit_cyber' || activeOutfit === 'outfit_champion';
+            : activeOutfit === 'outfit_galactic_emperor'
+              ? '#4C1D95'
+              : '#2563EB';
+  const isMetallicOutfit =
+    activeOutfit === 'outfit_cyber' ||
+    activeOutfit === 'outfit_champion' ||
+    activeOutfit === 'outfit_galactic_emperor';
   const torsoSideMat = makeMat(
     torsoBaseColor,
     isMetallicOutfit ? 0.26 : 0.62,
-    activeOutfit === 'outfit_champion' ? 0.72 : activeOutfit === 'outfit_cyber' ? 0.58 : 0.05,
+    activeOutfit === 'outfit_champion'
+      ? 0.72
+      : activeOutfit === 'outfit_galactic_emperor'
+        ? 0.52
+        : activeOutfit === 'outfit_cyber'
+          ? 0.58
+          : 0.05,
   );
   const torsoFrontMat = new THREE.MeshStandardMaterial({
     map: torsoFrontTex,
     roughness: isMetallicOutfit ? 0.28 : 0.58,
-    metalness: activeOutfit === 'outfit_champion' ? 0.55 : activeOutfit === 'outfit_cyber' ? 0.45 : 0.05,
+    metalness:
+      activeOutfit === 'outfit_champion'
+        ? 0.55
+        : activeOutfit === 'outfit_galactic_emperor'
+          ? 0.48
+          : activeOutfit === 'outfit_cyber'
+            ? 0.45
+            : 0.05,
   });
 
   const roundedTorsoHalfD = 0.54 * (bp.torsoD / 0.94);
@@ -758,23 +888,106 @@ export function createKenzoModel(
       bodyGroup.add(collarLapel);
     }
     bodyGroup.add(goldBelt, goldBuckle, starBadge);
+  } else if (activeOutfit === 'outfit_galactic_emperor') {
+    // Mythical Galactic Emperor Coat: high royal gold-trimmed collar, glowing star chest orb, gold pauldrons & flowing coat tail
+    const empGold = makeMat('#FACC15', 0.16, 0.92, { emissive: '#D97706', emissiveIntensity: 0.25 });
+    const empVelvet = makeMat('#3B0764', 0.42, 0.28);
+    const highCollarBack = new THREE.Mesh(
+      new THREE.BoxGeometry(bp.torsoW * 0.92, 0.24, 0.1),
+      empVelvet,
+    );
+    highCollarBack.position.set(0, hipY + bp.torsoH + 0.08, -(bp.torsoD * 0.5 + 0.01));
+    const highCollarRim = new THREE.Mesh(
+      new THREE.BoxGeometry(bp.torsoW * 0.96, 0.05, 0.12),
+      empGold,
+    );
+    highCollarRim.position.set(0, hipY + bp.torsoH + 0.2, -(bp.torsoD * 0.5 + 0.01));
+    const starCore = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.13, 0),
+      makeMat('#38BDF8', 0.1, 0.2, { emissive: '#38BDF8', emissiveIntensity: 1.4 }),
+    );
+    starCore.scale.set(1.0, 1.0, 0.42);
+    starCore.position.set(0, torsoCenterY + 0.04, frontSurfaceZ + 0.025);
+    const empBelt = new THREE.Mesh(
+      new THREE.BoxGeometry(bp.torsoW + 0.06, 0.11, bp.torsoD + 0.06),
+      empGold,
+    );
+    empBelt.position.set(0, hipY + 0.07, 0);
+    for (const side of [-1, 1]) {
+      const empShoulder = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.12, bp.torsoD + 0.09),
+        empGold,
+      );
+      empShoulder.position.set(side * (bp.torsoW * 0.48), hipY + bp.torsoH + 0.03, 0);
+      bodyGroup.add(empShoulder);
+    }
+    // Flowing royal split coat-tail anchored flush on backAnchor
+    const coatTail = new THREE.Mesh(
+      new THREE.BoxGeometry(bp.torsoW * 0.88, bp.legH * 0.72, 0.06),
+      empVelvet,
+    );
+    coatTail.position.set(0, -bp.torsoH * 0.5 - bp.legH * 0.26, -0.05);
+    coatTail.rotation.x = 0.16;
+    const coatTailGold = new THREE.Mesh(
+      new THREE.BoxGeometry(bp.torsoW * 0.92, 0.07, 0.07),
+      empGold,
+    );
+    coatTailGold.position.set(0, -bp.torsoH * 0.5 - bp.legH * 0.6, -0.1);
+    backAnchor.add(coatTail, coatTailGold);
+    bodyGroup.add(highCollarBack, highCollarRim, starCore, empBelt);
   }
 
-  // Giant Hero broad heroic shoulder pauldrons
+  // Heroic shoulder pauldrons for Giant Hero, Aether Winged Titan, and Sovereign Astral Knight
   if (bp.heroicShoulders) {
+    const isAetherTitan = loadout.body === 'body_aether_titan';
+    const isAstralKnight = loadout.body === 'body_astral_knight';
     const pauldronMat = makeMat(
-      activeOutfit === 'outfit_cyber'
-        ? '#22D3EE'
-        : activeOutfit === 'outfit_champion'
-          ? '#FEF08A'
-          : sleeveColor,
-      0.32,
-      0.45,
+      isAstralKnight
+        ? '#FACC15'
+        : isAetherTitan
+          ? '#38BDF8'
+          : activeOutfit === 'outfit_cyber'
+            ? '#22D3EE'
+            : activeOutfit === 'outfit_champion'
+              ? '#FEF08A'
+              : sleeveColor,
+      isAstralKnight || isAetherTitan ? 0.18 : 0.32,
+      isAstralKnight ? 0.9 : isAetherTitan ? 0.65 : 0.45,
+      isAetherTitan
+        ? { emissive: '#0EA5E9', emissiveIntensity: 0.45 }
+        : isAstralKnight
+          ? { emissive: '#D97706', emissiveIntensity: 0.32 }
+          : undefined,
     );
     for (const side of [-1, 1]) {
       const pad = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, bp.torsoD * 0.96), pauldronMat);
       pad.position.set(side * (bp.torsoW * 0.52), shoulderY + 0.06, 0);
       bodyGroup.add(pad);
+
+      if (isAetherTitan) {
+        // Glowing sky-aether shoulder wing-fins
+        const fin = new THREE.Mesh(
+          new THREE.BoxGeometry(0.38, 0.09, 0.06),
+          makeMat('#E0F2FE', 0.12, 0.3, { emissive: '#38BDF8', emissiveIntensity: 1.25 }),
+        );
+        fin.position.set(side * (bp.torsoW * 0.58 + 0.12), shoulderY + 0.22, -0.04);
+        fin.rotation.z = side * 0.52;
+        bodyGroup.add(fin);
+      } else if (isAstralKnight) {
+        // Sovereign golden horned pauldrons + glowing astral star gem
+        const horn = new THREE.Mesh(
+          new THREE.ConeGeometry(0.08, 0.28, 4),
+          makeMat('#FEF08A', 0.15, 0.92, { emissive: '#F59E0B', emissiveIntensity: 0.45 }),
+        );
+        horn.position.set(side * (bp.torsoW * 0.58), shoulderY + 0.25, 0);
+        horn.rotation.z = -side * 0.45;
+        const gem = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.08, 0),
+          makeMat('#818CF8', 0.1, 0.2, { emissive: '#6366F1', emissiveIntensity: 1.3 }),
+        );
+        gem.position.set(side * (bp.torsoW * 0.54), shoulderY + 0.08, bp.torsoD * 0.52);
+        bodyGroup.add(horn, gem);
+      }
     }
   }
 
@@ -876,6 +1089,64 @@ export function createKenzoModel(
     leftWingPivot = buildCyberWing(-1);
     rightWingPivot = buildCyberWing(1);
     backAnchor.add(leftWingPivot, rightWingPivot);
+  } else if (loadout.backVfx === 'vfx_archangel_wings') {
+    // Mythical Archangel Mech Wings: 6-feather radiant golden & celestial white-cyan mechanical wings
+    const goldFrameMat = makeMat('#FACC15', 0.16, 0.92, {
+      emissive: '#D97706',
+      emissiveIntensity: 0.35,
+    });
+    const divineFeatherMat = makeMat('#FEF9C3', 0.12, 0.2, {
+      emissive: '#FDE047',
+      emissiveIntensity: 1.15,
+      transparent: true,
+      opacity: 0.92,
+    });
+    const skyEnergyMat = makeMat('#E0F2FE', 0.1, 0.2, {
+      emissive: '#38BDF8',
+      emissiveIntensity: 1.25,
+      transparent: true,
+      opacity: 0.88,
+    });
+
+    const corePlate = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.28, 0.08), goldFrameMat);
+    corePlate.position.set(0, 0.14, -0.02);
+    const coreDiamond = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), skyEnergyMat);
+    coreDiamond.position.set(0, 0.14, -0.08);
+    backAnchor.add(corePlate, coreDiamond);
+
+    const buildArchangelWing = (side: number): THREE.Group => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.14, 0.16, -0.04);
+
+      const mainSpar = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.11, 0.07), goldFrameMat);
+      mainSpar.position.set(side * 0.58, 0.34, -0.04);
+      mainSpar.rotation.z = side * 0.42;
+      pivot.add(mainSpar);
+
+      // 6 layered sweeping mechanical archangel blades
+      const bladeSpecs: Array<[number, number, number, number, number, boolean]> = [
+        [1.36, 0.19, 0.72, 0.42, 0.36, false],
+        [1.24, 0.18, 0.68, 0.22, 0.24, true],
+        [1.08, 0.17, 0.60, 0.02, 0.12, false],
+        [0.90, 0.15, 0.50, -0.17, -0.02, true],
+        [0.72, 0.14, 0.40, -0.34, -0.16, false],
+        [0.54, 0.12, 0.30, -0.49, -0.28, true],
+      ];
+      for (const [len, h, xPos, yPos, rotZ, isSky] of bladeSpecs) {
+        const blade = new THREE.Mesh(
+          new THREE.BoxGeometry(len, h, 0.04),
+          isSky ? skyEnergyMat : divineFeatherMat,
+        );
+        blade.position.set(side * xPos, yPos, -0.06);
+        blade.rotation.z = side * rotZ;
+        pivot.add(blade);
+      }
+      return pivot;
+    };
+
+    leftWingPivot = buildArchangelWing(-1);
+    rightWingPivot = buildArchangelWing(1);
+    backAnchor.add(leftWingPivot, rightWingPivot);
   }
 
   /* ==================== ARMS (SLEEVE LENGTH & CUFFS MATCH EACH SHIRT) ==================== */
@@ -883,7 +1154,8 @@ export function createKenzoModel(
   const isLongSleeve =
     activeOutfit === 'outfit_hoodie' ||
     activeOutfit === 'outfit_cyber' ||
-    activeOutfit === 'outfit_champion';
+    activeOutfit === 'outfit_champion' ||
+    activeOutfit === 'outfit_galactic_emperor';
   const sleeveH = bp.armH * (isLongSleeve ? 0.78 : 0.44);
   const forearmH = bp.armH - sleeveH;
 
@@ -916,7 +1188,7 @@ export function createKenzoModel(
       );
       neonBand.position.set(side * (bp.armW * 0.5 + 0.015), -sleeveH * 0.5, 0);
       pivot.add(neonBand);
-    } else if (activeOutfit === 'outfit_champion') {
+    } else if (activeOutfit === 'outfit_champion' || activeOutfit === 'outfit_galactic_emperor') {
       const cuff = new THREE.Mesh(
         new THREE.BoxGeometry(bp.armW + 0.038, 0.07, bp.armW + 0.044),
         makeMat('#FEF08A', 0.2, 0.85),
@@ -1017,6 +1289,73 @@ export function createKenzoModel(
       glint.position.set(side * hw * 0.34, 0.005, 0.006);
       faceAnchor.add(glint);
     }
+  } else if (loadout.face === 'face_celestial_visor') {
+    // Mythical Celestial Cyber Visor: gleaming gold wrap-around holo-frame + glowing celestial lens + brow star crest
+    const cGoldMat = makeMat('#FACC15', 0.16, 0.92, { emissive: '#D97706', emissiveIntensity: 0.32 });
+    const cGlassMat = makeMat('#38BDF8', 0.08, 0.2, {
+      emissive: '#0EA5E9',
+      emissiveIntensity: 1.35,
+      transparent: true,
+      opacity: 0.86,
+    });
+    horrorEyeMats.push(cGlassMat);
+
+    const visorWrap = new THREE.Group();
+    visorWrap.position.set(0, 0.015, 0);
+    const goldBand = new THREE.Mesh(
+      new THREE.BoxGeometry(hw * 2.22, 0.20, hd * 2.12),
+      cGoldMat,
+    );
+    goldBand.position.set(0, 0, -hd);
+    const holoLens = new THREE.Mesh(new THREE.BoxGeometry(hw * 2.02, 0.16, 0.075), cGlassMat);
+    holoLens.position.set(0, 0, 0.025);
+    const crestGem = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.08, 0),
+      makeMat('#FEF08A', 0.1, 0.3, { emissive: '#FACC15', emissiveIntensity: 1.4 }),
+    );
+    crestGem.position.set(0, 0.14, 0.035);
+    for (const side of [-1, 1]) {
+      const earWing = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.24), cGoldMat);
+      earWing.position.set(side * (hw + 0.08), 0.04, -hd * 0.45);
+      earWing.rotation.x = 0.35;
+      visorWrap.add(earWing);
+    }
+    visorWrap.add(goldBand, holoLens, crestGem);
+    faceAnchor.add(visorWrap);
+  } else if (loadout.face === 'face_dragon_mask') {
+    // Mythical Golden Mecha Dragon Mask: sculpted gold mecha jaw/brow armor, blazing ruby eyes & swept dragon horns
+    const dGoldMat = makeMat('#F59E0B', 0.16, 0.92, { emissive: '#B45309', emissiveIntensity: 0.26 });
+    const dLightGoldMat = makeMat('#FDE047', 0.14, 0.94, { emissive: '#D97706', emissiveIntensity: 0.32 });
+    const dEyeMat = makeMat('#EF4444', 0.1, 0.2, { emissive: '#EF4444', emissiveIntensity: 1.75 });
+    horrorEyeMats.push(dEyeMat);
+
+    const maskGroup = new THREE.Group();
+    // Main sculpted mecha front armor plate snug on faceAnchor
+    const browPlate = new THREE.Mesh(new THREE.BoxGeometry(hw * 2.16, 0.15, 0.10), dGoldMat);
+    browPlate.position.set(0, 0.12, 0.025);
+    const snoutPlate = new THREE.Mesh(new THREE.BoxGeometry(hw * 1.45, 0.19, 0.16), dGoldMat);
+    snoutPlate.position.set(0, -0.10, 0.06);
+    const crestSpike = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.26, 4), dLightGoldMat);
+    crestSpike.position.set(0, 0.24, 0.05);
+    crestSpike.rotation.x = 0.28;
+    maskGroup.add(browPlate, snoutPlate, crestSpike);
+
+    for (const side of [-1, 1]) {
+      // Cheek armor fins
+      const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.26, 0.16), dGoldMat);
+      cheek.position.set(side * (hw * 0.88), -0.04, 0.02);
+      cheek.rotation.z = side * 0.16;
+      // Glowing mecha dragon eyes
+      const dEye = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.055, 0.04), dEyeMat);
+      dEye.position.set(side * hw * 0.42, 0.02, 0.055);
+      dEye.rotation.z = -side * 0.2;
+      // Swept golden dragon horns
+      const hornBase = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.38, 5), dLightGoldMat);
+      hornBase.position.set(side * (hw * 0.84), 0.28, -0.06);
+      hornBase.rotation.set(-0.48, 0, -side * 0.56);
+      maskGroup.add(cheek, dEye, hornBase);
+    }
+    faceAnchor.add(maskGroup);
   }
 
   /* ==================== LAYERED BLOCKY / VOXEL ROBLOX HAIRSTYLES (KID-FRIENDLY & NEAT) ==================== */
@@ -1025,6 +1364,7 @@ export function createKenzoModel(
   let twinTailLeftPivot: THREE.Group | null = null;
   let twinTailRightPivot: THREE.Group | null = null;
   const neonHairMats: THREE.MeshStandardMaterial[] = [];
+  const flameHairMeshes: THREE.Object3D[] = [];
 
   // Shared classic Roblox layered voxel hair base:
   // Covers top crown, upper temples/sides, back of head, and forehead top hairline cleanly —
@@ -1246,6 +1586,82 @@ export function createKenzoModel(
     );
     backAccent.position.set(0, -0.02, -(hd + 0.11));
     headGroup.add(backAccent);
+  } else if (loadout.hair === 'hair_supernova_flame') {
+    // Mythical Supernova Flame Hair: blazing layered solar-gold, orange & crimson dynamic flame tufts
+    const flameCoreMat = makeMat('#FEF08A', 0.15, 0.25, { emissive: '#FACC15', emissiveIntensity: 1.25 });
+    const flameMidMat = makeMat('#F97316', 0.18, 0.2, { emissive: '#EA580C', emissiveIntensity: 1.05 });
+    const flameTipMat = makeMat('#EF4444', 0.22, 0.2, { emissive: '#DC2626', emissiveIntensity: 0.95 });
+    neonHairMats.push(flameCoreMat, flameMidMat, flameTipMat);
+    addLayeredBlockyHairBase(flameMidMat, { skipUpperTop: true });
+
+    const flameBang = new THREE.Mesh(new THREE.BoxGeometry(hw * 1.9, 0.09, 0.11), flameCoreMat);
+    flameBang.position.set(0, hh - 0.055, hd + 0.014);
+    headGroup.add(flameBang);
+
+    const flameSpikes: Array<[number, number, number, number, number, number, number]> = hasHat
+      ? [
+          [-hw * 0.85, hh, -0.1, 0.13, 0.22, 0.3, 0.25],
+          [hw * 0.85, hh, -0.1, 0.13, 0.22, -0.3, 0.25],
+          [0, 0.12, -(hd + 0.14), 0.16, 0.26, 0, -0.35],
+        ]
+      : [
+          [0, hh + 0.24, -0.02, 0.18, 0.42, 0, 0.05],
+          [-0.2, hh + 0.18, 0.04, 0.14, 0.34, 0.26, 0.12],
+          [0.2, hh + 0.18, 0.04, 0.14, 0.34, -0.26, 0.12],
+          [-0.24, hh + 0.16, -0.16, 0.15, 0.36, 0.32, -0.2],
+          [0.24, hh + 0.16, -0.16, 0.15, 0.36, -0.32, -0.2],
+          [0, hh + 0.18, -0.24, 0.16, 0.38, 0, -0.32],
+        ];
+    flameSpikes.forEach(([x, y, z, r, h, rz, rx], idx) => {
+      const mat = idx === 0 ? flameCoreMat : idx % 2 === 1 ? flameMidMat : flameTipMat;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5), mat);
+      cone.position.set(x, y, z);
+      cone.rotation.set(rx, 0, rz);
+      cone.userData.baseY = y;
+      cone.userData.phase = idx * 1.15;
+      flameHairMeshes.push(cone);
+      headGroup.add(cone);
+    });
+  } else if (loadout.hair === 'hair_galaxy_aurora') {
+    // Mythical Galaxy Aurora Crown-Hair: cosmic violet-indigo-teal crystal hair + integrated golden star crown
+    const galaxyMat = makeMat('#4F46E5', 0.22, 0.45, { emissive: '#4338CA', emissiveIntensity: 0.65 });
+    const auroraTealMat = makeMat('#2DD4BF', 0.16, 0.35, { emissive: '#14B8A6', emissiveIntensity: 0.95 });
+    const auroraPinkMat = makeMat('#C084FC', 0.18, 0.35, { emissive: '#A855F7', emissiveIntensity: 0.85 });
+    const crownGoldMat = makeMat('#FACC15', 0.15, 0.92, { emissive: '#D97706', emissiveIntensity: 0.35 });
+    neonHairMats.push(auroraTealMat, auroraPinkMat);
+    addLayeredBlockyHairBase(galaxyMat, { sideDrop: hh * 1.22 });
+
+    const auroraFringe = new THREE.Mesh(new THREE.BoxGeometry(hw * 1.94, 0.09, 0.11), auroraTealMat);
+    auroraFringe.position.set(0, hh - 0.055, hd + 0.012);
+    headGroup.add(auroraFringe);
+
+    // Swept crystalline aurora back locks
+    const backCrystal = new THREE.Mesh(
+      new THREE.BoxGeometry(hw * 1.9, hh * 1.1, 0.14),
+      auroraPinkMat,
+    );
+    backCrystal.position.set(0, -0.05, -(hd + 0.12));
+    headGroup.add(backCrystal);
+
+    // Integrated Golden Aurora Crown tiara seated on upper crown (tucked gently when wearing a separate hat)
+    if (!hasHat) {
+      const tiaraBand = new THREE.Mesh(
+        new THREE.TorusGeometry(hw * 0.98, 0.042, 8, 20),
+        crownGoldMat,
+      );
+      tiaraBand.rotation.x = Math.PI / 2;
+      tiaraBand.position.set(0, hh + 0.11, -0.01);
+      headGroup.add(tiaraBand);
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI * 0.38 + (i * Math.PI * 0.76) / 4;
+        const spire = new THREE.Mesh(
+          new THREE.ConeGeometry(0.06, i === 2 ? 0.24 : 0.16, 4),
+          i === 2 ? auroraTealMat : crownGoldMat,
+        );
+        spire.position.set(Math.sin(a) * hw * 0.96, hh + (i === 2 ? 0.22 : 0.18), Math.cos(a) * hd * 0.96);
+        headGroup.add(spire);
+      }
+    }
   } else {
     // Default Classic Roblox Kid-Friendly Neat Layered Brown Hair (ZERO pointy horn!)
     const hairMat = makeMat('#3E2723', 0.68, 0.03);
@@ -1487,6 +1903,89 @@ export function createKenzoModel(
     feetAnchor.add(stepAuraInner);
   }
 
+  /* ==================== MYTHICAL SUPREME DRAGON AURA & FLOATING GOLDEN HALO ==================== */
+  let haloGroup: THREE.Group | null = null;
+  let dragonOrbitGroup: THREE.Group | null = null;
+  if (loadout.auraVfx === 'vfx_supreme_dragon_aura') {
+    const auraScale = Math.max(0.95, bp.torsoW / 0.72);
+    const goldRingMat = makeMat('#FACC15', 0.14, 0.9, {
+      emissive: '#F59E0B',
+      emissiveIntensity: 1.35,
+      transparent: true,
+      opacity: 0.92,
+    });
+    const dragonFireMat = makeMat('#F97316', 0.12, 0.3, {
+      emissive: '#EA580C',
+      emissiveIntensity: 1.5,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const divineCoreMat = makeMat('#FEF9C3', 0.08, 0.4, {
+      emissive: '#FDE047',
+      emissiveIntensity: 1.7,
+    });
+
+    // Outer rotating golden dragon ring on ground
+    stepAuraOuter = new THREE.Group();
+    stepAuraOuter.position.y = 0.04;
+    stepAuraOuter.scale.set(auraScale, 1, auraScale);
+    const dOuterRing = new THREE.Mesh(new THREE.TorusGeometry(1.02, 0.05, 10, 36), goldRingMat);
+    dOuterRing.rotation.x = Math.PI / 2;
+    stepAuraOuter.add(dOuterRing);
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI * 2) / 8;
+      const scaleFin = new THREE.Mesh(
+        new THREE.ConeGeometry(0.085, 0.32, 4),
+        i % 2 === 0 ? goldRingMat : dragonFireMat,
+      );
+      scaleFin.position.set(Math.cos(a) * 1.02, 0.18 + (i % 2) * 0.1, Math.sin(a) * 1.02);
+      stepAuraOuter.add(scaleFin);
+    }
+    feetAnchor.add(stepAuraOuter);
+
+    // Inner counter-rotating golden flame ring
+    stepAuraInner = new THREE.Group();
+    stepAuraInner.position.y = 0.05;
+    stepAuraInner.scale.set(auraScale, 1, auraScale);
+    const dInnerRing = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.045, 8, 28), dragonFireMat);
+    dInnerRing.rotation.x = Math.PI / 2;
+    stepAuraInner.add(dInnerRing);
+    feetAnchor.add(stepAuraInner);
+
+    // Spiraling golden dragon spirit orbs orbiting Kenzo's waist/chest
+    dragonOrbitGroup = new THREE.Group();
+    dragonOrbitGroup.position.y = torsoCenterY;
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI * 2) / 6;
+      const rad = 0.88 * auraScale;
+      const orb = new THREE.Mesh(
+        new THREE.OctahedronGeometry(i === 0 ? 0.14 : 0.095, 0),
+        i % 2 === 0 ? divineCoreMat : dragonFireMat,
+      );
+      orb.position.set(Math.cos(a) * rad, Math.sin(a * 2) * 0.32, Math.sin(a) * rad);
+      orb.userData.phase = i * 1.05;
+      orb.userData.baseY = orb.position.y;
+      dragonOrbitGroup.add(orb);
+    }
+    bodyGroup.add(dragonOrbitGroup);
+
+    // Floating Golden Divine Halo hovering cleanly above headTopAnchor!
+    haloGroup = new THREE.Group();
+    haloGroup.position.set(0, loadout.hat ? 0.56 : 0.34, 0);
+    const haloRing = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.048, 10, 28), divineCoreMat);
+    haloRing.rotation.x = Math.PI / 2;
+    const haloOuterTrim = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.02, 8, 28), goldRingMat);
+    haloOuterTrim.rotation.x = Math.PI / 2;
+    haloGroup.add(haloRing, haloOuterTrim);
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.06, 0), divineCoreMat);
+      spark.position.set(Math.cos(a) * 0.56, 0, Math.sin(a) * 0.56);
+      haloGroup.add(spark);
+    }
+    headTopAnchor.add(haloGroup);
+  }
+
   const anchors: AvatarAnchors = {
     headTopAnchor,
     faceAnchor,
@@ -1496,7 +1995,11 @@ export function createKenzoModel(
     rightFootAnchor,
   };
 
-  const totalHeight = headCenterY + headTopSocketY + (loadout.hat ? 0.44 : 0.22);
+  const totalHeight =
+    headCenterY +
+    headTopSocketY +
+    (loadout.hat ? 0.44 : 0.22) +
+    (loadout.auraVfx === 'vfx_supreme_dragon_aura' ? 0.26 : 0);
 
   // Compact zoom-locked Nameplate reading dynamic player.displayName (hidden in Lobby 3D preview when showNameplate = false)
   if (showNameplate) {
@@ -1531,6 +2034,9 @@ export function createKenzoModel(
     twinTailRightPivot,
     horrorEyeMats,
     neonHairMats,
+    haloGroup,
+    dragonOrbitGroup,
+    flameHairMeshes,
     totalHeight,
   };
 }
@@ -1605,9 +2111,37 @@ export function updateKenzoVfxAnimations(
   }
 
   if (rig.neonHairMats.length > 0) {
-    const shimmer = 0.65 + Math.sin(timeSec * 3.8) * 0.28;
+    const shimmer = 0.72 + Math.sin(timeSec * 3.8) * 0.28;
     for (const m of rig.neonHairMats) {
       m.emissiveIntensity = shimmer;
+    }
+  }
+
+  if (rig.flameHairMeshes.length > 0) {
+    for (let i = 0; i < rig.flameHairMeshes.length; i++) {
+      const f = rig.flameHairMeshes[i];
+      const baseY = (f.userData.baseY as number | undefined) ?? f.position.y;
+      const phase = (f.userData.phase as number | undefined) ?? i;
+      const flicker = 1 + Math.sin(timeSec * 9.5 + phase) * 0.14;
+      f.scale.set(1, flicker, 1);
+      f.position.y = baseY + Math.sin(timeSec * 7.5 + phase) * 0.025;
+    }
+  }
+
+  if (rig.haloGroup) {
+    rig.haloGroup.rotation.y = timeSec * 1.9;
+    rig.haloGroup.rotation.z = Math.sin(timeSec * 2.4) * 0.08;
+  }
+
+  if (rig.dragonOrbitGroup) {
+    rig.dragonOrbitGroup.rotation.y = timeSec * (isMoving ? 3.8 : 2.1);
+    for (let i = 0; i < rig.dragonOrbitGroup.children.length; i++) {
+      const orb = rig.dragonOrbitGroup.children[i];
+      const baseY = (orb.userData.baseY as number | undefined) ?? 0;
+      const phase = (orb.userData.phase as number | undefined) ?? i;
+      orb.position.y = baseY + Math.sin(timeSec * 4.5 + phase) * 0.16;
+      orb.rotation.y = timeSec * 4 + phase;
+      orb.rotation.x = timeSec * 3 + phase;
     }
   }
 }
@@ -1616,6 +2150,8 @@ export function updateKenzoVfxAnimations(
 export interface UntilRig {
   root: THREE.Group;
   bodyGroup: THREE.Group;
+  tailPivot: THREE.Group;
+  hitProxy: THREE.Mesh;
   leftWing: THREE.Object3D | null;
   rightWing: THREE.Object3D | null;
   orbitRing: THREE.Group | null;
@@ -1684,13 +2220,26 @@ export function createUntilModel(rankIndex: number, maxAnisotropy: number): Unti
     bodyGroup.add(ear, tip);
   }
 
-  // Tail with white tip
+  // Tail mounted on dedicated tailPivot so wagging swings smoothly on direct tap!
+  const tailPivot = new THREE.Group();
+  tailPivot.position.set(0, 0.64, -0.23);
   const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.44, 6), brownMat);
-  tail.position.set(0, 0.72, -0.34);
+  tail.position.set(0, 0.11, -0.13);
   tail.rotation.x = -0.7;
   const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), whiteMat);
-  tailTip.position.set(0, 0.88, -0.49);
-  bodyGroup.add(tail, tailTip);
+  tailTip.position.set(0, 0.27, -0.28);
+  tailPivot.add(tail, tailTip);
+  bodyGroup.add(tailPivot);
+
+  // Invisible slightly generous bounding sphere for effortless mobile & desktop 3D raycast taps
+  // (material.visible = false keeps mesh invisible while still raycastable by THREE.Raycaster!)
+  const hitProxy = new THREE.Mesh(
+    new THREE.SphereGeometry(0.96, 12, 10),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  hitProxy.position.set(0, 0.94, 0);
+  hitProxy.userData.isUntilHit = true;
+  root.add(hitProxy);
 
   // Evolution-specific gear
   let leftWing: THREE.Object3D | null = null;
@@ -1779,7 +2328,7 @@ export function createUntilModel(rankIndex: number, maxAnisotropy: number): Unti
   bodyGroup.add(label);
 
   setShadow(bodyGroup, true, false);
-  return { root, bodyGroup, leftWing, rightWing, orbitRing };
+  return { root, bodyGroup, tailPivot, hitProxy, leftWing, rightWing, orbitRing };
 }
 
 /* ==================== 3D NPC MODEL (SHARED CLASSIC ROBLOX HEAD + EXACT SOCKET ANCHORS) ==================== */

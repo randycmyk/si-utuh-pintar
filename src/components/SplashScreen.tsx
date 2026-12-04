@@ -370,7 +370,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                   {rankName} ★{state.star}
                 </strong>
               </span>
-              <span className="text-sky-300">{untilInfo.ver}</span>
+              <span className="font-[var(--font-mono)] text-sky-300 tabular-nums">
+                Misi {state.completedMainMissions}/100
+              </span>
               <span className="font-[var(--font-mono)] font-bold text-amber-300 tabular-nums">
                 {state.coins.toLocaleString('id-ID')} LexBux
               </span>
@@ -462,6 +464,10 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                 <span className="mt-0.5 flex flex-wrap items-center justify-center gap-x-1.5 text-[10.5px] font-extrabold text-emerald-950/90 sm:text-[11px]">
                   <span>
                     {rankName} ★{state.star}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-[var(--font-mono)] tabular-nums">
+                    {state.completedMainMissions}/100 Misi
                   </span>
                   <span aria-hidden="true">·</span>
                   <span className="font-[var(--font-mono)] tabular-nums">

@@ -33,9 +33,9 @@ export function computeActiveBuffs(
   const coinBonusPct = gearCoinBonusPct + untilCoinBonusPct;
 
   const extraHearts = equippedItems.reduce((sum, item) => sum + (item.extraHearts ?? 0), 0);
-  const maxHearts = Math.min(7, 3 + extraHearts);
+  const maxHearts = Math.min(10, 3 + extraHearts);
   const rawSpeedBonusPct = equippedItems.reduce((sum, item) => sum + (item.speedBonusPct ?? 0), 0);
-  const speedBonusPct = Math.min(75, rawSpeedBonusPct);
+  const speedBonusPct = Math.min(120, rawSpeedBonusPct);
   const hasMistakeShield = equippedItems.some((item) => (item.mistakeShield ?? 0) > 0);
 
   // Until Passive Skills across 4 stages

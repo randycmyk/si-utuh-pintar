@@ -410,6 +410,61 @@ export function createKenzoTorsoTexture(
     ctx.fillRect(0, 110, 128, 18);
     ctx.fillStyle = '#FEF08A';
     ctx.fillRect(48, 111, 32, 16);
+  } else if (outfit === 'outfit_galactic_emperor') {
+    // Galactic Emperor Coat: deep cosmic indigo-violet velvet, radiant gold trim, galaxy core emblem
+    const grad = ctx.createLinearGradient(0, 0, 128, 128);
+    grad.addColorStop(0, '#311068');
+    grad.addColorStop(0.5, '#4C1D95');
+    grad.addColorStop(1, '#1E1B4B');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+    // Subtle nebula stars
+    ctx.fillStyle = 'rgba(254, 240, 138, 0.75)';
+    for (const [sx, sy, sr] of [
+      [20, 26, 2],
+      [106, 22, 2.2],
+      [26, 88, 1.8],
+      [102, 82, 2],
+      [88, 44, 1.5],
+      [38, 52, 1.5],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Royal metallic gold lapels & front coat trim
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(0, 0, 128, 12);
+    ctx.fillRect(58, 10, 12, 118);
+    ctx.strokeStyle = '#FEF08A';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(8, 10, 112, 106);
+    // Diagonal golden emperor sash
+    ctx.fillStyle = '#F59E0B';
+    ctx.beginPath();
+    ctx.moveTo(14, 12);
+    ctx.lineTo(34, 12);
+    ctx.lineTo(114, 104);
+    ctx.lineTo(94, 104);
+    ctx.closePath();
+    ctx.fill();
+    // Radiant Galactic Star Core on chest
+    ctx.fillStyle = '#38BDF8';
+    ctx.strokeStyle = '#FEF08A';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(64, 56, 17, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(64, 56, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    // Sovereign gold waist belt
+    ctx.fillStyle = '#D97706';
+    ctx.fillRect(0, 106, 128, 16);
+    ctx.fillStyle = '#FEF08A';
+    ctx.fillRect(46, 106, 36, 16);
   } else {
     // Classic Blue 'K' Tee (Default)
     ctx.fillStyle = '#2563EB';
@@ -781,6 +836,67 @@ export function createExpressiveFaceOverlayTexture(
     ctx.moveTo(76, 198);
     ctx.lineTo(180, 198);
     ctx.stroke();
+  } else if (faceId === 'face_celestial_visor') {
+    // Celestial Cyber Visor underlying face: heroic smile + golden celestial cheek runes
+    ctx.strokeStyle = '#FACC15';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(42, 152);
+    ctx.lineTo(66, 162);
+    ctx.moveTo(214, 152);
+    ctx.lineTo(190, 162);
+    ctx.stroke();
+    // Glowing cyan visor eyes peek underneath 3D visor
+    for (const ex of [84, 172]) {
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.roundRect(ex - 20, 114, 40, 20, 8);
+      ctx.fill();
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath();
+      ctx.arc(ex, 124, 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Confident celestial grin
+    ctx.strokeStyle = '#7C2D12';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(128, 164, 24, 0.16 * Math.PI, 0.84 * Math.PI);
+    ctx.stroke();
+  } else if (faceId === 'face_dragon_mask') {
+    // Golden Mecha Dragon Mask face base: golden mechanical cheek plates & blazing amber-ruby eyes
+    ctx.fillStyle = '#B45309';
+    ctx.fillRect(14, 72, 228, 134);
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillRect(24, 80, 208, 118);
+    // Dragon armor vents
+    ctx.fillStyle = '#78350F';
+    ctx.fillRect(40, 162, 54, 10);
+    ctx.fillRect(162, 162, 54, 10);
+    ctx.fillRect(54, 178, 148, 10);
+    // Glowing blazing dragon eyes
+    for (const [ex, dir] of [
+      [84, 1],
+      [172, -1],
+    ] as const) {
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.moveTo(ex - 26 * dir, 108);
+      ctx.lineTo(ex + 22 * dir, 120);
+      ctx.lineTo(ex + 16 * dir, 140);
+      ctx.lineTo(ex - 24 * dir, 134);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#EF4444';
+      ctx.beginPath();
+      ctx.arc(ex, 125, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FEF08A';
+      ctx.beginPath();
+      ctx.arc(ex, 125, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else {
     // Classic Kid-Friendly Roblox Default Smile: clean symmetrical oval eyes + happy warm smile
     ctx.strokeStyle = '#5D4037';

@@ -17,13 +17,18 @@ import {
 import { SplashScreen } from './components/SplashScreen';
 import { TopHud } from './components/TopHud';
 import { WorldMapModal } from './components/WorldMapModal';
-import { WorldViewport, WorldViewportHandle } from './components/WorldViewport';
+import {
+  UntilSpeechBubbleData,
+  WorldViewport,
+  WorldViewportHandle,
+} from './components/WorldViewport';
 import { MISSION_BANK } from './data/missions';
 import {
-  computeUnlockedRegions,
+  computeRankFromMainMissions,
   getRegionById,
-  getRegionForRank,
+  MAX_MAIN_MISSIONS,
 } from './data/regions';
+import { getUntilTouchReaction } from './data/untilReactions';
 import {
   ANIMALS_META,
   CARRY_ITEMS,
@@ -44,7 +49,6 @@ import {
   SHOP_CATALOG,
   ScreenState,
   ShopItemId,
-  UNTIL_META,
   VehicleId,
   WORLD_H,
   WorldQuestId,
@@ -54,14 +58,13 @@ import { AudioMgr, VoiceMgr } from './utils/audio';
 import { applyCoinMultiplier, computeActiveBuffs } from './utils/buffs';
 import {
   formatPlayerText,
-  getInputMode,
-  getInputModeLabel,
   getLocalPlayer,
   getLocalPlayerHome,
   getTodayStr,
   hasSavedProgress,
   loadState,
   pickupWorldItemForPlayer,
+  reconcileRankProgress,
   recordFamilyTalk,
   recordPlayerHomeVisit,
   releaseHeldItemForPlayer,
@@ -97,9 +100,12 @@ export default function App() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [activeMissionIdx, setActiveMissionIdx] = useState(0);
 
-  // Toast & Auto-saved indicator
+  // Toast, Auto-saved indicator & Direct-Tap Until Speech Bubble
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const [untilBubble, setUntilBubble] = useState<UntilSpeechBubbleData | null>(null);
+  const untilBubbleTimerRef = useRef<number | null>(null);
+  const lastUntilReactionKeyRef = useRef<string | undefined>(undefined);
   const [autoSavedVisible, setAutoSavedVisible] = useState(false);
   const autoSaveTimerRef = useRef<number | null>(null);
   const isFirstMountRef = useRef(true);
@@ -207,6 +213,24 @@ export default function App() {
       setHasSavedData(true);
     }
   }, [gameState]);
+
+  // Always revalidate Rank, Stars, and Unlocked Regions from completedMainMissions on Main Lobby
+  useEffect(() => {
+    if (screen !== 'SPLASH') return;
+    setGameState((prev) => {
+      const reconciled = reconcileRankProgress(prev);
+      if (
+        reconciled.rankIndex === prev.rankIndex &&
+        reconciled.star === prev.star &&
+        reconciled.completedMainMissions === prev.completedMainMissions &&
+        reconciled.currentRegion === prev.currentRegion &&
+        reconciled.unlockedRegions.length === prev.unlockedRegions.length
+      ) {
+        return prev;
+      }
+      return reconciled;
+    });
+  }, [screen]);
 
   // Mobile Back button history trap + beforeunload / backgrounding auto-save protection
   useEffect(() => {
@@ -499,7 +523,8 @@ export default function App() {
 
   const launchAdventure = useCallback(
     (targetState: PersistedGameState, isResuming: boolean) => {
-      setGameState(targetState);
+      const validatedState = reconcileRankProgress(targetState);
+      setGameState(validatedState);
       setSessionCoinsEarned(0);
       setPauseOpen(false);
       setShopOpen(false);
@@ -519,7 +544,7 @@ export default function App() {
       setScreen('PLAYING');
 
       // Ensure state is immediately persisted and arm mobile Back button trap
-      saveState(targetState);
+      saveState(validatedState);
       setHasSavedData(true);
       try {
         const curr = window.history.state as { siUtuhPintarGuard?: boolean } | null;
@@ -531,22 +556,22 @@ export default function App() {
       }
 
       AudioMgr.init(
-        targetState.bgmVol,
-        targetState.sfxVol,
+        validatedState.bgmVol,
+        validatedState.sfxVol,
         () => screenRef.current === 'PLAYING' && !pausedRef.current,
       );
       AudioMgr.playSFX('victory');
 
-      const playerName = getLocalPlayer(targetState).displayName;
+      const playerName = getLocalPlayer(validatedState).displayName;
       if (isResuming) {
         VoiceMgr.speak(
           `Welcome back to Spawn Island, ${playerName}! Your adventure continues right where you left off!`,
           'en-US',
           { interrupt: true, voiceProfile: 'robot' },
         );
-        if (targetState.missionInProgress || targetState.activeLessonIdx > 0) {
+        if (validatedState.missionInProgress || validatedState.activeLessonIdx > 0) {
           showToast(
-            `Sesi dilanjutkan! Misi aktif siap dilanjutkan dari Lesson ${targetState.activeLessonIdx + 1}/10 di Officer Bob.`,
+            `Sesi dilanjutkan! Misi aktif siap dilanjutkan dari Lesson ${validatedState.activeLessonIdx + 1}/10 di Officer Bob.`,
             3400,
           );
         } else {
@@ -558,7 +583,7 @@ export default function App() {
           'en-US',
           { interrupt: true, voiceProfile: 'robot' },
         );
-        showToast('Walk to Officer Bob! Open Shop or Pause to equip gear & test Evolutions.', 3200);
+        showToast('Ikuti panah kuning menuju Officer Bob untuk memulai Misi Utama Bahasa Inggris!', 3200);
       }
     },
     [showToast],
@@ -572,6 +597,8 @@ export default function App() {
   const handleConfirmNewGame = () => {
     AudioMgr.playSFX('click');
     const fresh = resetSavedState();
+    setActiveMissionIdx(0);
+    setHasSavedData(false);
     launchAdventure(fresh, false);
   };
 
@@ -655,6 +682,23 @@ export default function App() {
         if (!furn) return;
         const sentEn = formatPlayerText(furn.sentenceEn, playerName);
         const sentId = formatPlayerText(furn.sentenceId, playerName);
+        const vocabKey = `${lp.currentZone}:${furn.id}`;
+        const firstInspectToday = !curr.inspectedVocabIdsToday.includes(vocabKey);
+        if (firstInspectToday) {
+          // Vocabulary inspection grants +5 LexBux ONLY — never affects Rank or Stars
+          const vocabBonus = 5;
+          setGameState((prev) => {
+            if (prev.inspectedVocabIdsToday.includes(vocabKey)) return prev;
+            return {
+              ...prev,
+              coins: prev.coins + vocabBonus,
+              inspectedVocabIdsToday: [...prev.inspectedVocabIdsToday, vocabKey],
+            };
+          });
+          setSessionCoinsEarned((prev) => prev + vocabBonus);
+          AudioMgr.playSFX('coin');
+          showToast(`Kosakata Baru: ${furn.nameEn} (+${vocabBonus} LexBux)`, 2600);
+        }
         const badgeLabel =
           lp.currentZone === 'house' && furn.roomLabel
             ? `${playerName}'s Home · ${furn.roomLabel}`
@@ -665,7 +709,7 @@ export default function App() {
           titleId: furn.nameId,
           sentenceEn: sentEn,
           sentenceId: sentId,
-          badge: badgeLabel,
+          badge: firstInspectToday ? `${badgeLabel} · +5 LexBux` : badgeLabel,
           voiceProfile: 'robot',
         });
         VoiceMgr.speak(`${furn.nameEn}. ${sentEn}`, 'en-US', {
@@ -854,7 +898,7 @@ export default function App() {
           completeWorldQuest('wrench_to_bob', true);
           return;
         }
-        const missionIdx = curr.totalMissions % MISSION_BANK.length;
+        const missionIdx = curr.completedMainMissions % MISSION_BANK.length;
         setActiveMissionIdx(missionIdx);
         setGameState((prev) =>
           prev.missionInProgress ? prev : { ...prev, missionInProgress: true },
@@ -902,31 +946,23 @@ export default function App() {
   const handleMissionComplete = useCallback(() => {
     setDialogOpen(false);
 
-    const prevRank = gameState.rankIndex;
-    let nextRank = gameState.rankIndex;
-    let nextStar = gameState.star;
-    let nextMissionsInStar = gameState.missionsInStar + 1;
+    const curr = gameStateRef.current;
+    const prevProgress = computeRankFromMainMissions(curr.completedMainMissions);
+    const nextCompletedMain = curr.completedMainMissions + 1;
+    const nextProgress = computeRankFromMainMissions(nextCompletedMain);
 
-    if (nextMissionsInStar >= 100) {
-      nextMissionsInStar = 0;
-      if (nextStar < 5) {
-        nextStar += 1;
-      } else if (nextRank < RANKS.length - 1) {
-        nextRank += 1;
-        nextStar = 1;
-      }
-    }
+    const rankedUp = nextProgress.rankIndex > prevProgress.rankIndex;
+    const starredUp = rankedUp || nextProgress.star > prevProgress.star;
+    const justFinishedGame = nextCompletedMain === MAX_MAIN_MISSIONS;
 
-    const justFixedBridge = !gameState.bridgeRepaired;
-    const nextDailyCount = gameState.dailyCount + 1;
-    const dailyJustFinished = nextDailyCount >= 10 && !gameState.dailyBonusClaimed;
+    const justFixedBridge = !curr.bridgeRepaired;
+    const nextDailyCount = curr.dailyCount + 1;
+    const dailyJustFinished = nextDailyCount >= 10 && !curr.dailyBonusClaimed;
     const today = getTodayStr();
     const nextStreak =
-      dailyJustFinished && gameState.lastCompletedDate !== today
-        ? gameState.streak + 1
-        : gameState.streak;
+      dailyJustFinished && curr.lastCompletedDate !== today ? curr.streak + 1 : curr.streak;
 
-    const isPerfect = gameState.missionMistakes === 0;
+    const isPerfect = curr.missionMistakes === 0;
     const perfectBonusBase = isPerfect ? activeBuffs.perfectMissionBonus : 0;
 
     const missionCoins = applyCoinMultiplier(30, activeBuffs.coinBonusPct);
@@ -935,49 +971,55 @@ export default function App() {
     const dailyCoins = dailyJustFinished ? applyCoinMultiplier(100, activeBuffs.coinBonusPct) : 0;
     const totalBonusCoins = missionCoins + perfectCoins + dailyCoins;
 
-    const nextTotalMissions = gameState.totalMissions + 1;
-    const nextUnlockedRegions = computeUnlockedRegions(
-      nextRank,
-      nextTotalMissions,
-      gameState.unlockedRegions,
-      true,
-    );
-    const newlyUnlockedIds = nextUnlockedRegions.filter(
-      (id) => !gameState.unlockedRegions.includes(id),
+    const newlyUnlockedIds = nextProgress.unlockedRegions.filter(
+      (id) => !prevProgress.unlockedRegions.includes(id),
     );
     const newestUnlockedRegion =
       newlyUnlockedIds.length > 0
         ? getRegionById(newlyUnlockedIds[newlyUnlockedIds.length - 1])
         : null;
 
-    setGameState((prev) => ({
-      ...prev,
-      rankIndex: nextRank,
-      star: nextStar,
-      missionsInStar: nextMissionsInStar,
-      totalMissions: prev.totalMissions + 1,
-      activeLessonIdx: 0,
-      missionInProgress: false,
-      missionMistakes: 0,
-      missionShieldUsed: false,
-      missionHintsUsed: 0,
-      bridgeRepaired: true,
-      coins: prev.coins + totalBonusCoins,
-      dailyCount: nextDailyCount,
-      dailyBonusClaimed: dailyJustFinished ? true : prev.dailyBonusClaimed,
-      streak: nextStreak,
-      lastCompletedDate: dailyJustFinished ? today : prev.lastCompletedDate,
-      unlockedRegions: nextUnlockedRegions,
-      currentRegion: newestUnlockedRegion ? newestUnlockedRegion.id : prev.currentRegion,
-    }));
+    setGameState((prev) =>
+      reconcileRankProgress({
+        ...prev,
+        completedMainMissions: nextCompletedMain,
+        totalMissions: nextCompletedMain,
+        rankIndex: nextProgress.rankIndex,
+        star: nextProgress.star,
+        missionsInStar: nextProgress.missionsInStar,
+        activeLessonIdx: 0,
+        missionInProgress: false,
+        missionMistakes: 0,
+        missionShieldUsed: false,
+        missionHintsUsed: 0,
+        bridgeRepaired: true,
+        coins: prev.coins + totalBonusCoins,
+        dailyCount: nextDailyCount,
+        dailyBonusClaimed: dailyJustFinished ? true : prev.dailyBonusClaimed,
+        streak: nextStreak,
+        lastCompletedDate: dailyJustFinished ? today : prev.lastCompletedDate,
+        unlockedRegions: nextProgress.unlockedRegions,
+        currentRegion: newestUnlockedRegion ? newestUnlockedRegion.id : prev.currentRegion,
+      }),
+    );
     setSessionCoinsEarned((prev) => prev + totalBonusCoins);
     flashAutoSaved();
 
+    const nextRankName = RANKS[Math.min(nextProgress.rankIndex, RANKS.length - 1)];
+
     if (newestUnlockedRegion) {
-      showToast(`🗺️ Wilayah Baru Terbuka: ${newestUnlockedRegion.name}!`, 4200);
+      showToast(
+        `Naik Rank ${nextRankName}! Wilayah Baru Terbuka: ${newestUnlockedRegion.name}!`,
+        4400,
+      );
+    } else if (starredUp) {
+      showToast(
+        `Naik Bintang! Sekarang ${nextRankName} ★${nextProgress.star} (${nextCompletedMain}/${MAX_MAIN_MISSIONS} Misi Utama)`,
+        3800,
+      );
     }
 
-    if (nextRank > prevRank || newestUnlockedRegion) {
+    if (rankedUp || newestUnlockedRegion || justFinishedGame) {
       AudioMgr.playSFX('evolve');
       worldRef.current?.spawnBurst('until', '#FACC15', 38);
     } else if (justFixedBridge) {
@@ -992,12 +1034,24 @@ export default function App() {
     if (dailyCoins > 0) rewardParts.push(`+${dailyCoins} Daily Bonus`);
     const rewardSummary = `${rewardParts.join(' · ')} LexBux!`;
 
-    const playerName = getLocalPlayer(gameState).displayName;
-    if (dailyJustFinished) {
+    const playerName = getLocalPlayer(curr).displayName;
+    if (justFinishedGame) {
+      setCelebration({
+        emoji: '👑',
+        title: '100/100 MISI UTAMA TAMAT!',
+        desc: `Luar biasa, ${playerName}! Kamu telah menamatkan seluruh 100 Misi Utama Bahasa Inggris sebagai PRO ★5 di Sky Innovation Citadel!`,
+        reward: rewardSummary,
+      });
+      VoiceMgr.speak(
+        `Congratulations, ${playerName}! You completed all one hundred main missions and mastered the English adventure!`,
+        'en-US',
+        { voiceProfile: 'robot' },
+      );
+    } else if (dailyJustFinished) {
       setCelebration({
         emoji: '🎉',
         title: 'DAILY TARGET COMPLETE!',
-        desc: `Awesome job, ${playerName}! You completed 10/10 missions today! Your Daily Streak is now ${nextStreak} day(s). Take a healthy rest and come back tomorrow!`,
+        desc: `Awesome job, ${playerName}! You completed 10/10 missions today! Misi Utama: ${nextCompletedMain}/${MAX_MAIN_MISSIONS} (${nextRankName} ★${nextProgress.star}).`,
         reward: rewardSummary,
       });
       VoiceMgr.speak(
@@ -1007,13 +1061,15 @@ export default function App() {
       );
     } else {
       setCelebration({
-        emoji: isPerfect && perfectCoins > 0 ? '🌟' : justFixedBridge ? '🌉' : '🏆',
-        title: justFixedBridge
-          ? 'SIGNAL BRIDGE FIXED!'
-          : isPerfect && perfectCoins > 0
-            ? 'PERFECT MISSION!'
-            : 'MISSION COMPLETE!',
-        desc: `You finished all 10 lessons${isPerfect ? ' with ZERO mistakes!' : '!'} Daily Progress: ${nextDailyCount}/10 Missions Today.`,
+        emoji: rankedUp ? '🚀' : isPerfect && perfectCoins > 0 ? '🌟' : justFixedBridge ? '🌉' : '🏆',
+        title: rankedUp
+          ? `RANK UP: ${nextRankName}!`
+          : justFixedBridge
+            ? 'SIGNAL BRIDGE FIXED!'
+            : isPerfect && perfectCoins > 0
+              ? 'PERFECT MISSION!'
+              : 'MISSION COMPLETE!',
+        desc: `Misi Utama selesai: ${nextCompletedMain}/${MAX_MAIN_MISSIONS} (${nextRankName} ★${nextProgress.star}). Daily Progress: ${nextDailyCount}/10 Missions Today.`,
         reward: rewardSummary,
       });
       VoiceMgr.speak(
@@ -1022,36 +1078,7 @@ export default function App() {
         { voiceProfile: 'robot' },
       );
     }
-  }, [activeBuffs.coinBonusPct, activeBuffs.perfectMissionBonus, flashAutoSaved, gameState]);
-
-  const handleSwitchRank = (rank: number, star: number) => {
-    const targetRegion = getRegionForRank(rank);
-    setGameState((prev) => ({
-      ...prev,
-      rankIndex: rank,
-      star,
-      missionHintsUsed: 0,
-      unlockedRegions: computeUnlockedRegions(rank, prev.totalMissions, [], false),
-      currentRegion: targetRegion.id,
-    }));
-    flashAutoSaved();
-    AudioMgr.playSFX('evolve');
-    worldRef.current?.spawnBurst('until', '#FACC15', 28);
-    worldRef.current?.spawnBurst('until', '#38BDF8', 18);
-
-    const rankName = RANKS[rank];
-    const uMeta = UNTIL_META[rank];
-    const modeName = getInputModeLabel(getInputMode(rank, star));
-    showToast(
-      `${rankName} ★${star} · Peta: ${targetRegion.name} · ${uMeta.ver} · ${modeName}`,
-      3600,
-    );
-    VoiceMgr.speak(
-      `Rank switched to ${rankName} star ${star}! Welcome to ${targetRegion.name}!`,
-      'en-US',
-      { interrupt: true, voiceProfile: 'robot' },
-    );
-  };
+  }, [activeBuffs.coinBonusPct, activeBuffs.perfectMissionBonus, flashAutoSaved, showToast]);
 
   const handleSelectWorldRegion = (regionId: WorldRegionId) => {
     const curr = gameStateRef.current;
@@ -1155,6 +1182,51 @@ export default function App() {
     });
   };
 
+  // Direct 3D Touch/Click Interaction on Robot Cat Until (per-player persisted untilTouchCount, ZERO Rank impact)
+  const handleTouchUntil = useCallback(() => {
+    const curr = gameStateRef.current;
+    const lp = getLocalPlayer(curr);
+    const nextTouchCount = (lp.untilTouchCount ?? 0) + 1;
+
+    setGameState((prev) =>
+      withUpdatedPlayer(prev, prev.localPlayerId, {
+        untilTouchCount: (getLocalPlayer(prev).untilTouchCount ?? 0) + 1,
+      }),
+    );
+
+    const { reaction, key } = getUntilTouchReaction({
+      touchCount: nextTouchCount,
+      displayName: lp.displayName,
+      zone: lp.currentZone,
+      region: curr.currentRegion,
+      heldItem: lp.heldItem,
+      ridingVehicle: lp.ridingVehicle,
+      lastKey: lastUntilReactionKeyRef.current,
+    });
+    lastUntilReactionKeyRef.current = key;
+
+    AudioMgr.playSFX('correct');
+    VoiceMgr.speak(reaction.en, 'en-US', {
+      interrupt: true,
+      voiceProfile: 'until_playful',
+    });
+
+    setUntilBubble({
+      en: reaction.en,
+      id: reaction.id,
+      tag: reaction.tag,
+      emoji: reaction.emoji,
+      touchCount: nextTouchCount,
+    });
+    if (untilBubbleTimerRef.current !== null) {
+      window.clearTimeout(untilBubbleTimerRef.current);
+    }
+    untilBubbleTimerRef.current = window.setTimeout(() => {
+      setUntilBubble(null);
+      untilBubbleTimerRef.current = null;
+    }, 4500);
+  }, []);
+
   const handleOpenSaveExit = () => {
     AudioMgr.playSFX('click');
     setPauseOpen(false);
@@ -1195,7 +1267,8 @@ export default function App() {
   const handleConfirmExitToTitle = () => {
     AudioMgr.playSFX('click');
     const snapshot = flushSaveNow(false);
-    setGameState(snapshot);
+    const reconciled = reconcileRankProgress(snapshot);
+    setGameState(reconciled);
     setDialogOpen(false);
     setExitSummaryOpen(false);
     setBackConfirmOpen(false);
@@ -1247,7 +1320,9 @@ export default function App() {
             paused={isWorldPaused}
             dialogOpen={dialogOpen}
             minimapRef={minimapRef}
+            untilBubble={untilBubble}
             onInteract={handleInteract}
+            onTouchUntil={handleTouchUntil}
             onPositionChange={handlePositionChange}
             onExitVehicle={handleExitVehicle}
             onVehicleMove={handleVehicleMove}
@@ -1357,7 +1432,6 @@ export default function App() {
           setGameState((prev) => ({ ...prev, sfxVol: val }));
         }}
         onChangeDisplayName={handleChangeDisplayName}
-        onSwitchRank={handleSwitchRank}
         onOpenEvolutions={() => {
           AudioMgr.playSFX('click');
           setEvoOpen(true);

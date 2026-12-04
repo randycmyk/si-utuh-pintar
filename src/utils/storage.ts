@@ -1,4 +1,4 @@
-import { computeUnlockedRegions, VALID_REGION_IDS } from '../data/regions';
+import { computeRankFromMainMissions, VALID_REGION_IDS } from '../data/regions';
 import {
   CARRY_ITEMS,
   defaultVehiclePositions,
@@ -56,6 +56,7 @@ export function getLocalPlayer(state: PersistedGameState): PlayerRecord {
     x: state.playerX,
     y: state.playerY,
     ridingVehicle: state.ridingVehicle,
+    untilTouchCount: 0,
   };
 }
 
@@ -145,6 +146,7 @@ export function withUpdatedPlayer(
           x: DEFAULT_PLAYER_X,
           y: DEFAULT_PLAYER_Y,
           ridingVehicle: null,
+          untilTouchCount: 0,
         });
 
   const nextPlayer: PlayerRecord = {
@@ -317,6 +319,7 @@ export function defaultState(): PersistedGameState {
     x: DEFAULT_PLAYER_X,
     y: DEFAULT_PLAYER_Y,
     ridingVehicle: null,
+    untilTouchCount: 0,
   };
 
   return {
@@ -328,6 +331,7 @@ export function defaultState(): PersistedGameState {
       [localPlayerId]: createDefaultPlayerHome(localPlayerId),
     },
     worldItems: createDefaultWorldItems(),
+    completedMainMissions: 0,
     rankIndex: 0,
     star: 1,
     missionsInStar: 0,
@@ -337,7 +341,7 @@ export function defaultState(): PersistedGameState {
     missionMistakes: 0,
     missionShieldUsed: false,
     missionHintsUsed: 0,
-    coins: 60,
+    coins: 0,
     ownedItems: [...DEFAULT_OWNED_ITEMS],
     equippedLoadout: initialLoadout,
     dailyCount: 0,
@@ -361,9 +365,41 @@ export function defaultState(): PersistedGameState {
     unlockedRegions: ['spawn_island'],
     npcTalkCounts: {},
     lastNpcChatBonusDate: null,
+    inspectedVocabIdsToday: [],
     worldScaleVersion: WORLD_SCALE_VERSION,
     bgmVol: 0.45,
     sfxVol: 0.75,
+  };
+}
+
+/**
+ * Strictly recomputes Rank, Star (1-5), missionsInStar, unlockedRegions, and currentRegion
+ * purely from completedMainMissions. Guarantees Rank NEVER desyncs from actual main missions.
+ */
+export function reconcileRankProgress(state: PersistedGameState): PersistedGameState {
+  const rawCompleted =
+    typeof state.completedMainMissions === 'number' && Number.isFinite(state.completedMainMissions)
+      ? state.completedMainMissions
+      : typeof state.totalMissions === 'number' && Number.isFinite(state.totalMissions)
+        ? state.totalMissions
+        : 0;
+
+  const progress = computeRankFromMainMissions(rawCompleted);
+  const validCurrentRegion =
+    VALID_REGION_IDS.includes(state.currentRegion) &&
+    progress.unlockedRegions.includes(state.currentRegion)
+      ? state.currentRegion
+      : progress.unlockedRegions[progress.unlockedRegions.length - 1] ?? 'spawn_island';
+
+  return {
+    ...state,
+    completedMainMissions: progress.completedMainMissions,
+    totalMissions: progress.completedMainMissions,
+    rankIndex: progress.rankIndex,
+    star: progress.star,
+    missionsInStar: progress.missionsInStar,
+    unlockedRegions: progress.unlockedRegions,
+    currentRegion: validCurrentRegion,
   };
 }
 
@@ -544,15 +580,29 @@ export function loadState(): PersistedGameState {
       st.completedWorldQuests = [];
     }
 
-    const rawUnlocked = Array.isArray(st.unlockedRegions)
-      ? st.unlockedRegions.filter((id) => VALID_REGION_IDS.includes(id))
-      : [];
-    st.unlockedRegions = computeUnlockedRegions(
-      st.rankIndex,
-      st.totalMissions,
-      rawUnlocked,
-      true,
-    );
+    // Strictly recompute Rank, Stars, and Unlocked Regions purely from actual completedMainMissions
+    const rawCompletedMain =
+      typeof parsed?.completedMainMissions === 'number' &&
+      Number.isFinite(parsed.completedMainMissions)
+        ? Math.max(0, Math.floor(parsed.completedMainMissions))
+        : typeof parsed?.totalMissions === 'number' && Number.isFinite(parsed.totalMissions)
+          ? Math.max(0, Math.floor(parsed.totalMissions))
+          : 0;
+    const progress = computeRankFromMainMissions(rawCompletedMain);
+    const rankMismatchInStorage =
+      Boolean(parsed) &&
+      (parsed.rankIndex !== progress.rankIndex ||
+        parsed.star !== progress.star ||
+        parsed.completedMainMissions !== progress.completedMainMissions ||
+        !Array.isArray(parsed.unlockedRegions) ||
+        parsed.unlockedRegions.length !== progress.unlockedRegions.length);
+
+    st.completedMainMissions = progress.completedMainMissions;
+    st.totalMissions = progress.completedMainMissions;
+    st.rankIndex = progress.rankIndex;
+    st.star = progress.star;
+    st.missionsInStar = progress.missionsInStar;
+    st.unlockedRegions = progress.unlockedRegions;
     if (!VALID_REGION_IDS.includes(st.currentRegion) || !st.unlockedRegions.includes(st.currentRegion)) {
       st.currentRegion = st.unlockedRegions[st.unlockedRegions.length - 1] ?? 'spawn_island';
     }
@@ -570,6 +620,10 @@ export function loadState(): PersistedGameState {
       st.lastNpcChatBonusDate = null;
     }
 
+    st.inspectedVocabIdsToday = Array.isArray(parsed?.inspectedVocabIdsToday)
+      ? parsed.inspectedVocabIdsToday.filter((id: unknown): id is string => typeof id === 'string')
+      : [];
+
     const today = getTodayStr();
     const yesterday = getYesterdayStr();
 
@@ -580,6 +634,7 @@ export function loadState(): PersistedGameState {
       st.dailyDate = today;
       st.dailyCount = 0;
       st.dailyBonusClaimed = false;
+      st.inspectedVocabIdsToday = [];
     }
     st.lastPlayedDate = today;
 
@@ -665,6 +720,12 @@ export function loadState(): PersistedGameState {
         x: st.playerX,
         y: st.playerY,
         ridingVehicle: st.ridingVehicle,
+        untilTouchCount:
+          typeof rawSavedLocal?.untilTouchCount === 'number' &&
+          Number.isFinite(rawSavedLocal.untilTouchCount) &&
+          rawSavedLocal.untilTouchCount >= 0
+            ? Math.floor(rawSavedLocal.untilTouchCount)
+            : 0,
       },
     };
 
@@ -703,7 +764,15 @@ export function loadState(): PersistedGameState {
     }
     st.playerHomes = sanitizedHomes;
 
-    return st;
+    const reconciled = reconcileRankProgress(st);
+    if (rankMismatchInStorage) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(reconciled));
+      } catch {
+        // Ignore storage write errors
+      }
+    }
+    return reconciled;
   } catch {
     return defaultState();
   }
@@ -711,10 +780,10 @@ export function loadState(): PersistedGameState {
 
 export function saveState(state: PersistedGameState): boolean {
   try {
-    const payload: PersistedGameState = {
+    const payload: PersistedGameState = reconcileRankProgress({
       ...state,
       lastPlayedDate: getTodayStr(),
-    };
+    });
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     return true;
   } catch {
@@ -726,6 +795,13 @@ export function resetSavedState(): PersistedGameState {
   try {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(LEGACY_STORAGE_KEY);
+    // Wipe any stale si_utuh_pintar keys so New Game starts strictly at pure 0
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('si_utuh_pintar')) {
+        localStorage.removeItem(k);
+      }
+    }
   } catch {
     // Ignore storage errors
   }

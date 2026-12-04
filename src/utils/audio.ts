@@ -188,7 +188,13 @@ class AudioManager {
   }
 }
 
-export type VoiceProfileId = 'female' | 'adult_male' | 'robot' | 'kenzo' | 'default';
+export type VoiceProfileId =
+  | 'female'
+  | 'adult_male'
+  | 'robot'
+  | 'until_playful'
+  | 'kenzo'
+  | 'default';
 
 export interface SpeakOptions {
   /**
@@ -242,7 +248,7 @@ function pickVoiceForProfile(
         !/google uk english female/i.test(v.name),
     );
     if (youth) return youth;
-  } else if (profile === 'robot') {
+  } else if (profile === 'robot' || profile === 'until_playful') {
     const crisp = pool.find((v) => /google us english|en[-_]us/i.test(`${v.name} ${v.lang}`));
     if (crisp) return crisp;
   }
@@ -364,6 +370,9 @@ class VoiceManager {
       } else if (voiceProfile === 'robot') {
         utter.pitch = 1.15;
         utter.rate = 1.08;
+      } else if (voiceProfile === 'until_playful') {
+        utter.pitch = 1.25;
+        utter.rate = 1.12;
       } else if (voiceProfile === 'kenzo') {
         utter.pitch = 1.18;
         utter.rate = 1.0;

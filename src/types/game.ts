@@ -48,7 +48,7 @@ export type ShopTabId = 'all' | 'face' | 'body' | 'hair' | 'costume' | 'accessor
 
 export type ClothingSubTabId = 'all' | 'outfit' | 'pants' | 'shoes';
 
-export type ShopItemTier = 'default' | 'murah' | 'menengah' | 'tinggi' | 'sultan';
+export type ShopItemTier = 'default' | 'murah' | 'menengah' | 'tinggi' | 'sultan' | 'mythical';
 
 export type ShopItemId =
   // Faces / Classic Roblox Heads
@@ -57,40 +57,49 @@ export type ShopItemId =
   | 'face_handsome'
   | 'face_pretty'
   | 'face_horror'
+  | 'face_celestial_visor'
+  | 'face_dragon_mask'
   // Body Proportions
   | 'body_standard'
   | 'body_mini'
   | 'body_slim'
   | 'body_chubby'
   | 'body_giant'
+  | 'body_aether_titan'
+  | 'body_astral_knight'
   // 3D Blocky Hairstyles
   | 'hair_spiky'
   | 'hair_ponytail'
   | 'hair_afro'
   | 'hair_twintails'
   | 'hair_cyber_neon'
+  | 'hair_supernova_flame'
+  | 'hair_galaxy_aurora'
   // Hats & Crowns
   | 'cap'
   | 'hat_propeller'
   | 'hat_ranger'
   | 'hat_crown'
   | 'vfx_sparkle_crown'
-  // Shirts / Tops (5 items)
+  // Shirts / Tops
   | 'outfit_classic'
   | 'outfit_hoodie'
   | 'outfit_scout'
   | 'outfit_cyber'
   | 'outfit_champion'
-  // Pants (4 items)
+  | 'outfit_galactic_emperor'
+  // Pants
   | 'pants_navy'
   | 'pants_cargo'
   | 'pants_denim'
   | 'pants_cyber'
-  // Shoes (4 items)
+  | 'pants_hyperdrive_quantum'
+  // Shoes
   | 'shoes_classic'
   | 'shoes_sprint'
   | 'shoes_turbo'
   | 'shoes_rocket'
+  | 'shoes_phoenix_jet'
   // Normal Accessories
   | 'acc_shades'
   | 'visor'
@@ -99,7 +108,9 @@ export type ShopItemId =
   | 'sword'
   // Special VFX Accessories
   | 'vfx_cyber_wings'
-  | 'vfx_step_aura';
+  | 'vfx_step_aura'
+  | 'vfx_archangel_wings'
+  | 'vfx_supreme_dragon_aura';
 
 export interface EquippedLoadout {
   face: ShopItemId | null;
@@ -150,6 +161,7 @@ export interface PlayerRecord {
   x: number;
   y: number;
   ridingVehicle: VehicleId | null;
+  untilTouchCount: number;
 }
 
 export interface WorldItemInstance {
@@ -178,6 +190,7 @@ export interface PersistedGameState {
   playerHomes: Record<PlayerId, PlayerHomeState>;
   worldItems: WorldItemInstance[];
 
+  completedMainMissions: number;
   rankIndex: number;
   star: number;
   missionsInStar: number;
@@ -211,6 +224,7 @@ export interface PersistedGameState {
   unlockedRegions: WorldRegionId[];
   npcTalkCounts: Record<string, number>;
   lastNpcChatBonusDate: string | null;
+  inspectedVocabIdsToday: string[];
   worldScaleVersion?: number;
   bgmVol: number;
   sfxVol: number;
@@ -410,6 +424,7 @@ export const SHOP_TIER_LABELS: Record<ShopItemTier, string> = {
   menengah: 'Menengah',
   tinggi: 'Langka',
   sultan: 'Sultan VFX',
+  mythical: 'MYTHICAL',
 };
 
 export const SHOP_CATALOG: ShopItem[] = [
@@ -475,6 +490,32 @@ export const SHOP_CATALOG: ShopItem[] = [
     hasVfx: true,
     coinBonusPct: 15,
   },
+  {
+    id: 'face_celestial_visor',
+    category: 'face',
+    shopTab: 'face',
+    tier: 'mythical',
+    swatchColors: ['#FACC15', '#38BDF8'],
+    name: 'Celestial Cyber Visor',
+    price: 6500,
+    desc: 'Visor holografik surgawi berlapis emas murni dengan lensa energi kosmik menyala',
+    buffLabel: '+25% LexBux · Mythical Holo',
+    hasVfx: true,
+    coinBonusPct: 25,
+  },
+  {
+    id: 'face_dragon_mask',
+    category: 'face',
+    shopTab: 'face',
+    tier: 'mythical',
+    swatchColors: ['#F59E0B', '#EF4444'],
+    name: 'Golden Mecha Dragon Mask',
+    price: 18000,
+    desc: 'Topeng naga mecha emas legendaris bertanduk kristal dengan mata api menyala agung',
+    buffLabel: '+40% LexBux · Dragon VFX',
+    hasVfx: true,
+    coinBonusPct: 40,
+  },
 
   /* ==================== BENTUK TUBUH AVATAR (BODY PROPORTIONS) ==================== */
   {
@@ -536,6 +577,34 @@ export const SHOP_CATALOG: ShopItem[] = [
     desc: 'Postur sangat tinggi, bahu tegap & karismatik bagai raksasa pahlawan',
     buffLabel: '+15% Koin LexBux',
     coinBonusPct: 15,
+  },
+  {
+    id: 'body_aether_titan',
+    category: 'body',
+    shopTab: 'body',
+    tier: 'mythical',
+    swatchColors: ['#38BDF8', '#FDE047'],
+    name: 'Aether Winged Titan',
+    price: 8500,
+    desc: 'Postur titan perkasa bersirip bahu cahaya aether & inti energi langit yang megah',
+    buffLabel: '+25% Speed · +2 Hati · Mythical',
+    hasVfx: true,
+    speedBonusPct: 25,
+    extraHearts: 2,
+  },
+  {
+    id: 'body_astral_knight',
+    category: 'body',
+    shopTab: 'body',
+    tier: 'mythical',
+    swatchColors: ['#FACC15', '#6366F1'],
+    name: 'Sovereign Astral Knight',
+    price: 22000,
+    desc: 'Postur ksatria astral agung berbahu kristal emas & zirah kosmik kelas tertinggi',
+    buffLabel: '+45% LexBux · +3 Hati · Mythical',
+    hasVfx: true,
+    coinBonusPct: 45,
+    extraHearts: 3,
   },
 
   /* ==================== GAYA RAMBUT 3D BERVOLUME (HAIRSTYLES) ==================== */
@@ -599,6 +668,32 @@ export const SHOP_CATALOG: ShopItem[] = [
     buffLabel: '+20% Koin LexBux · Glow Neon',
     hasVfx: true,
     coinBonusPct: 20,
+  },
+  {
+    id: 'hair_supernova_flame',
+    category: 'hair',
+    shopTab: 'hair',
+    tier: 'mythical',
+    swatchColors: ['#F97316', '#FDE047'],
+    name: 'Supernova Flame Hair',
+    price: 5500,
+    desc: 'Rambut kobaran api supernova 3D berkilau emas-jingga yang menyala dinamis',
+    buffLabel: '+20% Speed · Flame VFX',
+    hasVfx: true,
+    speedBonusPct: 20,
+  },
+  {
+    id: 'hair_galaxy_aurora',
+    category: 'hair',
+    shopTab: 'hair',
+    tier: 'mythical',
+    swatchColors: ['#8B5CF6', '#2DD4BF'],
+    name: 'Galaxy Aurora Crown-Hair',
+    price: 16000,
+    desc: 'Rambut kristal galaksi aurora berpadu mahkota bintang emas yang berkilauan',
+    buffLabel: '+35% LexBux · Aurora Crown',
+    hasVfx: true,
+    coinBonusPct: 35,
   },
 
   /* ==================== PAKAIAN & SEPATU: BAJU (5 ITEM) ==================== */
@@ -665,6 +760,20 @@ export const SHOP_CATALOG: ShopItem[] = [
     extraHearts: 2,
     coinBonusPct: 10,
   },
+  {
+    id: 'outfit_galactic_emperor',
+    category: 'outfit',
+    shopTab: 'costume',
+    tier: 'mythical',
+    swatchColors: ['#4C1D95', '#FACC15'],
+    name: 'Galactic Emperor Coat',
+    price: 12000,
+    desc: 'Jubah kaisar galaksi ungu kosmik berkerah tinggi, bahu emas & inti bintang bercahaya',
+    buffLabel: '+25% LexBux · +2 Hati · Mythical',
+    hasVfx: true,
+    coinBonusPct: 25,
+    extraHearts: 2,
+  },
 
   /* ==================== PAKAIAN & SEPATU: CELANA (4 ITEM) ==================== */
   {
@@ -716,6 +825,20 @@ export const SHOP_CATALOG: ShopItem[] = [
     hasVfx: true,
     speedBonusPct: 15,
   },
+  {
+    id: 'pants_hyperdrive_quantum',
+    category: 'pants',
+    shopTab: 'costume',
+    tier: 'mythical',
+    swatchColors: ['#0F172A', '#E879F9'],
+    name: 'Hyperdrive Quantum Pants',
+    price: 7500,
+    desc: 'Celana zirah kuantum obsidian dengan jalur energi cyan-magenta & pelindung lutut emas',
+    buffLabel: '+25% Speed · +15% LexBux · Quantum',
+    hasVfx: true,
+    speedBonusPct: 25,
+    coinBonusPct: 15,
+  },
 
   /* ==================== PAKAIAN & SEPATU: SEPATU (4 ITEM) ==================== */
   {
@@ -766,6 +889,19 @@ export const SHOP_CATALOG: ShopItem[] = [
     buffLabel: '+30% Kecepatan Gerak · Thruster',
     hasVfx: true,
     speedBonusPct: 30,
+  },
+  {
+    id: 'shoes_phoenix_jet',
+    category: 'shoes',
+    shopTab: 'costume',
+    tier: 'mythical',
+    swatchColors: ['#DC2626', '#FACC15'],
+    name: 'Phoenix Jet Boots',
+    price: 15000,
+    desc: 'Sepatu bot jet phoenix merah-emas bersayap samping & dorongan api plasma super cepat',
+    buffLabel: '+45% Speed · Phoenix Jet VFX',
+    hasVfx: true,
+    speedBonusPct: 45,
   },
 
   /* ==================== TOPI & MAHKOTA (AKSESORI KEPALA) ==================== */
@@ -921,6 +1057,36 @@ export const SHOP_CATALOG: ShopItem[] = [
     coinBonusPct: 30,
     speedBonusPct: 12,
   },
+  {
+    id: 'vfx_archangel_wings',
+    category: 'backVfx',
+    shopTab: 'accessory',
+    tier: 'mythical',
+    swatchColors: ['#FACC15', '#E0F2FE'],
+    name: 'Archangel Mech Wings',
+    price: 14000,
+    desc: 'Sayap mecha malaikat agung 6-bilah emas & energi cahaya langit yang mengepak megah',
+    buffLabel: '+30% Speed · +20% LexBux · 1x Perisai',
+    hasVfx: true,
+    speedBonusPct: 30,
+    coinBonusPct: 20,
+    mistakeShield: 1,
+  },
+  {
+    id: 'vfx_supreme_dragon_aura',
+    category: 'auraVfx',
+    shopTab: 'accessory',
+    tier: 'mythical',
+    swatchColors: ['#FACC15', '#F97316'],
+    name: 'Supreme Dragon Aura & Halo',
+    price: 25000,
+    desc: 'Aura cincin naga emas berputar megah & mahkota cahaya Halo melayang di atas kepala',
+    buffLabel: '+60% LexBux · +40% Speed · +3 Hati',
+    hasVfx: true,
+    coinBonusPct: 60,
+    speedBonusPct: 40,
+    extraHearts: 3,
+  },
 ];
 
 export const WORLD_W = 3200;
@@ -972,17 +1138,3 @@ export const TREES = [
   { x: 2150, y: 2640 },
   { x: 1540, y: 2110 },
 ];
-
-export const DEV_PRESETS = [
-  { rank: 0, star: 1, title: 'NOOB ★1', sub: 'Until v1.0 · Word Blocks' },
-  { rank: 1, star: 2, title: 'EXPLORER ★2', sub: 'Until v2.0 · Text Typing' },
-  { rank: 1, star: 4, title: 'EXPLORER ★4', sub: 'Until v2.0 · Mic Speech' },
-  { rank: 2, star: 3, title: 'ADVENTURER ★3', sub: 'Until v3.0 · Text Typing' },
-  {
-    rank: 3,
-    star: 5,
-    title: 'PRO ★5 — Cyber Guardian Until v4.0',
-    sub: 'Auto 1st-Word Hint · +25% LexBux · Mic Speech',
-    wide: true,
-  },
-] as const;

@@ -32,7 +32,6 @@ import {
   CLOTHING_SUBTAB_LABELS,
   CelebrationData,
   ClothingSubTabId,
-  DEV_PRESETS,
   EquippedLoadout,
   LearningCardData,
   PersistedGameState,
@@ -62,7 +61,6 @@ interface PauseModalProps {
   onBgmChange: (val: number) => void;
   onSfxChange: (val: number) => void;
   onChangeDisplayName?: (name: string) => void;
-  onSwitchRank: (rank: number, star: number) => void;
   onOpenEvolutions: () => void;
   onSaveExit: () => void;
 }
@@ -74,11 +72,11 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onBgmChange,
   onSfxChange,
   onChangeDisplayName,
-  onSwitchRank,
   onOpenEvolutions,
   onSaveExit,
 }) => {
   const localPlayer = getLocalPlayer(state);
+  const rankName = RANKS[Math.min(state.rankIndex, RANKS.length - 1)];
   const [nameDraft, setNameDraft] = useState(localPlayer.displayName);
 
   useEffect(() => {
@@ -188,36 +186,30 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             />
           </div>
 
-          {/* Test Rank & Star Switcher */}
+          {/* Read-Only Main Mission Rank Progress */}
           <div className="rounded-xl border border-blue-500/40 bg-blue-950/35 p-3">
-            <div className="mb-2 flex items-center justify-between text-xs font-extrabold text-sky-300">
-              <span>Test Rank &amp; Star Switcher</span>
-              <span className="text-[10px] text-amber-300">Instant Preview</span>
+            <div className="mb-1.5 flex items-center justify-between text-xs font-extrabold text-sky-300">
+              <span>Progres Rank Misi Utama</span>
+              <span className="font-[var(--font-mono)] text-amber-300 tabular-nums">
+                {rankName} ★{state.star} · {state.completedMainMissions}/100
+              </span>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              {DEV_PRESETS.map((preset) => {
-                const isCurrent = state.rankIndex === preset.rank && state.star === preset.star;
-                return (
-                  <button
-                    key={`${preset.rank}-${preset.star}`}
-                    type="button"
-                    onClick={() => onSwitchRank(preset.rank, preset.star)}
-                    className={`cursor-pointer rounded-xl border px-2.5 py-2 text-center transition-colors ${
-                      'wide' in preset && preset.wide ? 'col-span-2' : ''
-                    } ${
-                      isCurrent
-                        ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                        : 'border-slate-700 bg-slate-950/85 text-slate-200 hover:border-sky-400'
-                    }`}
-                  >
-                    <div className="text-xs font-extrabold">{preset.title}</div>
-                    <div className="mt-0.5 text-[10px] font-semibold text-slate-400">
-                      {preset.sub}
-                    </div>
-                  </button>
-                );
-              })}
+            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-900">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-sky-400 to-amber-400 transition-[width] duration-300"
+                style={{ width: `${Math.min(100, state.completedMainMissions)}%` }}
+              />
             </div>
+            <div className="mt-2 grid grid-cols-2 gap-1.5 text-[10px] font-bold text-slate-300">
+              <div className="rounded-lg bg-slate-950/80 px-2 py-1">0–24 Misi: NOOB</div>
+              <div className="rounded-lg bg-slate-950/80 px-2 py-1">25–49 Misi: EXPLORER</div>
+              <div className="rounded-lg bg-slate-950/80 px-2 py-1">50–74 Misi: ADVENTURER</div>
+              <div className="rounded-lg bg-slate-950/80 px-2 py-1">75–100 Misi: PRO</div>
+            </div>
+            <p className="mt-1.5 text-[10px] leading-snug text-slate-400">
+              Rank dan wilayah baru hanya naik dari Misi Utama bersama Officer Bob. Obrolan warga,
+              keluarga, &amp; kosakata rumah memberikan bonus LexBux.
+            </p>
           </div>
 
           <button
@@ -412,10 +404,12 @@ const TIER_TEXT_CLASS: Record<ShopItemTier, string> = {
   menengah: 'text-sky-300',
   tinggi: 'text-violet-300',
   sultan: 'text-amber-300',
+  mythical: 'text-yellow-300',
 };
 
 const BACK_FOCUS_ITEMS = new Set<ShopItemId>([
   'vfx_cyber_wings',
+  'vfx_archangel_wings',
   'acc_pack',
   'acc_mini_backpack',
 ]);
@@ -429,7 +423,12 @@ const FRONT_FOCUS_CATEGORIES = new Set<ShopCategory>([
   'pants',
   'shoes',
 ]);
-const FRONT_FOCUS_ITEMS = new Set<ShopItemId>(['acc_shades', 'visor']);
+const FRONT_FOCUS_ITEMS = new Set<ShopItemId>([
+  'acc_shades',
+  'visor',
+  'face_celestial_visor',
+  'face_dragon_mask',
+]);
 
 export const ShopModal: React.FC<ShopModalProps> = ({
   open,
@@ -866,6 +865,8 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   previewOverrides[item.category] === item.id && !equippedOfficially;
                 const canAfford = state.coins >= item.price;
 
+                const isMythical = item.tier === 'mythical';
+
                 return (
                   <div
                     key={item.id}
@@ -874,9 +875,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         ? 'border-sky-400 bg-slate-950 shadow-[0_0_12px_rgba(56,189,248,0.24)]'
                         : equippedOfficially
                           ? 'border-emerald-500 bg-slate-950 shadow-[0_0_12px_rgba(16,185,129,0.2)]'
-                          : item.hasVfx
-                            ? 'border-amber-500/40 bg-slate-950/90'
-                            : 'border-slate-800 bg-slate-950/85'
+                          : isMythical
+                            ? 'border-yellow-400/80 bg-gradient-to-b from-amber-950/60 via-slate-950 to-slate-950 shadow-[0_0_14px_rgba(250,204,21,0.22)]'
+                            : item.hasVfx
+                              ? 'border-amber-500/40 bg-slate-950/90'
+                              : 'border-slate-800 bg-slate-950/85'
                     }`}
                   >
                     {/* Clickable Preview Trigger on Card Body */}
@@ -885,17 +888,23 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                       onClick={() => handleToggleTryOn(item)}
                       className="flex w-full cursor-pointer flex-col items-center text-center focus-visible:outline-2 focus-visible:outline-sky-400"
                     >
-                      {/* Unboxed Metadata Row + Color Swatches */}
+                      {/* Unboxed Metadata Row + MYTHICAL Gold Badge / Color Swatches */}
                       <div className="mb-1 flex w-full items-center justify-between gap-1 text-[9.5px] font-bold">
-                        <span className="truncate tracking-wide text-slate-400 uppercase">
-                          {SHOP_CATEGORY_LABELS[item.category]}
-                          <span aria-hidden="true" className="mx-1 text-slate-600">
-                            ·
+                        {isMythical ? (
+                          <span className="inline-flex items-center gap-0.5 rounded-md bg-gradient-to-r from-yellow-400 via-amber-300 to-yellow-500 px-1.5 py-0.5 text-[8.5px] font-black tracking-wider text-slate-950 uppercase shadow-[0_0_8px_rgba(250,204,21,0.45)]">
+                            ✦ MYTHICAL
                           </span>
-                          <span className={TIER_TEXT_CLASS[item.tier]}>
-                            {SHOP_TIER_LABELS[item.tier]}
+                        ) : (
+                          <span className="truncate tracking-wide text-slate-400 uppercase">
+                            {SHOP_CATEGORY_LABELS[item.category]}
+                            <span aria-hidden="true" className="mx-1 text-slate-600">
+                              ·
+                            </span>
+                            <span className={TIER_TEXT_CLASS[item.tier]}>
+                              {SHOP_TIER_LABELS[item.tier]}
+                            </span>
                           </span>
-                        </span>
+                        )}
                         <span
                           className="inline-flex shrink-0 items-center gap-0.5"
                           aria-hidden="true"
@@ -914,8 +923,10 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                       {/* Item Icon Preview */}
                       <div
                         className={`relative flex h-12 w-12 items-center justify-center rounded-xl p-1 ${
-                          item.hasVfx
-                            ? 'bg-gradient-to-br from-amber-500/20 via-slate-900 to-sky-500/20 ring-1 ring-amber-400/40'
+                          isMythical
+                            ? 'bg-gradient-to-br from-yellow-400/25 via-amber-500/15 to-orange-500/25 ring-1 ring-yellow-300/70'
+                            : item.hasVfx
+                              ? 'bg-gradient-to-br from-amber-500/20 via-slate-900 to-sky-500/20 ring-1 ring-amber-400/40'
                             : 'bg-slate-900/90'
                         }`}
                       >

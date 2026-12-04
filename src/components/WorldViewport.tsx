@@ -113,11 +113,15 @@ interface Particle3D {
   maxLife: number;
 }
 
-// Module-scope reusable vectors & raycaster (zero per-frame allocations)
+// Module-scope reusable vectors & raycasters (zero per-frame allocations)
 const _lookTarget = new THREE.Vector3();
 const _desiredCamPos = new THREE.Vector3();
 const _projVec = new THREE.Vector3();
+const _untilProjVec = new THREE.Vector3();
 const _wallRaycaster = new THREE.Raycaster();
+const _untilRaycaster = new THREE.Raycaster();
+const _untilPointerNdc = new THREE.Vector2();
+const _untilRayHits: THREE.Intersection[] = [];
 const _rayTarget = new THREE.Vector3();
 const _rayDir = new THREE.Vector3();
 const _rayRight = new THREE.Vector3();
@@ -330,12 +334,22 @@ export interface WorldViewportHandle {
   teleportPlayer: (x: number, y: number, facing?: FacingDirection) => void;
 }
 
+export interface UntilSpeechBubbleData {
+  en: string;
+  id: string;
+  tag: string;
+  emoji: string;
+  touchCount: number;
+}
+
 interface WorldViewportProps {
   state: PersistedGameState;
   paused: boolean;
   dialogOpen: boolean;
   minimapRef: React.RefObject<HTMLCanvasElement | null>;
+  untilBubble: UntilSpeechBubbleData | null;
   onInteract: (target: InteractTarget) => void;
+  onTouchUntil: () => void;
   onPositionChange: (x: number, y: number) => void;
   onExitVehicle: () => void;
   onVehicleMove: (vehicleId: VehicleId, x: number, y: number) => void;
@@ -349,7 +363,9 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       paused,
       dialogOpen,
       minimapRef,
+      untilBubble,
       onInteract,
+      onTouchUntil,
       onPositionChange,
       onExitVehicle,
       onVehicleMove,
@@ -362,6 +378,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
     const joyZoneRef = useRef<HTMLDivElement | null>(null);
     const joyKnobRef = useRef<HTMLDivElement | null>(null);
     const floatingBtnRef = useRef<HTMLDivElement | null>(null);
+    const untilBubbleRef = useRef<HTMLDivElement | null>(null);
 
     const [interactTarget, setInteractTarget] = useState<InteractTarget | null>(null);
 
@@ -369,7 +386,9 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
     const stateRef = useRef(state);
     const pausedRef = useRef(paused);
     const dialogOpenRef = useRef(dialogOpen);
+    const untilBubbleDataRef = useRef<UntilSpeechBubbleData | null>(untilBubble);
     const onInteractRef = useRef(onInteract);
+    const onTouchUntilRef = useRef(onTouchUntil);
     const onPositionChangeRef = useRef(onPositionChange);
     const onVehicleMoveRef = useRef(onVehicleMove);
     const onTriggerVehicleMilestoneRef = useRef(onTriggerVehicleMilestone);
@@ -379,7 +398,9 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
     stateRef.current = state;
     pausedRef.current = paused;
     dialogOpenRef.current = dialogOpen;
+    untilBubbleDataRef.current = untilBubble;
     onInteractRef.current = onInteract;
+    onTouchUntilRef.current = onTouchUntil;
     onPositionChangeRef.current = onPositionChange;
     onVehicleMoveRef.current = onVehicleMove;
     onTriggerVehicleMilestoneRef.current = onTriggerVehicleMilestone;
@@ -396,8 +417,20 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
     // Desktop mouse pointer tracking + Dedicated mobile multi-touch tracking keyed by touch.identifier
     const mousePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+    const mouseTapStartRef = useRef<Map<number, { x: number; y: number; time: number }>>(new Map());
     const orbitTouchesRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+    const touchTapStartRef = useRef<
+      Map<number, { x: number; y: number; time: number; multiTouched: boolean }>
+    >(new Map());
     const lastPinchDistRef = useRef<number | null>(null);
+
+    // Direct 3D raycast tap on Until (zero floating action buttons!)
+    const raycastUntilFnRef = useRef<((clientX: number, clientY: number) => boolean) | null>(null);
+    const untilReactRef = useRef<{ active: boolean; elapsed: number; duration: number }>({
+      active: false,
+      elapsed: 0,
+      duration: 1.15,
+    });
 
     // Mutable world entities (canonical 2D coordinates mapped cleanly to 3D via gameToWorld)
     const playerRef = useRef<{
@@ -923,6 +956,34 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
       syncKenzoRig();
       syncUntilRig();
+
+      // Direct 3D Raycast Tap/Click on Robot Cat Until (works globally across all 4 regions & interiors)
+      raycastUntilFnRef.current = (clientX: number, clientY: number): boolean => {
+        if (!untilRig || pausedRef.current || dialogOpenRef.current) return false;
+        const rect = renderer.domElement.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return false;
+        _untilPointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        _untilPointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        _untilRaycaster.setFromCamera(_untilPointerNdc, camera);
+        _untilRayHits.length = 0;
+        _untilRaycaster.intersectObject(untilHolder, true, _untilRayHits);
+        if (_untilRayHits.length === 0) return false;
+
+        // Trigger joyful 360° jump-spin + excited tail wag + heart & star particle burst
+        untilReactRef.current.active = true;
+        untilReactRef.current.elapsed = 0;
+        untilReactRef.current.duration = 1.15;
+
+        const ux = untilHolder.position.x;
+        const uy = untilHolder.position.y + 1.15;
+        const uz = untilHolder.position.z;
+        spawnParticles3D(ux, uy, uz, '#F472B6', 8); // Pink heart sparkles
+        spawnParticles3D(ux, uy + 0.15, uz, '#FACC15', 8); // Golden star bursts
+        spawnParticles3D(ux, uy + 0.05, uz, '#38BDF8', 6); // Sky holo sparks
+
+        onTouchUntilRef.current();
+        return true;
+      };
 
       // Resize Handling
       const resize = () => {
@@ -1654,14 +1715,32 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
           updateKenzoVfxAnimations(kenzoRig, timeSec, dt, isPlayerMoving);
 
-          // Lightning & Fire Step Aura running trail particles
-          if (st.equippedLoadout.auraVfx === 'vfx_step_aura' && isPlayerMoving && !st.ridingVehicle) {
+          // Lightning & Fire Step Aura OR Mythical Supreme Dragon Aura running trail particles
+          const activeAura = localPlayer.avatarAppearance.auraVfx;
+          if (
+            (activeAura === 'vfx_step_aura' || activeAura === 'vfx_supreme_dragon_aura') &&
+            isPlayerMoving &&
+            !st.ridingVehicle
+          ) {
             stepAuraTimer += dt;
             if (stepAuraTimer >= 0.08) {
               stepAuraTimer = 0;
               stepAuraFlip = !stepAuraFlip;
-              const trailColor = stepAuraFlip ? '#38BDF8' : '#F97316';
-              const sparkColor = stepAuraFlip ? '#E0F2FE' : '#FACC15';
+              const isDragonAura = activeAura === 'vfx_supreme_dragon_aura';
+              const trailColor = isDragonAura
+                ? stepAuraFlip
+                  ? '#FACC15'
+                  : '#F97316'
+                : stepAuraFlip
+                  ? '#38BDF8'
+                  : '#F97316';
+              const sparkColor = isDragonAura
+                ? stepAuraFlip
+                  ? '#FEF08A'
+                  : '#FDE047'
+                : stepAuraFlip
+                  ? '#E0F2FE'
+                  : '#FACC15';
               const backX = playerWorldPos.x - Math.sin(player.yaw) * 0.35;
               const backZ = playerWorldPos.z - Math.cos(player.yaw) * 0.35;
               spawnParticles3D(backX, playerGroundY + 0.16, backZ, trailColor, 1);
@@ -1682,23 +1761,53 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           }
         }
 
-        // Until 3D Position & Floating Animation (smoothly following organic hill contours)
+        // Until 3D Position, Floating Animation & Direct Touch 360° Jump-Spin + Tail Wag Reaction
         const untilWorldPos = gameToWorld(untilBot.x, untilBot.y, st.currentZone);
         const untilGroundY =
           st.currentZone === 'outside'
             ? getWalkableGroundY(untilWorldPos.x, untilWorldPos.z, false)
             : 0;
-        const untilHoverY = 0.18 + Math.sin(timeSec * 4.2) * 0.14;
+        let reactJumpY = 0;
+        let reactSpinY = 0;
+        let isUntilReacting = false;
+        const uReact = untilReactRef.current;
+        if (uReact.active) {
+          uReact.elapsed += dt;
+          if (uReact.elapsed >= uReact.duration) {
+            uReact.active = false;
+            uReact.elapsed = 0;
+          } else {
+            isUntilReacting = true;
+            const p = uReact.elapsed / uReact.duration;
+            // Joyful parabolic jump arc + smooth 360° full spin
+            reactJumpY = Math.sin(Math.PI * p) * 0.92;
+            const easedSpin = 1 - Math.pow(1 - p, 3);
+            reactSpinY = easedSpin * Math.PI * 2;
+          }
+        }
+
+        const untilHoverY = 0.18 + Math.sin(timeSec * 4.2) * 0.14 + reactJumpY;
         untilHolder.position.set(untilWorldPos.x, untilGroundY + untilHoverY, untilWorldPos.z);
         untilHolder.rotation.y = untilBot.yaw;
         if (untilRig) {
+          untilRig.bodyGroup.rotation.y = reactSpinY;
+          if (isUntilReacting) {
+            // Rapid playful tail wag during touch reaction
+            untilRig.tailPivot.rotation.y = Math.sin(uReact.elapsed * 28) * 0.72;
+            untilRig.tailPivot.rotation.z = Math.sin(uReact.elapsed * 28) * 0.28;
+          } else {
+            untilRig.tailPivot.rotation.y = Math.sin(timeSec * 3.4) * 0.18;
+            untilRig.tailPivot.rotation.z = 0;
+          }
           if (untilRig.leftWing && untilRig.rightWing) {
-            const flap = Math.sin(timeSec * 6.5) * 0.22;
+            const flapSpeed = isUntilReacting ? 18.0 : 6.5;
+            const flapAmp = isUntilReacting ? 0.48 : 0.22;
+            const flap = Math.sin(timeSec * flapSpeed) * flapAmp;
             untilRig.leftWing.rotation.y = flap;
             untilRig.rightWing.rotation.y = -flap;
           }
           if (untilRig.orbitRing) {
-            untilRig.orbitRing.rotation.y = timeSec * 2.2;
+            untilRig.orbitRing.rotation.y = timeSec * (isUntilReacting ? 6.5 : 2.2);
           }
         }
 
@@ -2109,6 +2218,34 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           }
         }
 
+        // Project Until's 3D head position to screen for non-blocking Until Speech Bubble (direct tap feedback)
+        const uBubbleEl = untilBubbleRef.current;
+        if (uBubbleEl) {
+          if (untilBubbleDataRef.current && !dialogOpenRef.current && !pausedRef.current) {
+            _untilProjVec.set(
+              untilHolder.position.x,
+              untilHolder.position.y + 2.15,
+              untilHolder.position.z,
+            );
+            _untilProjVec.project(camera);
+            const cw = Math.max(1, container.clientWidth);
+            const ch = Math.max(1, container.clientHeight);
+            let ux = (_untilProjVec.x * 0.5 + 0.5) * cw;
+            let uy = (-_untilProjVec.y * 0.5 + 0.5) * ch;
+            if (_untilProjVec.z > 1) {
+              ux = cw * 0.5;
+              uy = ch * 0.34;
+            }
+            const padX = 138;
+            ux = THREE.MathUtils.clamp(ux, padX, Math.max(padX, cw - padX));
+            uy = THREE.MathUtils.clamp(uy, 108, Math.max(108, ch - 110));
+            uBubbleEl.style.transform = `translate3d(${Math.round(ux)}px, ${Math.round(uy)}px, 0) translate(-50%, -100%)`;
+            uBubbleEl.style.opacity = '1';
+          } else {
+            uBubbleEl.style.opacity = '0';
+          }
+        }
+
         // Update ALL 3D nameplates: zoom-locked compact screen scale, proximity fade, hide Until & deduplicate [MISI] target
         const activeMissionOwnerId =
           activeMissionTarget && activeMissionTarget.zone === st.currentZone
@@ -2150,6 +2287,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
       return () => {
         disposed = true;
+        raycastUntilFnRef.current = null;
         window.removeEventListener('resize', resize);
         if (animId) cancelAnimationFrame(animId);
         if (timerId !== null) window.clearTimeout(timerId);
@@ -2218,16 +2356,26 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       const onCanvasTouchStart = (e: TouchEvent) => {
         if (pausedRef.current) return;
         let addedOrbitTouch = false;
+        const now = performance.now();
         for (let i = 0; i < e.changedTouches.length; i++) {
           const t = e.changedTouches[i];
           if (t.identifier === joyRef.current.touchId) continue;
           orbitTouchesRef.current.set(t.identifier, { x: t.clientX, y: t.clientY });
+          touchTapStartRef.current.set(t.identifier, {
+            x: t.clientX,
+            y: t.clientY,
+            time: now,
+            multiTouched: orbitTouchesRef.current.size >= 2,
+          });
           addedOrbitTouch = true;
         }
         if (addedOrbitTouch) {
           e.preventDefault();
         }
         if (orbitTouchesRef.current.size >= 2) {
+          touchTapStartRef.current.forEach((entry) => {
+            entry.multiTouched = true;
+          });
           const pts = Array.from(orbitTouchesRef.current.values());
           lastPinchDistRef.current = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
         }
@@ -2292,10 +2440,23 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       };
 
       const onWindowTouchEnd = (e: TouchEvent) => {
+        const isTouchCancel = e.type === 'touchcancel';
+        const now = performance.now();
         for (let i = 0; i < e.changedTouches.length; i++) {
           const t = e.changedTouches[i];
           if (t.identifier === joyRef.current.touchId) {
             resetJoystick();
+          }
+          const tapStart = touchTapStartRef.current.get(t.identifier);
+          touchTapStartRef.current.delete(t.identifier);
+          if (
+            !isTouchCancel &&
+            tapStart &&
+            !tapStart.multiTouched &&
+            now - tapStart.time < 360 &&
+            Math.hypot(t.clientX - tapStart.x, t.clientY - tapStart.y) < 16
+          ) {
+            raycastUntilFnRef.current?.(t.clientX, t.clientY);
           }
           if (orbitTouchesRef.current.has(t.identifier)) {
             orbitTouchesRef.current.delete(t.identifier);
@@ -2327,6 +2488,11 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       if (pausedRef.current) return;
       e.currentTarget.setPointerCapture(e.pointerId);
       mousePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      mouseTapStartRef.current.set(e.pointerId, {
+        x: e.clientX,
+        y: e.clientY,
+        time: performance.now(),
+      });
     };
 
     const handleCanvasPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -2349,6 +2515,16 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
     const handleCanvasPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
       if (e.pointerType === 'touch') return;
       mousePointersRef.current.delete(e.pointerId);
+      const tapStart = mouseTapStartRef.current.get(e.pointerId);
+      mouseTapStartRef.current.delete(e.pointerId);
+      if (
+        e.type === 'pointerup' &&
+        tapStart &&
+        performance.now() - tapStart.time < 350 &&
+        Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) < 10
+      ) {
+        raycastUntilFnRef.current?.(e.clientX, e.clientY);
+      }
     };
 
     // Desktop Mouse Wheel Zoom
@@ -2570,6 +2746,34 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                           : 'bg-slate-900'
                 }`}
               />
+            </div>
+          )}
+        </div>
+
+        {/* Direct-Tap Until Speech Bubble (Projected above Until's 3D head; ZERO floating action button) */}
+        <div
+          ref={untilBubbleRef}
+          style={{ opacity: 0, transform: 'translate3d(-999px, -999px, 0)' }}
+          className="pointer-events-none absolute top-0 left-0 z-25 max-w-[268px] will-change-transform transition-opacity duration-200"
+        >
+          {!dialogOpen && untilBubble && (
+            <div className="relative flex flex-col items-center">
+              <div className="rounded-2xl border-2 border-sky-300/90 bg-slate-950/95 px-3.5 py-2.5 text-left shadow-[0_8px_24px_rgba(14,165,233,0.38)]">
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-black tracking-wide text-sky-300 uppercase">
+                    <span aria-hidden="true">{untilBubble.emoji}</span>
+                    <span>Until · {untilBubble.tag}</span>
+                  </span>
+                  <span className="text-[10px] font-extrabold text-amber-300">
+                    ♥ #{untilBubble.touchCount}
+                  </span>
+                </div>
+                <p className="text-xs leading-snug font-extrabold text-white">{untilBubble.en}</p>
+                <p className="mt-1 text-[10.5px] leading-snug font-semibold text-sky-200/90">
+                  {untilBubble.id}
+                </p>
+              </div>
+              <div className="-mt-1.5 h-3 w-3 rotate-45 border-r-2 border-b-2 border-sky-300/90 bg-slate-950" />
             </div>
           )}
         </div>

@@ -73,7 +73,7 @@ export const TopHud: React.FC<TopHudProps> = ({
   const missionSignature = [
     state.bridgeRepaired ? '1' : '0',
     state.dailyCount,
-    state.totalMissions,
+    state.completedMainMissions,
     state.missionInProgress ? '1' : '0',
     state.activeLessonIdx,
     state.completedWorldQuests.join(','),
@@ -168,7 +168,7 @@ export const TopHud: React.FC<TopHudProps> = ({
               ·
             </span>
             <span className="font-[var(--font-mono)] whitespace-nowrap text-slate-200 tabular-nums">
-              Misi {state.missionsInStar}/100
+              Misi {state.completedMainMissions}/100
             </span>
             <span aria-hidden="true" className="text-slate-600">
               ·

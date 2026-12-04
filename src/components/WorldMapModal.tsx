@@ -87,9 +87,9 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 <span className="text-amber-300">
                   {rankName} ★{state.star}
                 </span>{' '}
-                · Total Misi:{' '}
+                · Misi Utama:{' '}
                 <span className="font-[var(--font-mono)] text-sky-300 tabular-nums">
-                  {state.totalMissions}
+                  {state.completedMainMissions}/100
                 </span>
               </p>
             </div>
@@ -115,7 +115,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
             const showMissions = isCurrent || (isUnlocked && expandedRegionId === region.id);
             const missionUnlockPct =
               region.requiredMissions > 0
-                ? Math.min(100, Math.round((state.totalMissions / region.requiredMissions) * 100))
+                ? Math.min(100, Math.round((state.completedMainMissions / region.requiredMissions) * 100))
                 : 100;
 
             return (
@@ -313,7 +313,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                           <span>Syarat Membuka Wilayah</span>
                         </span>
                         <span className="font-[var(--font-mono)] text-slate-300 tabular-nums">
-                          {Math.min(state.totalMissions, region.requiredMissions)}/
+                          {Math.min(state.completedMainMissions, region.requiredMissions)}/
                           {region.requiredMissions} Misi
                         </span>
                       </div>
