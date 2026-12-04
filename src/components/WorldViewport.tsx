@@ -1,25 +1,163 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { MessageSquare } from 'lucide-react';
-import { renderMinimapScene, renderWorldScene } from '../canvas/renderers';
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
+  Bike,
+  BookOpen,
+  DoorOpen,
+  Hand,
+  LogOut,
+  MessageSquare,
+  PawPrint,
+  RotateCcw,
+  Ship,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import { renderMinimapScene } from '../canvas/renderers';
+import {
+  BUILDINGS,
+  CARRY_ITEMS,
+  createInitialAnimals,
+  EAST_PIER,
+  INTERIOR_H,
+  INTERIOR_ROOMS,
+  INTERIOR_W,
+  VEHICLES,
+  WEST_PIER,
+  WORLD_ITEM_SPAWNS,
+} from '../data/world';
+import {
+  AnimalRig,
+  createAnimalModel,
+  createKenzoModel,
+  createNPCModel,
+  createUntilModel,
+  createVehicleModel,
+  KenzoRig,
+  NPCRig,
+  UntilRig,
+  VehicleRig,
+} from '../three/models';
+import { createContactShadowTexture } from '../three/textures';
+import {
+  buildInteriorRoom,
+  buildOutsideWorld,
+  gameToWorld,
+  InteriorWorldRefs,
+  OutsideWorldRefs,
+  WORLD_SCALE,
+} from '../three/worldBuilder';
+import {
+  AnimalEntity,
   BRIDGE,
   CHEST,
+  FacingDirection,
   InteractTarget,
   NPCEntity,
-  Particle,
   PersistedGameState,
   RIVER,
-  SHOP_BUILDING,
   TREES,
+  VehicleId,
   WORLD_H,
   WORLD_W,
+  ZoneId,
 } from '../types/game';
 import { AudioMgr } from '../utils/audio';
 import { computeActiveBuffs } from '../utils/buffs';
 
+const CAM_MIN_DIST = 6.2;
+const CAM_MAX_DIST = 26.0;
+const CAM_DEFAULT_DIST = 14.5;
+const CAM_MIN_PITCH = 0.25;
+const CAM_MAX_PITCH = 1.18;
+const CAM_DEFAULT_PITCH = 0.56;
+
+interface Particle3D {
+  mesh: THREE.Mesh;
+  vx: number;
+  vy: number;
+  vz: number;
+  life: number;
+  maxLife: number;
+}
+
+// Module-scope reusable vectors (zero per-frame allocations)
+const _lookTarget = new THREE.Vector3();
+const _desiredCamPos = new THREE.Vector3();
+
+function detectSoftwareWebGL(): boolean {
+  try {
+    const probe = document.createElement('canvas');
+    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const rendererStr = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(rendererStr);
+  } catch {
+    return false;
+  }
+}
+
+function disposeObject3D(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry) {
+      mesh.geometry.dispose();
+    }
+    const mat = (obj as THREE.Mesh | THREE.Sprite).material;
+    if (Array.isArray(mat)) {
+      mat.forEach((m) => {
+        if ('map' in m && m.map) (m.map as THREE.Texture).dispose();
+        m.dispose();
+      });
+    } else if (mat) {
+      if ('map' in mat && mat.map) (mat.map as THREE.Texture).dispose();
+      mat.dispose();
+    }
+  });
+}
+
+function shortestAngleDiff(current: number, target: number): number {
+  let diff = ((target - current + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return diff;
+}
+
+function facingToYaw(facing: FacingDirection): number {
+  if (facing === 'up') return Math.PI;
+  if (facing === 'left') return -Math.PI / 2;
+  if (facing === 'right') return Math.PI / 2;
+  return 0;
+}
+
+function resolveFacingDirection(
+  dx: number,
+  dy: number,
+  fallback: FacingDirection,
+): FacingDirection {
+  const absX = Math.abs(dx);
+  const absY = Math.abs(dy);
+  if (absX < 0.001 && absY < 0.001) return fallback;
+  if (dy < 0 && absY > absX) return 'up';
+  if (dy > 0 && absY >= absX) return 'down';
+  if (dx < 0 && absX > absY) return 'left';
+  if (dx > 0 && absX > absY) return 'right';
+  return fallback;
+}
+
+function distToRect(px: number, py: number, rx: number, ry: number, rw: number, rh: number): number {
+  const cx = Math.max(rx, Math.min(px, rx + rw));
+  const cy = Math.max(ry, Math.min(py, ry + rh));
+  return Math.hypot(px - cx, py - cy);
+}
+
 export interface WorldViewportHandle {
-  spawnBurst: (target: 'until' | 'bridge' | 'chest', color: string, count?: number) => void;
+  spawnBurst: (target: 'until' | 'bridge' | 'chest' | 'player', color: string, count?: number) => void;
   resetJoystick: () => void;
+  getPlayerPosition: () => { x: number; y: number };
+  teleportPlayer: (x: number, y: number, facing?: FacingDirection) => void;
 }
 
 interface WorldViewportProps {
@@ -28,40 +166,104 @@ interface WorldViewportProps {
   dialogOpen: boolean;
   minimapRef: React.RefObject<HTMLCanvasElement | null>;
   onInteract: (target: InteractTarget) => void;
+  onPositionChange: (x: number, y: number) => void;
+  onExitVehicle: () => void;
+  onVehicleMove: (vehicleId: VehicleId, x: number, y: number) => void;
+  onTriggerVehicleMilestone: (milestone: 'bike_to_school' | 'boat_to_east_island') => void;
 }
 
 export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewportProps>(
-  ({ state, paused, dialogOpen, minimapRef, onInteract }, ref) => {
+  (
+    {
+      state,
+      paused,
+      dialogOpen,
+      minimapRef,
+      onInteract,
+      onPositionChange,
+      onExitVehicle,
+      onVehicleMove,
+      onTriggerVehicleMilestone,
+    },
+    ref,
+  ) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
-    const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const mountRef = useRef<HTMLDivElement | null>(null);
     const joyZoneRef = useRef<HTMLDivElement | null>(null);
     const joyKnobRef = useRef<HTMLDivElement | null>(null);
 
     const [interactTarget, setInteractTarget] = useState<InteractTarget | null>(null);
 
-    // Keep fresh props in refs for 60fps loop
+    // Keep fresh props in refs for the 3D render loop
     const stateRef = useRef(state);
     const pausedRef = useRef(paused);
     const dialogOpenRef = useRef(dialogOpen);
     const onInteractRef = useRef(onInteract);
+    const onPositionChangeRef = useRef(onPositionChange);
+    const onVehicleMoveRef = useRef(onVehicleMove);
+    const onTriggerVehicleMilestoneRef = useRef(onTriggerVehicleMilestone);
     const currentTargetRef = useRef<InteractTarget | null>(null);
+    const highlightedFurnitureRef = useRef<string | null>(null);
 
     stateRef.current = state;
     pausedRef.current = paused;
     dialogOpenRef.current = dialogOpen;
     onInteractRef.current = onInteract;
+    onPositionChangeRef.current = onPositionChange;
+    onVehicleMoveRef.current = onVehicleMove;
+    onTriggerVehicleMilestoneRef.current = onTriggerVehicleMilestone;
 
-    // Mutable world entities
-    const playerRef = useRef({
-      x: 420,
-      y: 560,
+    // 3D Orbit & Zoom Camera state (mutated directly in pointer/wheel/button handlers and damped in loop)
+    const cameraCtrlRef = useRef({
+      yaw: 0,
+      targetYaw: 0,
+      pitch: CAM_DEFAULT_PITCH,
+      targetPitch: CAM_DEFAULT_PITCH,
+      dist: CAM_DEFAULT_DIST,
+      targetDist: CAM_DEFAULT_DIST,
+    });
+
+    // Multi-touch pointer tracking for canvas orbit + 2-finger pinch-to-zoom
+    const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+    const lastPinchDistRef = useRef<number | null>(null);
+
+    // Mutable world entities (canonical 2D coordinates mapped cleanly to 3D via gameToWorld)
+    const playerRef = useRef<{
+      x: number;
+      y: number;
+      yaw: number;
+      speed: number;
+      walkPhase: number;
+      facing: FacingDirection;
+      stepTimer: number;
+    }>({
+      x: state.playerX,
+      y: state.playerY,
+      yaw: 0,
       speed: 185,
       walkPhase: 0,
-      facingX: 1,
+      facing: 'down',
       stepTimer: 0,
     });
 
-    const untilBotRef = useRef({ x: 375, y: 545, walkPhase: 0 });
+    const untilBotRef = useRef<{
+      x: number;
+      y: number;
+      yaw: number;
+      walkPhase: number;
+      facing: FacingDirection;
+    }>({
+      x: Math.max(40, state.playerX - 42),
+      y: Math.max(50, state.playerY - 10),
+      yaw: 0,
+      walkPhase: 0,
+      facing: 'down',
+    });
+
+    const prevZoneRef = useRef<ZoneId>(state.currentZone);
+    const lastSavedPosRef = useRef({ x: Math.round(state.playerX), y: Math.round(state.playerY) });
+    const wasMovingRef = useRef(false);
+    const lastPosSaveTimeRef = useRef(0);
 
     const missionNPCRef = useRef<NPCEntity>({
       id: 'officer_bob',
@@ -76,7 +278,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       walkPhase: 0,
     });
 
-    const roamingBotsRef = useRef<NPCEntity[]>([
+    const roamingBotsRef = useRef<(NPCEntity & { yaw: number })[]>([
       {
         name: 'Bot Maya',
         x: 510,
@@ -92,14 +294,15 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         isMoving: true,
         walkPhase: 0,
         wait: 0,
+        yaw: 0,
       },
       {
         name: 'Bot Rafi',
-        x: 350,
+        x: 410,
         y: 740,
-        homeX: 350,
+        homeX: 410,
         homeY: 740,
-        tx: 430,
+        tx: 480,
         ty: 710,
         shirtColor: '#10B981',
         skinColor: '#FDBA74',
@@ -108,13 +311,14 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         isMoving: true,
         walkPhase: 0,
         wait: 0,
+        yaw: 0,
       },
       {
         name: 'Bot Leo',
         x: 690,
-        y: 760,
+        y: 740,
         homeX: 690,
-        homeY: 760,
+        homeY: 740,
         tx: 640,
         ty: 690,
         shirtColor: '#F59E0B',
@@ -124,10 +328,15 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         isMoving: true,
         walkPhase: 0,
         wait: 0,
+        yaw: 0,
       },
     ]);
 
-    const particlesRef = useRef<Particle[]>([]);
+    const animalsRef = useRef<(AnimalEntity & { yaw: number })[]>(
+      createInitialAnimals().map((a) => ({ ...a, yaw: 0 })),
+    );
+
+    const pendingBurstsRef = useRef<Array<{ wx: number; wy: number; wz: number; color: string; count: number }>>([]);
     const keysRef = useRef<Record<string, boolean>>({});
     const joyRef = useRef({ active: false, dx: 0, dy: 0, pointerId: null as number | null });
 
@@ -141,43 +350,99 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       }
     };
 
+    const snapPlayerAndUntil = (x: number, y: number, facing?: FacingDirection) => {
+      playerRef.current.x = x;
+      playerRef.current.y = y;
+      playerRef.current.walkPhase = 0;
+      if (facing) {
+        playerRef.current.facing = facing;
+        playerRef.current.yaw = facingToYaw(facing);
+      }
+      untilBotRef.current.x = Math.max(40, x - 36);
+      untilBotRef.current.y = Math.max(70, y - 6);
+      untilBotRef.current.walkPhase = 0;
+      untilBotRef.current.yaw = playerRef.current.yaw;
+      lastSavedPosRef.current = { x: Math.round(x), y: Math.round(y) };
+      wasMovingRef.current = false;
+      resetJoystick();
+      keysRef.current = {};
+    };
+
+    // Sync player coordinates & reset camera gently when switching between outside & building interiors
+    useEffect(() => {
+      if (prevZoneRef.current !== state.currentZone) {
+        prevZoneRef.current = state.currentZone;
+        snapPlayerAndUntil(
+          state.playerX,
+          state.playerY,
+          state.currentZone === 'outside' ? 'down' : 'up',
+        );
+        cameraCtrlRef.current.targetYaw = 0;
+        cameraCtrlRef.current.targetPitch = state.currentZone === 'outside' ? CAM_DEFAULT_PITCH : 0.62;
+        cameraCtrlRef.current.targetDist = state.currentZone === 'outside' ? CAM_DEFAULT_DIST : 13.0;
+        currentTargetRef.current = null;
+        highlightedFurnitureRef.current = null;
+        setInteractTarget(null);
+      }
+    }, [state.currentZone, state.playerX, state.playerY]);
+
     useImperativeHandle(ref, () => ({
       spawnBurst(target, color, count = 24) {
-        let x = untilBotRef.current.x;
-        let y = untilBotRef.current.y;
+        const zone = stateRef.current.currentZone;
+        let gx = untilBotRef.current.x;
+        let gy = untilBotRef.current.y;
+        let wy = 1.1;
         if (target === 'bridge') {
-          x = BRIDGE.x + BRIDGE.w / 2;
-          y = BRIDGE.y + BRIDGE.h / 2;
+          gx = BRIDGE.x + BRIDGE.w / 2;
+          gy = BRIDGE.y + BRIDGE.h / 2;
+          wy = 1.4;
         } else if (target === 'chest') {
-          x = CHEST.x;
-          y = CHEST.y;
+          gx = CHEST.x;
+          gy = CHEST.y;
+          wy = 1.2;
+        } else if (target === 'player') {
+          gx = playerRef.current.x;
+          gy = playerRef.current.y;
+          wy = 1.4;
         }
-        for (let i = 0; i < count; i++) {
-          const ang = Math.random() * Math.PI * 2;
-          const spd = 40 + Math.random() * 110;
-          particlesRef.current.push({
-            x,
-            y,
-            vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd,
-            life: 0.7 + Math.random() * 0.6,
-            color,
-            size: 4 + Math.random() * 4,
-          });
-        }
+        const wp = gameToWorld(gx, gy, zone);
+        pendingBurstsRef.current.push({ wx: wp.x, wy, wz: wp.z, color, count: Math.min(count, 28) });
       },
       resetJoystick,
+      getPlayerPosition() {
+        return {
+          x: Math.round(playerRef.current.x),
+          y: Math.round(playerRef.current.y),
+        };
+      },
+      teleportPlayer(x: number, y: number, facing?: FacingDirection) {
+        snapPlayerAndUntil(x, y, facing);
+      },
     }));
 
-    // Reset joystick when dialog opens or paused
+    // Reset joystick and flush unsaved position when dialog opens or paused
     useEffect(() => {
       if (paused || dialogOpen) {
         resetJoystick();
         keysRef.current = {};
+        const rx = Math.round(playerRef.current.x);
+        const ry = Math.round(playerRef.current.y);
+        if (
+          wasMovingRef.current ||
+          Math.hypot(rx - lastSavedPosRef.current.x, ry - lastSavedPosRef.current.y) >= 2
+        ) {
+          wasMovingRef.current = false;
+          lastSavedPosRef.current = { x: rx, y: ry };
+          onPositionChangeRef.current(rx, ry);
+          const v = stateRef.current.ridingVehicle;
+          if (v && stateRef.current.currentZone === 'outside') {
+            onVehicleMoveRef.current(v, rx, ry);
+          }
+        }
       }
     }, [paused, dialogOpen]);
 
-    // Keyboard controls
+    // Keyboard controls (WASD / Arrow keys + Space/Enter interact + Q/E optional camera rotate)
     useEffect(() => {
       const onKeyDown = (e: KeyboardEvent) => {
         if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
@@ -205,56 +470,329 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       };
     }, []);
 
-    // Main 60fps canvas loop + resize handler
+    // ==================== MAIN THREE.JS 3D ENGINE & LOOP ====================
     useEffect(() => {
-      const canvas = canvasRef.current;
+      const mount = mountRef.current;
       const container = containerRef.current;
-      if (!canvas || !container) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
+      if (!mount || !container) return;
 
-      const resize = () => {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const w = container.clientWidth;
-        const h = container.clientHeight;
-        canvas.width = w * dpr;
-        canvas.height = h * dpr;
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const isSoftwareGl = detectSoftwareWebGL();
+      const renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+      });
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = !isSoftwareGl;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.domElement.style.display = 'block';
+      renderer.domElement.style.width = '100%';
+      renderer.domElement.style.height = '100%';
+      mount.innerHTML = '';
+      mount.appendChild(renderer.domElement);
+
+      const maxAnisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
+
+      // Scene & PBR Environment
+      const scene = new THREE.Scene();
+      const outsideSkyColor = new THREE.Color('#38BDF8');
+      const interiorBgColor = new THREE.Color('#0F172A');
+      const outsideFog = new THREE.Fog('#7DD3FC', 48, 170);
+      const interiorFog = new THREE.Fog('#0F172A', 30, 82);
+      scene.background = outsideSkyColor;
+      scene.fog = outsideFog;
+
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+      scene.environment = envRT.texture;
+      scene.environmentIntensity = 0.65;
+      pmremGenerator.dispose();
+
+      // Perspective Camera
+      const camera = new THREE.PerspectiveCamera(
+        52,
+        Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
+        0.2,
+        340,
+      );
+
+      // Lighting Rig (Directional Sun + Sky/Grass Hemisphere + Soft Ambient)
+      const hemiLight = new THREE.HemisphereLight('#BAE6FD', '#166534', 0.85);
+      scene.add(hemiLight);
+
+      const ambientLight = new THREE.AmbientLight('#FFFFFF', 0.3);
+      scene.add(ambientLight);
+
+      const sunLight = new THREE.DirectionalLight('#FFF7ED', 1.65);
+      sunLight.position.set(16, 28, 18);
+      sunLight.castShadow = !isSoftwareGl;
+      if (!isSoftwareGl) {
+        sunLight.shadow.mapSize.set(1024, 1024);
+        sunLight.shadow.camera.left = -22;
+        sunLight.shadow.camera.right = 22;
+        sunLight.shadow.camera.top = 22;
+        sunLight.shadow.camera.bottom = -22;
+        sunLight.shadow.camera.near = 2;
+        sunLight.shadow.camera.far = 75;
+        sunLight.shadow.bias = -0.0005;
+        sunLight.shadow.normalBias = 0.02;
+      }
+      scene.add(sunLight);
+      scene.add(sunLight.target);
+
+      // Build Outside 3D World + All 3 Enterable Interior Rooms
+      const outsideWorld: OutsideWorldRefs = buildOutsideWorld(maxAnisotropy);
+      scene.add(outsideWorld.group);
+
+      const interiorWorlds: Record<Exclude<ZoneId, 'outside'>, InteriorWorldRefs> = {
+        house: buildInteriorRoom('house', maxAnisotropy),
+        school: buildInteriorRoom('school', maxAnisotropy),
+        market: buildInteriorRoom('market', maxAnisotropy),
+      };
+      scene.add(interiorWorlds.house.group);
+      scene.add(interiorWorlds.school.group);
+      scene.add(interiorWorlds.market.group);
+
+      // Officer Bob & Roaming Bots inside Outside World
+      const officerBobRig: NPCRig = createNPCModel(missionNPCRef.current, maxAnisotropy);
+      const bobPos = gameToWorld(missionNPCRef.current.x, missionNPCRef.current.y, 'outside');
+      officerBobRig.root.position.set(bobPos.x, 0, bobPos.z);
+      officerBobRig.root.rotation.y = -Math.PI / 2;
+      outsideWorld.group.add(officerBobRig.root);
+
+      const roamingBotRigs: NPCRig[] = roamingBotsRef.current.map((bot) => {
+        const rig = createNPCModel(bot, maxAnisotropy);
+        const p = gameToWorld(bot.x, bot.y, 'outside');
+        rig.root.position.set(p.x, 0, p.z);
+        outsideWorld.group.add(rig.root);
+        return rig;
+      });
+
+      // Parked 3D Vehicles inside Outside World
+      const parkedVehicleRigs: Record<VehicleId, VehicleRig> = {
+        bicycle: createVehicleModel('bicycle', true),
+        boat: createVehicleModel('boat', true),
+        scooter: createVehicleModel('scooter', true),
+      };
+      (['bicycle', 'boat', 'scooter'] as VehicleId[]).forEach((vId) => {
+        outsideWorld.group.add(parkedVehicleRigs[vId].root);
+      });
+
+      // Roaming 3D Animals inside Outside World
+      const animalRigs: AnimalRig[] = animalsRef.current.map((animal) => {
+        const rig = createAnimalModel(animal.id);
+        const p = gameToWorld(animal.x, animal.y, 'outside');
+        rig.root.position.set(p.x, 0, p.z);
+        outsideWorld.group.add(rig.root);
+        return rig;
+      });
+
+      // Dynamic Kenzo & Until Containers
+      const kenzoHolder = new THREE.Group();
+      scene.add(kenzoHolder);
+
+      const shadowTex = createContactShadowTexture();
+      const shadowDiscMat = new THREE.MeshBasicMaterial({
+        map: shadowTex,
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false,
+      });
+      const kenzoShadowDisc = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 1.45), shadowDiscMat);
+      kenzoShadowDisc.rotation.x = -Math.PI / 2;
+      kenzoShadowDisc.position.y = 0.04;
+      kenzoHolder.add(kenzoShadowDisc);
+
+      let kenzoRig: KenzoRig | null = null;
+      let kenzoSig = '';
+      let mountedVehicleRig: VehicleRig | null = null;
+      let mountedVehicleId: VehicleId | null = null;
+
+      const untilHolder = new THREE.Group();
+      scene.add(untilHolder);
+      let untilRig: UntilRig | null = null;
+      let untilRankBuilt = -1;
+
+      // Golden 3D Waypoint Arrow orbiting around Kenzo toward Officer Bob
+      const waypointGroup = new THREE.Group();
+      const waypointArrow = new THREE.Mesh(
+        new THREE.ConeGeometry(0.24, 0.72, 6),
+        new THREE.MeshStandardMaterial({
+          color: '#FACC15',
+          emissive: '#F59E0B',
+          emissiveIntensity: 0.65,
+          roughness: 0.3,
+          metalness: 0.4,
+        }),
+      );
+      waypointArrow.rotation.x = Math.PI / 2; // point along +Z
+      waypointArrow.position.set(0, 0.35, 1.85);
+      waypointGroup.add(waypointArrow);
+      scene.add(waypointGroup);
+
+      // 3D Particle System
+      const particleGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+      const particles3D: Particle3D[] = [];
+      const spawnParticles3D = (wx: number, wy: number, wz: number, color: string, count: number) => {
+        for (let i = 0; i < count; i++) {
+          if (particles3D.length >= 90) break;
+          const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 });
+          const mesh = new THREE.Mesh(particleGeo, mat);
+          mesh.position.set(wx, wy, wz);
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 1.6 + Math.random() * 3.8;
+          scene.add(mesh);
+          particles3D.push({
+            mesh,
+            vx: Math.cos(ang) * spd,
+            vy: 2.2 + Math.random() * 3.4,
+            vz: Math.sin(ang) * spd,
+            life: 0.55 + Math.random() * 0.45,
+            maxLife: 1.0,
+          });
+        }
       };
 
+      const syncKenzoRig = () => {
+        const st = stateRef.current;
+        const sig = `${st.equippedLoadout.hat ?? ''}|${st.equippedLoadout.outfit ?? ''}|${st.equippedLoadout.shoes ?? ''}|${st.equippedLoadout.accessory ?? ''}|${st.heldItem ?? ''}`;
+        if (sig !== kenzoSig || !kenzoRig) {
+          if (kenzoRig) {
+            kenzoHolder.remove(kenzoRig.root);
+            disposeObject3D(kenzoRig.root);
+          }
+          kenzoRig = createKenzoModel(st.equippedLoadout, st.heldItem, maxAnisotropy);
+          kenzoHolder.add(kenzoRig.root);
+          kenzoSig = sig;
+        }
+
+        if (st.ridingVehicle !== mountedVehicleId) {
+          if (mountedVehicleRig) {
+            kenzoHolder.remove(mountedVehicleRig.root);
+            disposeObject3D(mountedVehicleRig.root);
+            mountedVehicleRig = null;
+          }
+          mountedVehicleId = st.ridingVehicle;
+          if (mountedVehicleId) {
+            mountedVehicleRig = createVehicleModel(mountedVehicleId, false);
+            kenzoHolder.add(mountedVehicleRig.root);
+          }
+        }
+      };
+
+      const syncUntilRig = () => {
+        const rIdx = stateRef.current.rankIndex;
+        if (rIdx !== untilRankBuilt || !untilRig) {
+          if (untilRig) {
+            untilHolder.remove(untilRig.root);
+            disposeObject3D(untilRig.root);
+          }
+          untilRig = createUntilModel(rIdx, maxAnisotropy);
+          untilHolder.add(untilRig.root);
+          untilRankBuilt = rIdx;
+        }
+      };
+
+      syncKenzoRig();
+      syncUntilRig();
+
+      // Resize Handling
+      const resize = () => {
+        const w = Math.max(1, container.clientWidth);
+        const h = Math.max(1, container.clientHeight);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h, false);
+      };
       resize();
       window.addEventListener('resize', resize);
 
+      // Collision Logic (identical canonical 2D map bounds so saves & gameplay stay 100% consistent)
       const isBlocked = (nx: number, ny: number): boolean => {
+        const st = stateRef.current;
+
+        if (st.currentZone !== 'outside') {
+          const room = INTERIOR_ROOMS[st.currentZone];
+          if (nx < 38 || nx > INTERIOR_W - 38 || ny < 70 || ny > INTERIOR_H - 36) return true;
+          for (const f of room.furniture) {
+            if (!f.solid) continue;
+            if (nx > f.x - 14 && nx < f.x + f.w + 14 && ny > f.y - 10 && ny < f.y + f.h + 12) {
+              return true;
+            }
+          }
+          return false;
+        }
+
+        if (st.ridingVehicle === 'boat') {
+          const inRiverX = nx >= RIVER.x + 14 && nx <= RIVER.x + RIVER.w - 14;
+          const inRiverY = ny >= 55 && ny <= WORLD_H - 45;
+          return !(inRiverX && inRiverY);
+        }
+
         if (nx < 35 || nx > WORLD_W - 35 || ny < 45 || ny > WORLD_H - 35) return true;
 
-        if (
-          nx > SHOP_BUILDING.x - 14 &&
-          nx < SHOP_BUILDING.x + SHOP_BUILDING.w + 14 &&
-          ny > SHOP_BUILDING.y - 10 &&
-          ny < SHOP_BUILDING.y + SHOP_BUILDING.h + 6
-        ) {
-          return true;
+        for (const b of BUILDINGS) {
+          if (nx > b.x - 14 && nx < b.x + b.w + 14 && ny > b.y - 8 && ny < b.y + b.h + 4) {
+            return true;
+          }
         }
 
         if (nx > RIVER.x - 10 && nx < RIVER.x + RIVER.w + 10) {
           const onBridgeY = ny > BRIDGE.y + 12 && ny < BRIDGE.y + BRIDGE.h - 12;
-          if (!onBridgeY || !stateRef.current.bridgeRepaired) {
+          if (!onBridgeY || !st.bridgeRepaired) {
             return true;
           }
         }
 
         for (const tr of TREES) {
-          if (Math.hypot(nx - tr.x, ny - tr.y) < 26) return true;
+          if (Math.hypot(nx - tr.x, ny - tr.y) < 25) return true;
         }
 
         return false;
       };
 
+      // Frame Loop Pacing (GPU rAF vs Software WebGL fenceSync pacing)
+      let disposed = false;
       let animId = 0;
+      let timerId: number | null = null;
       let lastTs = performance.now();
 
-      const loop = (ts: number) => {
+      const scheduleNext = (cb: () => void) => {
+        if (disposed) return;
+        if (!isSoftwareGl) {
+          animId = requestAnimationFrame(cb);
+          return;
+        }
+        const gl = renderer.getContext() as WebGL2RenderingContext;
+        const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        if (!sync) {
+          timerId = window.setTimeout(cb, 80);
+          return;
+        }
+        gl.flush();
+        const poll = () => {
+          if (disposed) {
+            gl.deleteSync(sync);
+            return;
+          }
+          const status = gl.clientWaitSync(sync, 0, 0);
+          if (status === gl.ALREADY_SIGNALED || status === gl.CONDITION_SATISFIED) {
+            gl.deleteSync(sync);
+            timerId = window.setTimeout(cb, 70);
+          } else {
+            timerId = window.setTimeout(poll, 16);
+          }
+        };
+        timerId = window.setTimeout(poll, 16);
+      };
+
+      let activeZoneRendered: ZoneId | null = null;
+
+      const tick = () => {
+        if (disposed) return;
+        const ts = performance.now();
         const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
         lastTs = ts;
         const timeSec = ts * 0.001;
@@ -263,8 +801,48 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         const untilBot = untilBotRef.current;
         const missionNPC = missionNPCRef.current;
         const roamingBots = roamingBotsRef.current;
+        const animals = animalsRef.current;
         const st = stateRef.current;
+        const camCtrl = cameraCtrlRef.current;
 
+        // Rebuild dynamic rigs if Shop loadout, Held item, Vehicle, or Evolution changed
+        syncKenzoRig();
+        syncUntilRig();
+
+        // Switch 3D Zone visibility & atmosphere
+        if (activeZoneRendered !== st.currentZone) {
+          activeZoneRendered = st.currentZone;
+          outsideWorld.group.visible = st.currentZone === 'outside';
+          interiorWorlds.house.group.visible = st.currentZone === 'house';
+          interiorWorlds.school.group.visible = st.currentZone === 'school';
+          interiorWorlds.market.group.visible = st.currentZone === 'market';
+          scene.background = st.currentZone === 'outside' ? outsideSkyColor : interiorBgColor;
+          scene.fog = st.currentZone === 'outside' ? outsideFog : interiorFog;
+        }
+
+        // Flush any queued 3D particle bursts from imperative API
+        while (pendingBurstsRef.current.length > 0) {
+          const b = pendingBurstsRef.current.shift()!;
+          spawnParticles3D(b.wx, b.wy, b.wz, b.color, b.count);
+        }
+
+        // Optional desktop Q/E keyboard camera orbit
+        if (!pausedRef.current && !dialogOpenRef.current) {
+          if (keysRef.current['KeyQ']) camCtrl.targetYaw += 1.9 * dt;
+          if (keysRef.current['KeyE']) camCtrl.targetYaw -= 1.9 * dt;
+        }
+
+        // Smooth camera damping
+        camCtrl.yaw = THREE.MathUtils.damp(camCtrl.yaw, camCtrl.targetYaw, 9, dt);
+        const goalPitch = dialogOpenRef.current ? 0.34 : camCtrl.targetPitch;
+        const maxZoneDist = st.currentZone === 'outside' ? CAM_MAX_DIST : 20;
+        const clampedTargetDist = Math.max(CAM_MIN_DIST, Math.min(maxZoneDist, camCtrl.targetDist));
+        const goalDist = dialogOpenRef.current ? 10.2 : clampedTargetDist;
+        camCtrl.pitch = THREE.MathUtils.damp(camCtrl.pitch, goalPitch, 8, dt);
+        camCtrl.dist = THREE.MathUtils.damp(camCtrl.dist, goalDist, 8, dt);
+
+        // ==================== PLAYER & WORLD SIMULATION ====================
+        let isPlayerMoving = false;
         if (!pausedRef.current && !dialogOpenRef.current) {
           let ix = joyRef.current.dx;
           let iy = joyRef.current.dy;
@@ -276,89 +854,354 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
           const mag = Math.hypot(ix, iy);
           if (mag > 0.08) {
-            const activeBuffs = computeActiveBuffs(st.equippedLoadout, st.rankIndex);
-            const effectiveSpeed = player.speed * (1 + activeBuffs.speedBonusPct / 100);
+            isPlayerMoving = true;
             const norm = mag > 1 ? 1 / mag : 1;
-            const vx = ix * norm * effectiveSpeed;
-            const vy = iy * norm * effectiveSpeed;
+            const inX = ix * norm;
+            const inY = iy * norm;
+
+            // Rotate screen-relative joystick/keyboard vector by current 3D camera yaw!
+            const cosY = Math.cos(camCtrl.yaw);
+            const sinY = Math.sin(camCtrl.yaw);
+            const worldMoveX = inX * cosY + inY * sinY;
+            const worldMoveY = -inX * sinY + inY * cosY;
+
+            const activeBuffs = computeActiveBuffs(st.equippedLoadout, st.rankIndex);
+            const vehicleBonus = st.ridingVehicle ? VEHICLES[st.ridingVehicle].speedBonusPct : 0;
+            const totalSpeedBonus = st.ridingVehicle
+              ? vehicleBonus + activeBuffs.speedBonusPct * 0.35
+              : activeBuffs.speedBonusPct;
+            const effectiveSpeed = player.speed * (1 + totalSpeedBonus / 100);
+
+            const vx = worldMoveX * effectiveSpeed;
+            const vy = worldMoveY * effectiveSpeed;
             const nx = player.x + vx * dt;
             const ny = player.y + vy * dt;
 
             if (!isBlocked(nx, player.y)) player.x = nx;
             if (!isBlocked(player.x, ny)) player.y = ny;
 
-            player.facingX = ix;
-            player.walkPhase += dt * (11 * (1 + activeBuffs.speedBonusPct / 200));
+            player.facing = resolveFacingDirection(worldMoveX, worldMoveY, player.facing);
+            const targetPlayerYaw = Math.atan2(worldMoveX, worldMoveY);
+            player.yaw += shortestAngleDiff(player.yaw, targetPlayerYaw) * Math.min(1, dt * 14);
+
+            player.walkPhase += dt * (11 * (1 + totalSpeedBonus / 200));
             player.stepTimer += dt;
-            if (player.stepTimer > 0.32 / (1 + activeBuffs.speedBonusPct / 180)) {
+            wasMovingRef.current = true;
+
+            const rx = Math.round(player.x);
+            const ry = Math.round(player.y);
+            if (
+              Math.hypot(rx - lastSavedPosRef.current.x, ry - lastSavedPosRef.current.y) >= 28 &&
+              ts - lastPosSaveTimeRef.current >= 450
+            ) {
+              lastSavedPosRef.current = { x: rx, y: ry };
+              lastPosSaveTimeRef.current = ts;
+              onPositionChangeRef.current(rx, ry);
+              if (st.ridingVehicle && st.currentZone === 'outside') {
+                onVehicleMoveRef.current(st.ridingVehicle, rx, ry);
+              }
+            }
+
+            // Vehicle World Quest milestones
+            if (st.currentZone === 'outside' && st.ridingVehicle === 'bicycle') {
+              const school = BUILDINGS.find((b) => b.id === 'school');
+              if (
+                school &&
+                !st.completedWorldQuests.includes('bike_to_school') &&
+                Math.hypot(player.x - school.doorX, player.y - school.doorY) < 95
+              ) {
+                onTriggerVehicleMilestoneRef.current('bike_to_school');
+              }
+            }
+            if (
+              st.currentZone === 'outside' &&
+              st.ridingVehicle === 'boat' &&
+              !st.completedWorldQuests.includes('boat_to_east_island') &&
+              player.x >= RIVER.x + RIVER.w - 22
+            ) {
+              onTriggerVehicleMilestoneRef.current('boat_to_east_island');
+            }
+
+            if (player.stepTimer > 0.32 / (1 + totalSpeedBonus / 180)) {
               player.stepTimer = 0;
               AudioMgr.playSFX('step');
-              if (st.equippedLoadout.shoes === 'shoes_rocket') {
-                particlesRef.current.push({
-                  x: player.x + (Math.random() - 0.5) * 10,
-                  y: player.y + 18,
-                  vx: -vx * 0.25 + (Math.random() - 0.5) * 20,
-                  vy: -vy * 0.25 + (Math.random() - 0.5) * 20,
-                  life: 0.35,
-                  color: Math.random() > 0.5 ? '#38BDF8' : '#FACC15',
-                  size: 4,
-                });
+              const wp = gameToWorld(player.x, player.y, st.currentZone);
+              if (st.ridingVehicle === 'boat') {
+                spawnParticles3D(wp.x, 0.05, wp.z, '#E0F2FE', 3);
+              } else if (st.equippedLoadout.shoes === 'shoes_rocket' || st.ridingVehicle === 'scooter') {
+                spawnParticles3D(
+                  wp.x,
+                  0.22,
+                  wp.z,
+                  st.ridingVehicle === 'scooter' ? '#22D3EE' : Math.random() > 0.5 ? '#38BDF8' : '#FACC15',
+                  2,
+                );
               }
             }
           } else {
             player.walkPhase = 0;
+            if (wasMovingRef.current) {
+              wasMovingRef.current = false;
+              const rx = Math.round(player.x);
+              const ry = Math.round(player.y);
+              if (Math.hypot(rx - lastSavedPosRef.current.x, ry - lastSavedPosRef.current.y) >= 2) {
+                lastSavedPosRef.current = { x: rx, y: ry };
+                lastPosSaveTimeRef.current = ts;
+                onPositionChangeRef.current(rx, ry);
+                if (st.ridingVehicle && st.currentZone === 'outside') {
+                  onVehicleMoveRef.current(st.ridingVehicle, rx, ry);
+                }
+              }
+            }
           }
 
-          // Until smoothly follows Kenzo
-          const targetUntilX = player.x - (player.facingX >= 0 ? 48 : -48);
-          const targetUntilY = player.y - 12;
+          // Until smoothly follows behind Kenzo based on Kenzo's 3D yaw
+          const backX = -Math.sin(player.yaw) * 40 - Math.cos(player.yaw) * 22;
+          const backY = -Math.cos(player.yaw) * 40 + Math.sin(player.yaw) * 22;
+          let targetUntilX = player.x + backX;
+          let targetUntilY = player.y + backY;
+          if (st.currentZone !== 'outside') {
+            targetUntilX = Math.max(36, Math.min(INTERIOR_W - 36, targetUntilX));
+            targetUntilY = Math.max(72, Math.min(INTERIOR_H - 36, targetUntilY));
+          }
+
           const udx = targetUntilX - untilBot.x;
           const udy = targetUntilY - untilBot.y;
+          const uDist = Math.hypot(udx, udy);
           untilBot.x += udx * Math.min(1, dt * 4.5);
           untilBot.y += udy * Math.min(1, dt * 4.5);
-          if (Math.hypot(udx, udy) > 4) {
+          if (uDist > 5) {
             untilBot.walkPhase += dt * 10;
+            untilBot.facing = resolveFacingDirection(udx, udy, untilBot.facing);
+            const tUntilYaw = Math.atan2(udx, udy);
+            untilBot.yaw += shortestAngleDiff(untilBot.yaw, tUntilYaw) * Math.min(1, dt * 10);
           } else {
             untilBot.walkPhase = 0;
+            untilBot.yaw += shortestAngleDiff(untilBot.yaw, player.yaw) * Math.min(1, dt * 6);
           }
 
-          // Roaming villagers
-          for (const bot of roamingBots) {
-            if ((bot.wait ?? 0) > 0) {
-              bot.wait = (bot.wait ?? 0) - dt;
-              bot.isMoving = false;
-              continue;
+          // Outside AI updates (Roaming Bots & Animals)
+          if (st.currentZone === 'outside') {
+            for (const bot of roamingBots) {
+              if ((bot.wait ?? 0) > 0) {
+                bot.wait = (bot.wait ?? 0) - dt;
+                bot.isMoving = false;
+                continue;
+              }
+              const dx = (bot.tx ?? bot.x) - bot.x;
+              const dy = (bot.ty ?? bot.y) - bot.y;
+              const dist = Math.hypot(dx, dy);
+              if (dist < 6) {
+                bot.wait = 1.2 + Math.random() * 2.2;
+                bot.tx = (bot.homeX ?? bot.x) + (Math.random() - 0.5) * 160;
+                bot.ty = (bot.homeY ?? bot.y) + (Math.random() - 0.5) * 130;
+              } else {
+                bot.isMoving = true;
+                bot.x += (dx / dist) * 42 * dt;
+                bot.y += (dy / dist) * 42 * dt;
+                bot.walkPhase += dt * 7;
+                const tyaw = Math.atan2(dx, dy);
+                bot.yaw += shortestAngleDiff(bot.yaw, tyaw) * Math.min(1, dt * 8);
+              }
             }
-            const dx = (bot.tx ?? bot.x) - bot.x;
-            const dy = (bot.ty ?? bot.y) - bot.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist < 6) {
-              bot.wait = 1.2 + Math.random() * 2.2;
-              bot.tx = (bot.homeX ?? bot.x) + (Math.random() - 0.5) * 180;
-              bot.ty = (bot.homeY ?? bot.y) + (Math.random() - 0.5) * 150;
-            } else {
-              bot.isMoving = true;
-              bot.x += (dx / dist) * 42 * dt;
-              bot.y += (dy / dist) * 42 * dt;
-              bot.walkPhase += dt * 7;
+
+            for (const animal of animals) {
+              if (animal.wait > 0) {
+                animal.wait -= dt;
+                animal.isMoving = false;
+                continue;
+              }
+              const dx = animal.tx - animal.x;
+              const dy = animal.ty - animal.y;
+              const dist = Math.hypot(dx, dy);
+              if (dist < 6) {
+                animal.wait = 1.4 + Math.random() * 2.4;
+                animal.tx = animal.homeX + (Math.random() * 2 - 1) * animal.roamRadiusX;
+                animal.ty = animal.homeY + (Math.random() * 2 - 1) * animal.roamRadiusY;
+                if (animal.homeX < RIVER.x) {
+                  animal.tx = Math.min(RIVER.x - 24, Math.max(55, animal.tx));
+                } else {
+                  animal.tx = Math.max(RIVER.x + RIVER.w + 26, Math.min(WORLD_W - 55, animal.tx));
+                }
+                animal.ty = Math.max(65, Math.min(WORLD_H - 55, animal.ty));
+              } else {
+                const spd = animal.id === 'horse' ? 52 : animal.id === 'cat' ? 40 : 34;
+                animal.isMoving = true;
+                animal.x += (dx / dist) * spd * dt;
+                animal.y += (dy / dist) * spd * dt;
+                animal.facing = resolveFacingDirection(dx, dy, animal.facing);
+                animal.walkPhase += dt * 8;
+                const ayaw = Math.atan2(dx, dy);
+                animal.yaw += shortestAngleDiff(animal.yaw, ayaw) * Math.min(1, dt * 8);
+              }
             }
           }
 
-          // Proximity check
+          // ==================== PROXIMITY DETECTION ====================
           let nearest: InteractTarget | null = null;
-          if (Math.hypot(player.x - missionNPC.x, player.y - missionNPC.y) < 88) {
-            nearest = { type: 'mission_npc', label: 'Bicara: Officer Bob' };
-          } else if (Math.hypot(player.x - SHOP_BUILDING.doorX, player.y - SHOP_BUILDING.doorY) < 72) {
-            nearest = { type: 'shop', label: 'Enter LexBux Shop' };
-          } else if (Math.hypot(player.x - CHEST.x, player.y - CHEST.y) < 65 && !st.chestOpened) {
-            nearest = { type: 'chest', label: 'Open Explorer Chest' };
-          } else if (
-            Math.hypot(player.x - (BRIDGE.x + 20), player.y - (BRIDGE.y + BRIDGE.h / 2)) < 75 &&
-            !st.bridgeRepaired
-          ) {
-            nearest = { type: 'bridge', label: 'Inspect Bridge' };
+          let highlightFurnId: string | null = null;
+
+          if (st.currentZone !== 'outside') {
+            const room = INTERIOR_ROOMS[st.currentZone];
+            if (Math.hypot(player.x - room.exitX, player.y - room.exitY) < 58) {
+              nearest = { type: 'exit_building', label: 'Exit to Spawn Island' };
+            }
+
+            if (!nearest) {
+              const roomSpawns = WORLD_ITEM_SPAWNS.filter(
+                (s) => s.zone === st.currentZone && s.itemId !== st.heldItem,
+              );
+              for (const spawn of roomSpawns) {
+                if (Math.hypot(player.x - spawn.x, player.y - spawn.y) < 56) {
+                  nearest = {
+                    type: 'pickup_item',
+                    itemId: spawn.itemId,
+                    label: `Take ${CARRY_ITEMS[spawn.itemId].nameEn}`,
+                  };
+                  break;
+                }
+              }
+            }
+
+            if (!nearest && room.npc && Math.hypot(player.x - room.npc.x, player.y - room.npc.y) < 86) {
+              let label = `Talk: ${room.npc.name}`;
+              if (
+                room.npc.id === 'teacher' &&
+                st.heldItem === 'apple' &&
+                !st.completedWorldQuests.includes('apple_to_teacher')
+              ) {
+                label = 'Give Apple: Ms. Clara';
+              } else if (
+                room.npc.id === 'shopkeeper' &&
+                st.heldItem === 'blue_book' &&
+                !st.completedWorldQuests.includes('book_to_market')
+              ) {
+                label = 'Give Blue Book: Luna';
+              } else if (room.npc.id === 'shopkeeper') {
+                label = 'LexBux Shop (Luna)';
+              }
+              nearest = { type: 'interior_npc', npcId: room.npc.id, label };
+            }
+
+            if (!nearest) {
+              let bestDist = 34;
+              for (const f of room.furniture) {
+                const d = distToRect(player.x, player.y, f.x, f.y, f.w, f.h);
+                if (d < bestDist) {
+                  bestDist = d;
+                  highlightFurnId = f.id;
+                  nearest = {
+                    type: 'furniture',
+                    furnitureId: f.id,
+                    label: `Learn: ${f.nameEn}`,
+                  };
+                }
+              }
+            }
+          } else {
+            if (Math.hypot(player.x - missionNPC.x, player.y - missionNPC.y) < 88) {
+              const hasWrenchQuest =
+                st.heldItem === 'wrench' && !st.completedWorldQuests.includes('wrench_to_bob');
+              nearest = {
+                type: 'mission_npc',
+                label: hasWrenchQuest ? 'Give Wrench: Officer Bob' : 'Bicara: Officer Bob',
+              };
+            }
+
+            if (!nearest && st.ridingVehicle !== 'boat') {
+              for (const b of BUILDINGS) {
+                if (Math.hypot(player.x - b.doorX, player.y - b.doorY) < 68) {
+                  nearest = {
+                    type: 'enter_building',
+                    zone: b.id,
+                    label: `Enter ${b.nameEn}`,
+                  };
+                  break;
+                }
+              }
+            }
+
+            if (!nearest && st.ridingVehicle !== 'boat') {
+              const outsideSpawns = WORLD_ITEM_SPAWNS.filter(
+                (s) => s.zone === 'outside' && s.itemId !== st.heldItem,
+              );
+              for (const spawn of outsideSpawns) {
+                if (Math.hypot(player.x - spawn.x, player.y - spawn.y) < 56) {
+                  nearest = {
+                    type: 'pickup_item',
+                    itemId: spawn.itemId,
+                    label: `Take ${CARRY_ITEMS[spawn.itemId].nameEn}`,
+                  };
+                  break;
+                }
+              }
+            }
+
+            if (!nearest && !st.ridingVehicle) {
+              for (const vId of ['bicycle', 'scooter', 'boat'] as VehicleId[]) {
+                const vPos = st.vehiclePositions[vId];
+                const dist = Math.hypot(player.x - vPos.x, player.y - vPos.y);
+                if (vId === 'boat') {
+                  const nearWestPier =
+                    Math.hypot(
+                      player.x - (WEST_PIER.x + WEST_PIER.w / 2),
+                      player.y - (WEST_PIER.y + WEST_PIER.h / 2),
+                    ) < 74;
+                  const nearEastPier =
+                    Math.hypot(
+                      player.x - (EAST_PIER.x + EAST_PIER.w / 2),
+                      player.y - (EAST_PIER.y + EAST_PIER.h / 2),
+                    ) < 74;
+                  if (dist < 105 || ((nearWestPier || nearEastPier) && dist < 165)) {
+                    nearest = {
+                      type: 'ride_vehicle',
+                      vehicleId: 'boat',
+                      label: 'Ride Wooden Boat',
+                    };
+                    break;
+                  }
+                } else if (dist < 66) {
+                  nearest = {
+                    type: 'ride_vehicle',
+                    vehicleId: vId,
+                    label: `Ride ${VEHICLES[vId].nameEn}`,
+                  };
+                  break;
+                }
+              }
+            }
+
+            if (!nearest && st.ridingVehicle !== 'boat') {
+              for (const animal of animals) {
+                if (Math.hypot(player.x - animal.x, player.y - animal.y) < 68) {
+                  const canFeedHorse =
+                    animal.id === 'horse' &&
+                    st.heldItem === 'apple' &&
+                    !st.completedWorldQuests.includes('feed_horse_apple');
+                  nearest = {
+                    type: 'animal',
+                    animalId: animal.id,
+                    label: canFeedHorse ? 'Feed Apple to Horse' : `Greet: ${animal.nameEn}`,
+                  };
+                  break;
+                }
+              }
+            }
+
+            if (!nearest && !st.chestOpened && Math.hypot(player.x - CHEST.x, player.y - CHEST.y) < 65) {
+              nearest = { type: 'chest', label: 'Open Explorer Chest' };
+            }
+
+            if (
+              !nearest &&
+              !st.bridgeRepaired &&
+              Math.hypot(player.x - (BRIDGE.x + 20), player.y - (BRIDGE.y + BRIDGE.h / 2)) < 75
+            ) {
+              nearest = { type: 'bridge', label: 'Inspect Bridge' };
+            }
           }
 
+          highlightedFurnitureRef.current = highlightFurnId;
           const prev = currentTargetRef.current;
           if (prev?.type !== nearest?.type || prev?.label !== nearest?.label) {
             currentTargetRef.current = nearest;
@@ -366,49 +1209,353 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           }
         }
 
-        // Update particles even while celebrating
-        particlesRef.current = particlesRef.current.filter((p) => {
-          p.x += p.vx * dt;
-          p.y += p.vy * dt;
-          p.life -= dt;
-          return p.life > 0;
-        });
+        // ==================== SYNC 3D TRANSFORMS & ANIMATIONS ====================
+        const playerWorldPos = gameToWorld(player.x, player.y, st.currentZone);
+        const boatYOffset = st.ridingVehicle === 'boat' ? -0.22 + Math.sin(timeSec * 3.2) * 0.05 : 0;
+        kenzoHolder.position.set(playerWorldPos.x, boatYOffset, playerWorldPos.z);
+        kenzoHolder.rotation.y = player.yaw;
+        kenzoShadowDisc.visible = st.ridingVehicle !== 'boat';
 
-        renderWorldScene({
-          ctx,
-          viewW: container.clientWidth,
-          viewH: container.clientHeight,
-          timeSec,
-          dialogOpen: dialogOpenRef.current,
-          player,
-          untilBot,
-          missionNPC,
-          roamingBots,
-          particles: particlesRef.current,
-          rankIndex: st.rankIndex,
-          equippedLoadout: st.equippedLoadout,
-          bridgeRepaired: st.bridgeRepaired,
-          chestOpened: st.chestOpened,
-        });
+        if (kenzoRig) {
+          const swing = isPlayerMoving ? Math.sin(player.walkPhase) * 0.65 : 0;
+          const bob = isPlayerMoving ? Math.abs(Math.cos(player.walkPhase)) * 0.08 : 0;
 
-        if (minimapRef.current) {
-          const mCtx = minimapRef.current.getContext('2d');
-          if (mCtx) {
-            renderMinimapScene(mCtx, player, missionNPC, roamingBots, st.bridgeRepaired);
+          if (st.ridingVehicle === 'bicycle') {
+            kenzoRig.bodyGroup.position.set(0, 0.56, -0.14);
+            kenzoRig.leftLegPivot.rotation.x = Math.sin(player.walkPhase * 1.4) * 0.55 - 0.3;
+            kenzoRig.rightLegPivot.rotation.x = -Math.sin(player.walkPhase * 1.4) * 0.55 - 0.3;
+            kenzoRig.leftArmPivot.rotation.x = -0.82;
+            kenzoRig.rightArmPivot.rotation.x = -0.82;
+          } else if (st.ridingVehicle === 'scooter') {
+            kenzoRig.bodyGroup.position.set(0, 0.36, -0.05);
+            kenzoRig.leftLegPivot.rotation.x = 0.05;
+            kenzoRig.rightLegPivot.rotation.x = -0.08;
+            kenzoRig.leftArmPivot.rotation.x = -0.78;
+            kenzoRig.rightArmPivot.rotation.x = -0.78;
+          } else if (st.ridingVehicle === 'boat') {
+            kenzoRig.bodyGroup.position.set(0, 0.16, -0.12);
+            kenzoRig.leftLegPivot.rotation.x = -0.95;
+            kenzoRig.rightLegPivot.rotation.x = -0.95;
+            const rowSwing = isPlayerMoving ? Math.sin(timeSec * 6) * 0.35 : 0;
+            kenzoRig.leftArmPivot.rotation.x = -0.55 + rowSwing;
+            kenzoRig.rightArmPivot.rotation.x = -0.55 + rowSwing;
+          } else {
+            kenzoRig.bodyGroup.position.set(0, bob, 0);
+            kenzoRig.leftLegPivot.rotation.x = swing;
+            kenzoRig.rightLegPivot.rotation.x = -swing;
+            kenzoRig.leftArmPivot.rotation.x = -swing * 0.78;
+            kenzoRig.rightArmPivot.rotation.x = st.heldItem ? -0.62 + swing * 0.15 : swing * 0.78;
+          }
+
+          if (kenzoRig.capeMesh) {
+            kenzoRig.capeMesh.rotation.x = 0.15 + (isPlayerMoving ? 0.25 + Math.sin(timeSec * 10) * 0.08 : 0.04);
           }
         }
 
-        animId = requestAnimationFrame(loop);
+        if (mountedVehicleRig) {
+          if (isPlayerMoving) {
+            for (const w of mountedVehicleRig.wheels) {
+              w.rotation.x += dt * 9.5;
+            }
+            mountedVehicleRig.oars.forEach((oar, idx) => {
+              const side = idx === 0 ? -1 : 1;
+              oar.rotation.y = Math.sin(timeSec * 6) * 0.42 * side;
+            });
+          }
+        }
+
+        // Until 3D Position & Floating Animation
+        const untilWorldPos = gameToWorld(untilBot.x, untilBot.y, st.currentZone);
+        const untilHoverY = 0.18 + Math.sin(timeSec * 4.2) * 0.14;
+        untilHolder.position.set(untilWorldPos.x, untilHoverY, untilWorldPos.z);
+        untilHolder.rotation.y = untilBot.yaw;
+        if (untilRig) {
+          if (untilRig.leftWing && untilRig.rightWing) {
+            const flap = Math.sin(timeSec * 6.5) * 0.22;
+            untilRig.leftWing.rotation.y = flap;
+            untilRig.rightWing.rotation.y = -flap;
+          }
+          if (untilRig.orbitRing) {
+            untilRig.orbitRing.rotation.y = timeSec * 2.2;
+          }
+        }
+
+        // Outside-only 3D world animations
+        if (st.currentZone === 'outside') {
+          outsideWorld.brokenBridgeGroup.visible = !st.bridgeRepaired;
+          outsideWorld.repairedBridgeGroup.visible = st.bridgeRepaired;
+          if (!st.bridgeRepaired) {
+            const pulse = 0.45 + Math.abs(Math.sin(timeSec * 4.5)) * 0.75;
+            outsideWorld.bridgeBeaconMat.emissiveIntensity = pulse;
+          }
+
+          // Water subtle shimmer
+          outsideWorld.waterMesh.position.y = -0.18 + Math.sin(timeSec * 2.2) * 0.025;
+          outsideWorld.oceanMesh.position.y = -0.65 + Math.sin(timeSec * 1.4) * 0.03;
+
+          // Treasure chest lid open/closed
+          const targetLidRot = st.chestOpened ? -1.45 : 0;
+          outsideWorld.chestLidPivot.rotation.x = THREE.MathUtils.damp(
+            outsideWorld.chestLidPivot.rotation.x,
+            targetLidRot,
+            7,
+            dt,
+          );
+
+          // Officer Bob quest marker & face player when close
+          if (officerBobRig.questMarker) {
+            officerBobRig.questMarker.position.y = 3.32 + Math.sin(timeSec * 5) * 0.14;
+            officerBobRig.questMarker.rotation.y = timeSec * 2.0;
+          }
+          const bobDist = Math.hypot(player.x - missionNPC.x, player.y - missionNPC.y);
+          if (bobDist < 170) {
+            const facePlayer = Math.atan2(player.x - missionNPC.x, player.y - missionNPC.y);
+            officerBobRig.root.rotation.y +=
+              shortestAngleDiff(officerBobRig.root.rotation.y, facePlayer) * Math.min(1, dt * 6);
+          }
+
+          // Roaming Bots
+          roamingBots.forEach((bot, idx) => {
+            const rig = roamingBotRigs[idx];
+            if (!rig) return;
+            const bp = gameToWorld(bot.x, bot.y, 'outside');
+            rig.root.position.set(bp.x, 0, bp.z);
+            rig.root.rotation.y = bot.yaw;
+            const legSwing = bot.isMoving ? Math.sin(bot.walkPhase) * 0.45 : 0;
+            rig.leftLeg.rotation.x = legSwing;
+            rig.rightLeg.rotation.x = -legSwing;
+          });
+
+          // Parked Vehicles
+          (['bicycle', 'boat', 'scooter'] as VehicleId[]).forEach((vId) => {
+            const rig = parkedVehicleRigs[vId];
+            rig.root.visible = st.ridingVehicle !== vId;
+            if (!rig.root.visible) return;
+            const vp = gameToWorld(st.vehiclePositions[vId].x, st.vehiclePositions[vId].y, 'outside');
+            const yPos = vId === 'boat' ? -0.2 + Math.sin(timeSec * 2.8) * 0.05 : 0;
+            rig.root.position.set(vp.x, yPos, vp.z);
+          });
+
+          // Roaming Animals
+          animals.forEach((animal, idx) => {
+            const rig = animalRigs[idx];
+            if (!rig) return;
+            const ap = gameToWorld(animal.x, animal.y, 'outside');
+            rig.root.position.set(ap.x, 0, ap.z);
+            rig.root.rotation.y = animal.yaw;
+            const hop = animal.isMoving ? Math.abs(Math.sin(animal.walkPhase)) * 0.08 : 0;
+            rig.bodyGroup.position.y = hop;
+            rig.legs.forEach((leg, li) => {
+              const dir = li % 2 === 0 ? 1 : -1;
+              leg.rotation.x = animal.isMoving ? Math.sin(animal.walkPhase) * 0.45 * dir : 0;
+            });
+          });
+
+          // Outside Pickups bobbing & spinning
+          outsideWorld.pickups.forEach((pv) => {
+            pv.group.visible = pv.itemId !== st.heldItem;
+            if (pv.group.visible) {
+              pv.mesh.position.y = pv.baseY + Math.sin(timeSec * 3.5) * 0.14;
+              pv.mesh.rotation.y = timeSec * 1.6;
+            }
+          });
+
+          // Golden Waypoint Arrow toward Officer Bob
+          const distToBob = Math.hypot(missionNPC.x - player.x, missionNPC.y - player.y);
+          waypointGroup.visible = distToBob > 115 && !dialogOpenRef.current;
+          if (waypointGroup.visible) {
+            waypointGroup.position.set(playerWorldPos.x, 0.25 + Math.sin(timeSec * 5) * 0.08, playerWorldPos.z);
+            waypointGroup.rotation.y = Math.atan2(missionNPC.x - player.x, missionNPC.y - player.y);
+          }
+        } else {
+          // Interior animations (furniture highlight ring, indoor pickups, indoor NPC bob)
+          waypointGroup.visible = false;
+          const iWorld = interiorWorlds[st.currentZone];
+          iWorld.pickups.forEach((pv) => {
+            pv.group.visible = pv.itemId !== st.heldItem;
+            if (pv.group.visible) {
+              pv.mesh.position.y = pv.baseY + Math.sin(timeSec * 3.5) * 0.14;
+              pv.mesh.rotation.y = timeSec * 1.6;
+            }
+          });
+          if (iWorld.npcRig?.questMarker) {
+            iWorld.npcRig.questMarker.position.y = 3.32 + Math.sin(timeSec * 5) * 0.14;
+            iWorld.npcRig.questMarker.rotation.y = timeSec * 2.0;
+          }
+          const hId = highlightedFurnitureRef.current;
+          if (hId && iWorld.furnitureCenters.has(hId)) {
+            const fc = iWorld.furnitureCenters.get(hId)!;
+            iWorld.highlightRing.visible = true;
+            iWorld.highlightRing.position.set(fc.x, 0.08, fc.z);
+            const pulseScale = 1 + Math.sin(timeSec * 6) * 0.06;
+            iWorld.highlightRing.scale.set(fc.rx * pulseScale, fc.rz * pulseScale, 1);
+          } else {
+            iWorld.highlightRing.visible = false;
+          }
+        }
+
+        // Update 3D Particle Bursts
+        for (let i = particles3D.length - 1; i >= 0; i--) {
+          const p = particles3D[i];
+          p.life -= dt;
+          if (p.life <= 0) {
+            scene.remove(p.mesh);
+            (p.mesh.material as THREE.Material).dispose();
+            particles3D.splice(i, 1);
+            continue;
+          }
+          p.vy -= 9.5 * dt;
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y = Math.max(0.1, p.mesh.position.y + p.vy * dt);
+          p.mesh.position.z += p.vz * dt;
+          p.mesh.rotation.x += dt * 5;
+          p.mesh.rotation.y += dt * 4;
+          const ratio = Math.max(0, p.life / p.maxLife);
+          p.mesh.scale.setScalar(ratio);
+          (p.mesh.material as THREE.MeshBasicMaterial).opacity = ratio;
+        }
+
+        // Keep directional sun shadow frustum centered on Kenzo
+        sunLight.position.set(playerWorldPos.x + 15, 28, playerWorldPos.z + 16);
+        sunLight.target.position.set(playerWorldPos.x, 0, playerWorldPos.z);
+        sunLight.target.updateMatrixWorld();
+
+        // Update 3D Third-Person Orbit Follow Camera
+        const targetY = dialogOpenRef.current ? 0.9 : 1.55;
+        _lookTarget.set(playerWorldPos.x, targetY, playerWorldPos.z);
+        const horizDist = camCtrl.dist * Math.cos(camCtrl.pitch);
+        const vertDist = camCtrl.dist * Math.sin(camCtrl.pitch);
+        _desiredCamPos.set(
+          _lookTarget.x + Math.sin(camCtrl.yaw) * horizDist,
+          Math.max(1.2, _lookTarget.y + vertDist),
+          _lookTarget.z + Math.cos(camCtrl.yaw) * horizDist,
+        );
+        camera.position.lerp(_desiredCamPos, Math.min(1, dt * 11));
+        camera.lookAt(_lookTarget);
+
+        renderer.render(scene, camera);
+
+        // Update Top-Right 2D Minimap (preserved intact)
+        if (minimapRef.current) {
+          const mCtx = minimapRef.current.getContext('2d');
+          if (mCtx) {
+            renderMinimapScene(
+              mCtx,
+              st.currentZone,
+              player,
+              missionNPC,
+              roamingBots,
+              st.bridgeRepaired,
+            );
+          }
+        }
+
+        scheduleNext(tick);
       };
 
-      animId = requestAnimationFrame(loop);
+      scheduleNext(tick);
+
       return () => {
+        disposed = true;
         window.removeEventListener('resize', resize);
-        cancelAnimationFrame(animId);
+        if (animId) cancelAnimationFrame(animId);
+        if (timerId !== null) window.clearTimeout(timerId);
+
+        particles3D.forEach((p) => {
+          scene.remove(p.mesh);
+          (p.mesh.material as THREE.Material).dispose();
+        });
+        particleGeo.dispose();
+        shadowTex.dispose();
+        shadowDiscMat.dispose();
+        envRT.dispose();
+        disposeObject3D(scene);
+        renderer.dispose();
+        if (mount.contains(renderer.domElement)) {
+          mount.removeChild(renderer.domElement);
+        }
       };
     }, [minimapRef]);
 
-    // Virtual Joystick pointer handlers
+    // ==================== 3D CAMERA ORBIT & PINCH / WHEEL HANDLERS ====================
+    const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+      if (pausedRef.current) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointersRef.current.size === 2) {
+        const pts = Array.from(pointersRef.current.values());
+        lastPinchDistRef.current = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      }
+    };
+
+    const handleCanvasPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+      const prev = pointersRef.current.get(e.pointerId);
+      if (!prev) return;
+      const dx = e.clientX - prev.x;
+      const dy = e.clientY - prev.y;
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (pointersRef.current.size === 1) {
+        // 1-finger / mouse drag -> orbit 3D camera around Kenzo
+        cameraCtrlRef.current.targetYaw -= dx * 0.0068;
+        cameraCtrlRef.current.targetPitch = Math.max(
+          CAM_MIN_PITCH,
+          Math.min(CAM_MAX_PITCH, cameraCtrlRef.current.targetPitch + dy * 0.0052),
+        );
+      } else if (pointersRef.current.size >= 2) {
+        // 2-finger pinch -> smooth Zoom In / Zoom Out
+        const pts = Array.from(pointersRef.current.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        if (lastPinchDistRef.current !== null) {
+          const delta = dist - lastPinchDistRef.current;
+          cameraCtrlRef.current.targetDist = Math.max(
+            CAM_MIN_DIST,
+            Math.min(CAM_MAX_DIST, cameraCtrlRef.current.targetDist - delta * 0.045),
+          );
+        }
+        lastPinchDistRef.current = dist;
+      }
+    };
+
+    const handleCanvasPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+      pointersRef.current.delete(e.pointerId);
+      if (pointersRef.current.size < 2) {
+        lastPinchDistRef.current = null;
+      }
+    };
+
+    // Desktop Mouse Wheel Zoom
+    useEffect(() => {
+      const el = mountRef.current;
+      if (!el) return;
+      const onWheel = (e: WheelEvent) => {
+        if (pausedRef.current || dialogOpenRef.current) return;
+        e.preventDefault();
+        cameraCtrlRef.current.targetDist = Math.max(
+          CAM_MIN_DIST,
+          Math.min(CAM_MAX_DIST, cameraCtrlRef.current.targetDist + e.deltaY * 0.012),
+        );
+      };
+      el.addEventListener('wheel', onWheel, { passive: false });
+      return () => el.removeEventListener('wheel', onWheel);
+    }, []);
+
+    const adjustZoom = (delta: number) => {
+      AudioMgr.playSFX('click');
+      cameraCtrlRef.current.targetDist = Math.max(
+        CAM_MIN_DIST,
+        Math.min(CAM_MAX_DIST, cameraCtrlRef.current.targetDist + delta),
+      );
+    };
+
+    const resetCameraView = () => {
+      AudioMgr.playSFX('click');
+      cameraCtrlRef.current.targetYaw = 0;
+      cameraCtrlRef.current.targetPitch = stateRef.current.currentZone === 'outside' ? CAM_DEFAULT_PITCH : 0.62;
+      cameraCtrlRef.current.targetDist = stateRef.current.currentZone === 'outside' ? CAM_DEFAULT_DIST : 13.0;
+    };
+
+    // ==================== VIRTUAL JOYSTICK HANDLERS ====================
     const updateJoystick = (clientX: number, clientY: number) => {
       const zone = joyZoneRef.current;
       const knob = joyKnobRef.current;
@@ -431,6 +1578,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
     const handleJoyDown = (e: React.PointerEvent<HTMLDivElement>) => {
       e.preventDefault();
+      e.stopPropagation();
       joyRef.current.active = true;
       joyRef.current.pointerId = e.pointerId;
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -440,14 +1588,79 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
     const handleJoyMove = (e: React.PointerEvent<HTMLDivElement>) => {
       if (!joyRef.current.active || e.pointerId !== joyRef.current.pointerId) return;
       e.preventDefault();
+      e.stopPropagation();
       updateJoystick(e.clientX, e.clientY);
+    };
+
+    const renderActionIcon = (target: InteractTarget) => {
+      if (target.type === 'enter_building' || target.type === 'exit_building') {
+        return <DoorOpen className="h-4 w-4" />;
+      }
+      if (target.type === 'pickup_item') {
+        return <Hand className="h-4 w-4" />;
+      }
+      if (target.type === 'ride_vehicle') {
+        return target.vehicleId === 'boat' ? (
+          <Ship className="h-4 w-4" />
+        ) : (
+          <Bike className="h-4 w-4" />
+        );
+      }
+      if (target.type === 'animal') {
+        return <PawPrint className="h-4 w-4" />;
+      }
+      if (target.type === 'furniture') {
+        return <BookOpen className="h-4 w-4" />;
+      }
+      return <MessageSquare className="h-4 w-4" />;
     };
 
     return (
       <div ref={containerRef} className="relative h-full w-full overflow-hidden">
-        <canvas ref={canvasRef} className="block h-full w-full touch-none" />
+        {/* Isolated Three.js 3D WebGL Viewport (drag to orbit, pinch/scroll to zoom) */}
+        <div
+          ref={mountRef}
+          onPointerDown={handleCanvasPointerDown}
+          onPointerMove={handleCanvasPointerMove}
+          onPointerUp={handleCanvasPointerUp}
+          onPointerCancel={handleCanvasPointerUp}
+          className="h-full w-full cursor-grab touch-none select-none active:cursor-grabbing"
+        />
 
-        {/* Virtual Joystick (Hidden when dialog is open) */}
+        {/* Compact 3D Camera Quick-Zoom (+ / - / Reset) Controls (Right edge below Minimap) */}
+        {!dialogOpen && (
+          <div className="absolute top-[200px] right-3 z-20 flex flex-col gap-1.5 sm:top-[192px] sm:right-5">
+            <button
+              type="button"
+              onClick={() => adjustZoom(-3.0)}
+              aria-label="Zoom In Kamera 3D"
+              title="Zoom In (+)"
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-600/90 bg-slate-900/92 text-slate-100 shadow-lg transition-transform hover:bg-slate-800 active:scale-95"
+            >
+              <ZoomIn className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => adjustZoom(3.0)}
+              aria-label="Zoom Out Kamera 3D"
+              title="Zoom Out (-)"
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-600/90 bg-slate-900/92 text-slate-100 shadow-lg transition-transform hover:bg-slate-800 active:scale-95"
+            >
+              <ZoomOut className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={resetCameraView}
+              aria-label="Reset Sudut Kamera 3D"
+              title="Reset Kamera"
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-600/90 bg-slate-900/92 text-sky-300 shadow-lg transition-transform hover:bg-slate-800 active:scale-95"
+            >
+              <RotateCcw className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Virtual Joystick (Bottom-Left, Camera-Relative 3D Movement; Hidden when dialog is open) */}
         {!dialogOpen && (
           <div
             ref={joyZoneRef}
@@ -456,7 +1669,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             onPointerUp={resetJoystick}
             onPointerCancel={resetJoystick}
             aria-label="Movement Joystick"
-            className="absolute bottom-6 left-5 z-25 flex h-28 w-28 touch-none items-center justify-center rounded-full border-2 border-white/30 bg-slate-950/45 shadow-lg backdrop-blur-[2px]"
+            className="absolute bottom-6 left-5 z-25 flex h-28 w-28 touch-none items-center justify-center rounded-full border-2 border-white/35 bg-slate-950/65 shadow-lg"
           >
             <div
               ref={joyKnobRef}
@@ -465,16 +1678,31 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           </div>
         )}
 
-        {/* Proximity Interact Button */}
-        {!dialogOpen && interactTarget && (
-          <button
-            type="button"
-            onClick={() => onInteract(interactTarget)}
-            className="animate-pulse-pop absolute right-5 bottom-8 z-25 inline-flex cursor-pointer items-center gap-2 rounded-2xl border-2 border-yellow-200 bg-gradient-to-b from-amber-500 to-orange-600 px-5 py-3.5 text-sm font-extrabold text-white shadow-[0_5px_0_#9a3412,0_10px_24px_rgba(234,88,12,0.45)] active:scale-95"
-          >
-            <MessageSquare className="h-4 w-4" />
-            <span>{interactTarget.label}</span>
-          </button>
+        {/* Right-side Action Stack: Exit Vehicle + Proximity Interact */}
+        {!dialogOpen && (state.ridingVehicle || interactTarget) && (
+          <div className="absolute right-5 bottom-8 z-25 flex flex-col items-end gap-2.5">
+            {state.ridingVehicle && (
+              <button
+                type="button"
+                onClick={onExitVehicle}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-2xl border-2 border-rose-200 bg-gradient-to-b from-rose-500 to-red-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-[0_4px_0_#991b1b,0_8px_18px_rgba(225,29,72,0.4)] active:scale-95 sm:text-sm"
+              >
+                <LogOut className="h-4 w-4" />
+                <span>Exit {VEHICLES[state.ridingVehicle].nameEn}</span>
+              </button>
+            )}
+
+            {interactTarget && (
+              <button
+                type="button"
+                onClick={() => onInteract(interactTarget)}
+                className="animate-pulse-pop inline-flex cursor-pointer items-center gap-2 rounded-2xl border-2 border-yellow-200 bg-gradient-to-b from-amber-500 to-orange-600 px-5 py-3.5 text-sm font-extrabold text-white shadow-[0_5px_0_#9a3412,0_10px_24px_rgba(234,88,12,0.45)] active:scale-95"
+              >
+                {renderActionIcon(interactTarget)}
+                <span>{interactTarget.label}</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
     );

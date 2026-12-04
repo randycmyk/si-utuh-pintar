@@ -1,18 +1,22 @@
 import React, { useEffect, useRef } from 'react';
-import { Flame, Play, Sparkles } from 'lucide-react';
+import { Flame, Play, RotateCcw, Sparkles } from 'lucide-react';
 import { drawKenzo, drawUntil } from '../canvas/renderers';
 import { PersistedGameState, RANKS, UNTIL_META } from '../types/game';
 import { getInputMode, getInputModeLabel } from '../utils/storage';
 
 interface SplashScreenProps {
   state: PersistedGameState;
-  onStart: () => void;
+  hasSavedData: boolean;
+  onContinue: () => void;
+  onRequestNewGame: () => void;
   onOpenEvolutions: () => void;
 }
 
 export const SplashScreen: React.FC<SplashScreenProps> = ({
   state,
-  onStart,
+  hasSavedData,
+  onContinue,
+  onRequestNewGame,
   onOpenEvolutions,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -46,8 +50,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         ctx.fillRect(sx, sy, 6, 6);
       }
 
-      drawKenzo(ctx, 134, 118, 1.9, t * 2.5, 0.3, state.equippedLoadout);
-      drawUntil(ctx, 270, 114, 1.92, t, state.rankIndex, t * 3.5);
+      drawKenzo(ctx, 134, 118, 1.9, t * 2.5, 'down', state.equippedLoadout);
+      drawUntil(ctx, 270, 114, 1.92, t, state.rankIndex, t * 3.5, 'down');
 
       animId = requestAnimationFrame(render);
     };
@@ -161,14 +165,55 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onStart}
-            className="flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 px-6 py-4 font-[var(--font-display)] text-lg font-bold tracking-wide text-slate-950 shadow-[0_5px_0_#047857,0_12px_28px_rgba(16,185,129,0.35)] transition-transform duration-150 hover:brightness-105 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
-          >
-            <Play className="h-5 w-5 fill-slate-950" />
-            <span>START ADVENTURE</span>
-          </button>
+          {hasSavedData ? (
+            <div className="flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={onContinue}
+                className="flex w-full cursor-pointer flex-col items-center justify-center rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 px-5 py-3.5 text-slate-950 shadow-[0_5px_0_#047857,0_12px_28px_rgba(16,185,129,0.35)] transition-transform duration-150 hover:brightness-105 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
+              >
+                <span className="flex items-center gap-2 font-[var(--font-display)] text-lg font-bold tracking-wide">
+                  <Play className="h-5 w-5 fill-slate-950" />
+                  <span>CONTINUE ADVENTURE</span>
+                </span>
+                <span className="mt-1 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-[11px] font-extrabold text-emerald-950/90">
+                  <span>
+                    {rankName} ★{state.star}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>Misi Hari Ini {state.dailyCount}/10</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-[var(--font-mono)] tabular-nums">
+                    {state.coins} LexBux
+                  </span>
+                  {(state.missionInProgress || state.activeLessonIdx > 0) && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>Lesson {state.activeLessonIdx + 1}/10</span>
+                    </>
+                  )}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onRequestNewGame}
+                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-slate-600/80 bg-slate-900/90 px-5 py-3 text-sm font-extrabold text-slate-200 transition-colors hover:border-rose-400/70 hover:bg-rose-950/35 hover:text-rose-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400"
+              >
+                <RotateCcw className="h-4 w-4" />
+                <span>NEW GAME (Mulai Ulang)</span>
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={onContinue}
+              className="flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 px-6 py-4 font-[var(--font-display)] text-lg font-bold tracking-wide text-slate-950 shadow-[0_5px_0_#047857,0_12px_28px_rgba(16,185,129,0.35)] transition-transform duration-150 hover:brightness-105 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
+            >
+              <Play className="h-5 w-5 fill-slate-950" />
+              <span>START ADVENTURE</span>
+            </button>
+          )}
 
           <p className="text-center text-xs text-slate-400">
             Move with On-Screen Joystick or Arrow / WASD keys · Press Space to interact

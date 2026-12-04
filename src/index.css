@@ -61,6 +61,26 @@
   }
 }
 
+@keyframes missionCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes missionTimerShrink {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
 .animate-pulse-pop {
   animation: pulsePop 1.3s ease-in-out infinite;
 }
@@ -73,10 +93,21 @@
   animation: micPulse 0.8s ease-in-out infinite alternate;
 }
 
+.animate-mission-in {
+  animation: missionCardIn 0.22s ease-out both;
+}
+
+.animate-mission-timer {
+  transform-origin: left center;
+  animation: missionTimerShrink 4s linear forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-pulse-pop,
   .animate-glow-pulse,
-  .animate-mic-pulse {
+  .animate-mic-pulse,
+  .animate-mission-in,
+  .animate-mission-timer {
     animation: none;
   }
 }

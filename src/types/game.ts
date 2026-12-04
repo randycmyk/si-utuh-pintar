@@ -1,5 +1,29 @@
 export type ScreenState = 'SPLASH' | 'PLAYING';
 
+export type FacingDirection = 'down' | 'up' | 'left' | 'right';
+
+export type ZoneId = 'outside' | 'house' | 'school' | 'market';
+
+export type CarryItemId =
+  | 'apple'
+  | 'golden_key'
+  | 'wrench'
+  | 'blue_book'
+  | 'watering_can'
+  | 'medicine';
+
+export type VehicleId = 'bicycle' | 'boat' | 'scooter';
+
+export type AnimalId = 'chicken' | 'cat' | 'duck' | 'horse';
+
+export type WorldQuestId =
+  | 'wrench_to_bob'
+  | 'apple_to_teacher'
+  | 'bike_to_school'
+  | 'boat_to_east_island'
+  | 'feed_horse_apple'
+  | 'book_to_market';
+
 export type InputMode = 'blocks' | 'typing' | 'speech';
 
 export type ShopCategory = 'hat' | 'outfit' | 'shoes' | 'accessory';
@@ -38,12 +62,19 @@ export interface ShopItem {
   mistakeShield?: number;
 }
 
+export interface VehiclePositions {
+  bicycle: { x: number; y: number };
+  boat: { x: number; y: number };
+  scooter: { x: number; y: number };
+}
+
 export interface PersistedGameState {
   rankIndex: number;
   star: number;
   missionsInStar: number;
   totalMissions: number;
   activeLessonIdx: number;
+  missionInProgress: boolean;
   missionMistakes: number;
   missionShieldUsed: boolean;
   missionHintsUsed: number;
@@ -58,6 +89,15 @@ export interface PersistedGameState {
   lastCompletedDate: string | null;
   bridgeRepaired: boolean;
   chestOpened: boolean;
+  currentZone: ZoneId;
+  playerX: number;
+  playerY: number;
+  outsideX: number;
+  outsideY: number;
+  heldItem: CarryItemId | null;
+  ridingVehicle: VehicleId | null;
+  vehiclePositions: VehiclePositions;
+  completedWorldQuests: WorldQuestId[];
   bgmVol: number;
   sfxVol: number;
 }
@@ -91,9 +131,26 @@ export interface MissionSet {
   lessons: LessonItem[];
 }
 
-export interface InteractTarget {
-  type: 'mission_npc' | 'shop' | 'chest' | 'bridge';
-  label: string;
+export type InteractTarget =
+  | { type: 'mission_npc'; label: string }
+  | { type: 'shop'; label: string }
+  | { type: 'chest'; label: string }
+  | { type: 'bridge'; label: string }
+  | { type: 'enter_building'; zone: Exclude<ZoneId, 'outside'>; label: string }
+  | { type: 'exit_building'; label: string }
+  | { type: 'furniture'; furnitureId: string; label: string }
+  | { type: 'pickup_item'; itemId: CarryItemId; label: string }
+  | { type: 'ride_vehicle'; vehicleId: VehicleId; label: string }
+  | { type: 'animal'; animalId: AnimalId; label: string }
+  | { type: 'interior_npc'; npcId: 'teacher' | 'shopkeeper'; label: string };
+
+export interface LearningCardData {
+  category: 'Furniture' | 'Animal' | 'Item' | 'Vehicle' | 'NPC';
+  titleEn: string;
+  titleId: string;
+  sentenceEn: string;
+  sentenceId: string;
+  badge?: string;
 }
 
 export interface NPCEntity {
@@ -112,6 +169,25 @@ export interface NPCEntity {
   isMoving: boolean;
   walkPhase: number;
   wait?: number;
+}
+
+export interface AnimalEntity {
+  id: AnimalId;
+  nameEn: string;
+  nameId: string;
+  soundEn: string;
+  x: number;
+  y: number;
+  homeX: number;
+  homeY: number;
+  roamRadiusX: number;
+  roamRadiusY: number;
+  tx: number;
+  ty: number;
+  facing: FacingDirection;
+  walkPhase: number;
+  wait: number;
+  isMoving: boolean;
 }
 
 export interface Particle {
@@ -301,20 +377,20 @@ export const WORLD_H = 1100;
 export const SHOP_BUILDING = { x: 260, y: 310, w: 170, h: 115, doorX: 345, doorY: 440 };
 export const RIVER = { x: 930, w: 120 };
 export const BRIDGE = { x: 915, y: 495, w: 150, h: 115 };
-export const CHEST = { x: 560, y: 270 };
+export const CHEST = { x: 495, y: 270 };
 
 export const TREES = [
-  { x: 130, y: 200 },
-  { x: 550, y: 160 },
-  { x: 750, y: 220 },
-  { x: 140, y: 520 },
-  { x: 160, y: 840 },
-  { x: 530, y: 920 },
-  { x: 790, y: 890 },
-  { x: 1180, y: 260 },
-  { x: 1230, y: 540 },
-  { x: 1170, y: 820 },
-  { x: 730, y: 380 },
+  { x: 125, y: 200 },
+  { x: 455, y: 155 },
+  { x: 845, y: 205 },
+  { x: 135, y: 495 },
+  { x: 110, y: 940 },
+  { x: 525, y: 935 },
+  { x: 785, y: 915 },
+  { x: 1180, y: 235 },
+  { x: 1265, y: 590 },
+  { x: 1175, y: 845 },
+  { x: 815, y: 395 },
 ];
 
 export const DEV_PRESETS = [

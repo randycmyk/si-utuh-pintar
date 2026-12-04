@@ -1,13 +1,32 @@
-import React from 'react';
-import { Coins, LogOut, Pause, Shield, ShoppingBag, Sparkles, Target, Zap } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Bike,
+  Coins,
+  Compass,
+  Hand,
+  LogOut,
+  Pause,
+  Shield,
+  Ship,
+  ShoppingBag,
+  Sparkles,
+  Target,
+  X,
+  Zap,
+} from 'lucide-react';
+import { CARRY_ITEMS, INTERIOR_ROOMS, VEHICLES, WORLD_QUESTS } from '../data/world';
 import { PersistedGameState, RANKS, UNTIL_META } from '../types/game';
+import { AudioMgr } from '../utils/audio';
 import { computeActiveBuffs } from '../utils/buffs';
 import { getInputMode, getInputModeLabel } from '../utils/storage';
+
+const MISSION_AUTO_HIDE_MS = 4000;
 
 interface TopHudProps {
   state: PersistedGameState;
   minimapRef: React.RefObject<HTMLCanvasElement | null>;
   onOpenShop: () => void;
+  onOpenWorldQuests: () => void;
   onOpenSaveExit: () => void;
   onOpenPause: () => void;
 }
@@ -16,6 +35,7 @@ export const TopHud: React.FC<TopHudProps> = ({
   state,
   minimapRef,
   onOpenShop,
+  onOpenWorldQuests,
   onOpenSaveExit,
   onOpenPause,
 }) => {
@@ -24,11 +44,105 @@ export const TopHud: React.FC<TopHudProps> = ({
   const inputModeLabel = getInputModeLabel(getInputMode(state.rankIndex, state.star));
   const buffs = computeActiveBuffs(state.equippedLoadout, state.rankIndex);
 
+  const nextWorldQuest = WORLD_QUESTS.find((q) => !state.completedWorldQuests.includes(q.id));
+  const heldItemMeta = state.heldItem ? CARRY_ITEMS[state.heldItem] : null;
+  const ridingMeta = state.ridingVehicle ? VEHICLES[state.ridingVehicle] : null;
+
+  const zoneBanner =
+    state.currentZone === 'outside'
+      ? 'SPAWN ISLAND'
+      : INTERIOR_ROOMS[state.currentZone].titleEn.toUpperCase();
+
   const trackerDesc = !state.bridgeRepaired
     ? 'Go East to Officer Bob at the Broken Signal Bridge!'
     : state.dailyCount < 10
       ? `Bridge Fixed! Talk to Officer Bob for Mission #${state.dailyCount + 1}/10!`
-      : 'Daily Target 10/10 Complete! Explore Spawn Island or visit the Shop!';
+      : 'Daily Target 10/10 Complete! Explore buildings, vehicles & animals!';
+
+  // Signature representing meaningful mission/quest changes (main missions + world quests + rank)
+  const missionSignature = [
+    state.bridgeRepaired ? '1' : '0',
+    state.dailyCount,
+    state.totalMissions,
+    state.missionInProgress ? '1' : '0',
+    state.activeLessonIdx,
+    state.completedWorldQuests.join(','),
+    state.rankIndex,
+    state.star,
+  ].join('|');
+
+  const [missionExpanded, setMissionExpanded] = useState(true);
+  const [hasUnreadMission, setHasUnreadMission] = useState(true);
+  const [timerCycle, setTimerCycle] = useState(0);
+
+  const missionAreaRef = useRef<HTMLDivElement | null>(null);
+  const autoHideTimerRef = useRef<number | null>(null);
+  const prevSigRef = useRef<string | null>(null);
+
+  const clearAutoHideTimer = () => {
+    if (autoHideTimerRef.current !== null) {
+      window.clearTimeout(autoHideTimerRef.current);
+      autoHideTimerRef.current = null;
+    }
+  };
+
+  // Auto-show mission card for 4 seconds on initial mount & whenever mission/quest progress changes
+  useEffect(() => {
+    if (prevSigRef.current === missionSignature) return;
+    prevSigRef.current = missionSignature;
+
+    setMissionExpanded(true);
+    setHasUnreadMission(true);
+    setTimerCycle((c) => c + 1);
+  }, [missionSignature]);
+
+  // 4-second auto-collapse timer whenever the mission card is open
+  useEffect(() => {
+    clearAutoHideTimer();
+    if (!missionExpanded) return;
+
+    autoHideTimerRef.current = window.setTimeout(() => {
+      setMissionExpanded(false);
+      autoHideTimerRef.current = null;
+    }, MISSION_AUTO_HIDE_MS);
+
+    return clearAutoHideTimer;
+  }, [missionExpanded, timerCycle]);
+
+  // Close mission card immediately if player taps anywhere else on the screen
+  useEffect(() => {
+    if (!missionExpanded) return;
+
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      if (missionAreaRef.current && missionAreaRef.current.contains(e.target as Node)) {
+        return;
+      }
+      setMissionExpanded(false);
+    };
+
+    window.addEventListener('pointerdown', handleOutsidePointerDown, true);
+    return () => {
+      window.removeEventListener('pointerdown', handleOutsidePointerDown, true);
+    };
+  }, [missionExpanded]);
+
+  const handleToggleMission = () => {
+    AudioMgr.playSFX('click');
+    setHasUnreadMission(false);
+    setMissionExpanded((prev) => {
+      const next = !prev;
+      if (next) {
+        setTimerCycle((c) => c + 1);
+      }
+      return next;
+    });
+  };
+
+  const handleDismissCard = () => {
+    AudioMgr.playSFX('click');
+    setHasUnreadMission(false);
+    setMissionExpanded(false);
+  };
 
   return (
     <>
@@ -36,7 +150,7 @@ export const TopHud: React.FC<TopHudProps> = ({
       <header className="pointer-events-none absolute top-0 right-0 left-0 z-20 bg-gradient-to-b from-slate-950/92 via-slate-950/65 to-transparent px-3 pt-2.5 pb-4 sm:px-5">
         <div className="pointer-events-auto mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
           {/* Status Metrics */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-700/70 bg-slate-900/90 px-3 py-1.5 text-xs font-bold shadow-lg backdrop-blur-sm">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-700/80 bg-slate-900/94 px-3 py-1.5 text-xs font-bold shadow-lg">
             <span className="whitespace-nowrap text-sky-200">
               {rankName} ★{state.star}
             </span>
@@ -63,11 +177,21 @@ export const TopHud: React.FC<TopHudProps> = ({
           </div>
 
           {/* Primary HUD Action Controls */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={onOpenWorldQuests}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-500 px-2.5 py-2 text-xs font-extrabold whitespace-nowrap text-slate-950 shadow-[0_2px_0_#047857] transition-transform hover:bg-emerald-400 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-emerald-300 sm:px-3"
+            >
+              <Compass className="h-3.5 w-3.5" />
+              <span>
+                Quests {state.completedWorldQuests.length}/{WORLD_QUESTS.length}
+              </span>
+            </button>
             <button
               type="button"
               onClick={onOpenShop}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 text-xs font-extrabold whitespace-nowrap text-slate-950 shadow-[0_2px_0_#92400e] transition-transform hover:bg-amber-400 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-amber-300"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-amber-500 px-2.5 py-2 text-xs font-extrabold whitespace-nowrap text-slate-950 shadow-[0_2px_0_#92400e] transition-transform hover:bg-amber-400 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-amber-300 sm:px-3"
             >
               <ShoppingBag className="h-3.5 w-3.5" />
               <span>Shop</span>
@@ -75,16 +199,17 @@ export const TopHud: React.FC<TopHudProps> = ({
             <button
               type="button"
               onClick={onOpenSaveExit}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-orange-600 px-3 py-2 text-xs font-extrabold whitespace-nowrap text-white shadow-[0_2px_0_#9a3412] transition-transform hover:bg-orange-500 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-orange-300"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-orange-600 px-2.5 py-2 text-xs font-extrabold whitespace-nowrap text-white shadow-[0_2px_0_#9a3412] transition-transform hover:bg-orange-500 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-orange-300 sm:px-3"
             >
               <LogOut className="h-3.5 w-3.5" />
-              <span>Save &amp; Exit</span>
+              <span className="hidden sm:inline">Save &amp; Exit</span>
+              <span className="sm:hidden">Exit</span>
             </button>
             <button
               type="button"
               onClick={onOpenPause}
               aria-label="Pause Game"
-              className="inline-flex cursor-pointer items-center justify-center rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-xs font-extrabold whitespace-nowrap text-white shadow-[0_2px_0_#0f172a] transition-transform hover:bg-slate-700 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-sky-300"
+              className="inline-flex cursor-pointer items-center justify-center rounded-xl border border-slate-600 bg-slate-800 px-2.5 py-2 text-xs font-extrabold whitespace-nowrap text-white shadow-[0_2px_0_#0f172a] transition-transform hover:bg-slate-700 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-sky-300 sm:px-3"
             >
               <Pause className="h-3.5 w-3.5" />
             </button>
@@ -92,42 +217,146 @@ export const TopHud: React.FC<TopHudProps> = ({
         </div>
       </header>
 
-      {/* Active Mission & Until Passive Skill Tracker (Top Left) */}
-      <aside className="pointer-events-none absolute top-[72px] left-3 z-15 max-w-[calc(100%-130px)] rounded-xl border border-slate-700/75 bg-slate-900/88 px-3.5 py-2.5 shadow-lg backdrop-blur-sm sm:top-16 sm:left-5 sm:max-w-sm">
-        <div className="text-[10px] font-extrabold tracking-wider text-amber-400 uppercase">
-          Active Mission
-        </div>
-        <p className="mt-0.5 text-xs leading-snug font-bold text-slate-50">{trackerDesc}</p>
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-semibold text-sky-300">
-          <span>{untilInfo.ver}</span>
-          <span aria-hidden="true" className="text-slate-600">
-            ·
-          </span>
-          <span>Mode: {inputModeLabel}</span>
-        </div>
-        <div className="mt-1 flex items-start gap-1 text-[10.5px] leading-snug font-semibold text-amber-200">
-          <Sparkles className="mt-0.5 h-3 w-3 shrink-0 text-amber-400" />
-          <span>Skill: {untilInfo.shortSkill}</span>
-        </div>
+      {/* Top-Left Compact Mission Alert ("!") + Auto-Collapsing Active Mission Card + Holding/Riding */}
+      <aside className="pointer-events-none absolute top-[72px] left-3 z-20 flex max-w-[calc(100%-128px)] flex-col items-start gap-2 sm:top-16 sm:left-5 sm:max-w-sm">
+        <div ref={missionAreaRef} className="pointer-events-auto flex flex-col items-start gap-1.5">
+          {/* Compact Circular Warning Button ("!") */}
+          <button
+            type="button"
+            onClick={handleToggleMission}
+            aria-label={missionExpanded ? 'Sembunyikan Info Misi Aktif' : 'Lihat Info Misi Aktif'}
+            aria-expanded={missionExpanded}
+            className={`relative inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border-2 text-lg font-black shadow-lg transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-amber-300 ${
+              missionExpanded
+                ? 'border-amber-200 bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 shadow-[0_3px_0_#92400e]'
+                : hasUnreadMission
+                  ? 'animate-pulse-pop border-amber-200 bg-gradient-to-b from-amber-500 to-orange-600 text-white shadow-[0_3px_0_#9a3412,0_0_16px_rgba(245,158,11,0.55)]'
+                  : 'border-amber-400/80 bg-slate-900/92 text-amber-300 shadow-[0_3px_0_#0f172a] hover:border-amber-300 hover:bg-slate-800'
+            }`}
+          >
+            <span aria-hidden="true" className="font-[var(--font-display)] leading-none">
+              !
+            </span>
 
-        {/* Active Shop Gear Buff Summary */}
-        {(buffs.coinBonusPct > 0 ||
-          buffs.extraHearts > 0 ||
-          buffs.speedBonusPct > 0 ||
-          buffs.hasMistakeShield) && (
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 border-t border-slate-800 pt-1 text-[10px] font-bold text-emerald-300">
-            {buffs.coinBonusPct > 0 && <span>+{buffs.coinBonusPct}% LexBux</span>}
-            {buffs.extraHearts > 0 && <span>{buffs.maxHearts}♥ Max</span>}
-            {buffs.speedBonusPct > 0 && (
-              <span className="inline-flex items-center gap-0.5">
-                <Zap className="h-2.5 w-2.5" />+{buffs.speedBonusPct}% Spd
+            {/* Unread Red Notification Dot & Subtle Pulse */}
+            {hasUnreadMission && !missionExpanded && (
+              <span className="pointer-events-none absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-85" />
+                <span className="relative inline-flex h-3.5 w-3.5 rounded-full border-2 border-slate-950 bg-rose-500" />
               </span>
             )}
-            {buffs.hasMistakeShield && (
-              <span className="inline-flex items-center gap-0.5 text-sky-300">
-                <Shield className="h-2.5 w-2.5" />
-                {state.missionShieldUsed ? 'Shield Used' : '1x Shield'}
-              </span>
+          </button>
+
+          {/* Auto-Collapsing Full Active Mission Card (4s timer or tap to close) */}
+          {missionExpanded && (
+            <div
+              key={timerCycle}
+              role="button"
+              tabIndex={0}
+              onClick={handleDismissCard}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+                  e.preventDefault();
+                  handleDismissCard();
+                }
+              }}
+              aria-label="Kartu Active Mission. Ketuk untuk menutup."
+              className="animate-mission-in relative w-full cursor-pointer overflow-hidden rounded-xl border border-amber-400/55 bg-slate-900/96 px-3.5 pt-2.5 pb-3 text-left shadow-2xl"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[10px] font-extrabold tracking-wider text-amber-400 uppercase">
+                  Active Mission
+                </div>
+                <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-slate-400">
+                  <span>Ketuk tutup</span>
+                  <X className="h-3 w-3" />
+                </span>
+              </div>
+
+              <p className="mt-0.5 text-xs leading-snug font-bold text-slate-50">{trackerDesc}</p>
+
+              {state.missionInProgress && (
+                <p className="mt-1 text-[10.5px] font-bold text-sky-300">
+                  Officer Bob Lesson: {state.activeLessonIdx + 1}/10
+                </p>
+              )}
+
+              {nextWorldQuest ? (
+                <p className="mt-1 text-[10.5px] leading-snug font-semibold text-emerald-300">
+                  World Quest: {nextWorldQuest.titleEn}
+                </p>
+              ) : (
+                <p className="mt-1 text-[10.5px] leading-snug font-semibold text-emerald-300">
+                  All {WORLD_QUESTS.length} World Quests Complete!
+                </p>
+              )}
+
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-semibold text-sky-300">
+                <span>{untilInfo.ver}</span>
+                <span aria-hidden="true" className="text-slate-600">
+                  ·
+                </span>
+                <span>Mode: {inputModeLabel}</span>
+              </div>
+
+              <div className="mt-1 flex items-start gap-1 text-[10.5px] leading-snug font-semibold text-amber-200">
+                <Sparkles className="mt-0.5 h-3 w-3 shrink-0 text-amber-400" />
+                <span>Skill: {untilInfo.shortSkill}</span>
+              </div>
+
+              {/* Active Shop Gear Buff Summary */}
+              {(buffs.coinBonusPct > 0 ||
+                buffs.extraHearts > 0 ||
+                buffs.speedBonusPct > 0 ||
+                buffs.hasMistakeShield) && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 border-t border-slate-800 pt-1 text-[10px] font-bold text-emerald-300">
+                  {buffs.coinBonusPct > 0 && <span>+{buffs.coinBonusPct}% LexBux</span>}
+                  {buffs.extraHearts > 0 && <span>{buffs.maxHearts}♥ Max</span>}
+                  {buffs.speedBonusPct > 0 && (
+                    <span className="inline-flex items-center gap-0.5">
+                      <Zap className="h-2.5 w-2.5" />+{buffs.speedBonusPct}% Spd
+                    </span>
+                  )}
+                  {buffs.hasMistakeShield && (
+                    <span className="inline-flex items-center gap-0.5 text-sky-300">
+                      <Shield className="h-2.5 w-2.5" />
+                      {state.missionShieldUsed ? 'Shield Used' : '1x Shield'}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* Subtle 4-second auto-collapse countdown bar */}
+              <div className="absolute right-0 bottom-0 left-0 h-1 bg-slate-800/90">
+                <div className="animate-mission-timer h-full w-full bg-gradient-to-r from-amber-400 to-orange-500" />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 1-Slot Hand Carry & Active Vehicle Indicator (Right below the "!" icon) */}
+        {(heldItemMeta || ridingMeta) && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {heldItemMeta && (
+              <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/60 bg-slate-950/95 px-3 py-1.5 text-[11px] font-extrabold text-amber-200 shadow-lg">
+                <Hand className="h-3.5 w-3.5 text-amber-400" />
+                <span>
+                  Holding: {heldItemMeta.nameEn}{' '}
+                  <span className="font-semibold text-slate-400">({heldItemMeta.nameId})</span>
+                </span>
+              </div>
+            )}
+            {ridingMeta && (
+              <div className="inline-flex items-center gap-1.5 rounded-xl border border-sky-400/60 bg-slate-950/95 px-3 py-1.5 text-[11px] font-extrabold text-sky-200 shadow-lg">
+                {ridingMeta.id === 'boat' ? (
+                  <Ship className="h-3.5 w-3.5 text-sky-400" />
+                ) : (
+                  <Bike className="h-3.5 w-3.5 text-sky-400" />
+                )}
+                <span>
+                  Riding: {ridingMeta.nameEn} (+{ridingMeta.speedBonusPct}%)
+                </span>
+              </div>
             )}
           </div>
         )}
@@ -136,8 +365,8 @@ export const TopHud: React.FC<TopHudProps> = ({
       {/* Minimap (Top Right) */}
       <div className="pointer-events-none absolute top-[72px] right-3 z-15 overflow-hidden rounded-xl border border-slate-600/80 bg-slate-900/90 shadow-lg sm:top-16 sm:right-5">
         <canvas ref={minimapRef} width={96} height={96} className="block h-24 w-24" />
-        <div className="bg-slate-950/85 py-0.5 text-center text-[9px] font-extrabold tracking-wider text-slate-200">
-          SPAWN ISLAND
+        <div className="bg-slate-950/85 px-1 py-0.5 text-center text-[8.5px] font-extrabold tracking-wider text-slate-200">
+          {zoneBanner}
         </div>
       </div>
     </>
