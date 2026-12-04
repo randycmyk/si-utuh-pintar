@@ -2,6 +2,7 @@ import {
   AnimalEntity,
   AnimalId,
   CarryItemId,
+  FamilyMemberId,
   SHOP_BUILDING,
   VehicleId,
   VehiclePositions,
@@ -12,6 +13,15 @@ import {
 
 export const INTERIOR_W = 640;
 export const INTERIOR_H = 440;
+export const HOUSE_INTERIOR_W = 1360;
+export const HOUSE_INTERIOR_H = 960;
+
+export function getInteriorDimensions(zone: ZoneId): { w: number; h: number } {
+  if (zone === 'house') {
+    return { w: HOUSE_INTERIOR_W, h: HOUSE_INTERIOR_H };
+  }
+  return { w: INTERIOR_W, h: INTERIOR_H };
+}
 
 export interface BuildingDef {
   id: Exclude<ZoneId, 'outside'>;
@@ -96,6 +106,7 @@ export interface InteriorFurniture {
   id: string;
   kind:
     | 'bed'
+    | 'master_bed'
     | 'desk'
     | 'chair'
     | 'bookshelf'
@@ -107,16 +118,67 @@ export interface InteriorFurniture {
     | 'fruit_stand'
     | 'register'
     | 'medicine_counter'
-    | 'snack_shelf';
+    | 'snack_shelf'
+    | 'sofa'
+    | 'coffee_table'
+    | 'floor_lamp'
+    | 'tv'
+    | 'wardrobe'
+    | 'creative_desk'
+    | 'design_laptop'
+    | 'studio_shelf'
+    | 'nightstand'
+    | 'welcome_mat'
+    | 'flower_pot'
+    | 'family_car'
+    | 'motorcycle';
   nameEn: string;
   nameId: string;
   sentenceEn: string;
   sentenceId: string;
+  roomLabel?: string;
   x: number;
   y: number;
   w: number;
   h: number;
   solid: boolean;
+}
+
+export interface InteriorPartitionWall {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  wallColor?: string;
+  capColor?: string;
+}
+
+export interface InteriorZoneSurface {
+  labelEn: string;
+  labelId: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  color: string;
+  accentColor?: string;
+  kind: 'rug' | 'porch' | 'garage' | 'studio';
+}
+
+export interface FamilyNpcDef {
+  id: FamilyMemberId;
+  name: string;
+  roleEn: string;
+  x: number;
+  y: number;
+  facingYaw: number;
+  activity: 'typing_computer' | 'scrolling_phone';
+}
+
+export interface SecondaryExitDef {
+  x: number;
+  y: number;
+  label: string;
 }
 
 export interface InteriorNpcDef {
@@ -132,6 +194,8 @@ export interface InteriorNpcDef {
 
 export interface InteriorRoomDef {
   id: Exclude<ZoneId, 'outside'>;
+  width: number;
+  height: number;
   titleEn: string;
   titleId: string;
   floorPrimary: string;
@@ -139,8 +203,12 @@ export interface InteriorRoomDef {
   wallColor: string;
   exitX: number;
   exitY: number;
+  secondaryExits?: SecondaryExitDef[];
   spawnX: number;
   spawnY: number;
+  partitionWalls?: InteriorPartitionWall[];
+  zoneSurfaces?: InteriorZoneSurface[];
+  familyMembers?: FamilyNpcDef[];
   furniture: InteriorFurniture[];
   npc?: InteriorNpcDef;
 }
@@ -148,27 +216,247 @@ export interface InteriorRoomDef {
 export const INTERIOR_ROOMS: Record<Exclude<ZoneId, 'outside'>, InteriorRoomDef> = {
   house: {
     id: 'house',
-    titleEn: "Kenzo's House",
-    titleId: 'Rumah Kenzo',
-    floorPrimary: '#D9A066',
-    floorSecondary: '#C88D55',
+    width: HOUSE_INTERIOR_W,
+    height: HOUSE_INTERIOR_H,
+    titleEn: "Kenzo's Family Home",
+    titleId: 'Rumah Keluarga',
+    floorPrimary: '#DFB07D',
+    floorSecondary: '#CF9C67',
     wallColor: '#7C2D12',
-    exitX: 320,
-    exitY: 404,
-    spawnX: 320,
-    spawnY: 350,
+    exitX: 790,
+    exitY: 912,
+    secondaryExits: [
+      { x: 1135, y: 906, label: 'Exit via Garage Door' },
+    ],
+    spawnX: 790,
+    spawnY: 852,
+    zoneSurfaces: [
+      {
+        labelEn: "PLAYER'S BEDROOM",
+        labelId: 'Kamar Tidur',
+        x: 64,
+        y: 80,
+        w: 382,
+        h: 282,
+        color: '#93C5FD',
+        accentColor: '#3B82F6',
+        kind: 'rug',
+      },
+      {
+        labelEn: "DAD'S CREATIVE STUDIO",
+        labelId: 'Ruang Kerja Kreatif Papa',
+        x: 486,
+        y: 80,
+        w: 440,
+        h: 282,
+        color: '#334155',
+        accentColor: '#38BDF8',
+        kind: 'studio',
+      },
+      {
+        labelEn: 'MASTER BEDROOM',
+        labelId: 'Kamar Utama',
+        x: 64,
+        y: 508,
+        w: 326,
+        h: 266,
+        color: '#F59E0B',
+        accentColor: '#B45309',
+        kind: 'rug',
+      },
+      {
+        labelEn: 'LIVING ROOM',
+        labelId: 'Ruang Tamu',
+        x: 465,
+        y: 432,
+        w: 282,
+        h: 294,
+        color: '#0284C7',
+        accentColor: '#E0F2FE',
+        kind: 'rug',
+      },
+      {
+        labelEn: 'FRONT PORCH',
+        labelId: 'Teras Depan',
+        x: 416,
+        y: 800,
+        w: 522,
+        h: 148,
+        color: '#A16207',
+        accentColor: '#78350F',
+        kind: 'porch',
+      },
+      {
+        labelEn: 'HOME GARAGE',
+        labelId: 'Garasi Rumah',
+        x: 952,
+        y: 44,
+        w: 374,
+        h: 886,
+        color: '#94A3B8',
+        accentColor: '#FACC15',
+        kind: 'garage',
+      },
+    ],
+    partitionWalls: [
+      // Vertical divider between Player's Bedroom & Dad's Creative Studio (X = 465)
+      { x: 458, y: 40, w: 16, h: 344, wallColor: '#E7CFA8', capColor: '#92400E' },
+      // South wall of Player's Bedroom (Y = 380) with wide 130-unit doorway at X = 270..400
+      { x: 36, y: 374, w: 234, h: 16, wallColor: '#E7CFA8', capColor: '#92400E' },
+      { x: 400, y: 374, w: 74, h: 16, wallColor: '#E7CFA8', capColor: '#92400E' },
+      // South wall of Dad's Creative Studio (Y = 380) with wide 140-unit doorway at X = 640..780
+      { x: 465, y: 374, w: 175, h: 16, wallColor: '#CBD5E1', capColor: '#0284C7' },
+      { x: 780, y: 374, w: 172, h: 16, wallColor: '#CBD5E1', capColor: '#0284C7' },
+      // North wall of Master Bedroom (Y = 490)
+      { x: 36, y: 484, w: 382, h: 16, wallColor: '#E7CFA8', capColor: '#92400E' },
+      // East wall of Master Bedroom (X = 410) with wide 130-unit doorway at Y = 570..700
+      { x: 404, y: 484, w: 16, h: 86, wallColor: '#E7CFA8', capColor: '#92400E' },
+      { x: 404, y: 700, w: 16, h: 104, wallColor: '#E7CFA8', capColor: '#92400E' },
+      // South wall dividing Master Bedroom & Living Room from Front Porch (Y = 795) with wide 140-unit Front Entrance at X = 720..860
+      { x: 36, y: 790, w: 684, h: 16, wallColor: '#E7CFA8', capColor: '#78350F' },
+      { x: 860, y: 790, w: 92, h: 16, wallColor: '#E7CFA8', capColor: '#78350F' },
+      // West porch wooden railing separating yard/Master Bedroom south side from Front Porch
+      { x: 406, y: 800, w: 14, h: 132, wallColor: '#B45309', capColor: '#78350F' },
+      // Main House <-> Connected Home Garage wall (X = 945) with wide 140-unit interior garage doorway at Y = 530..670
+      { x: 938, y: 40, w: 18, h: 490, wallColor: '#CBD5E1', capColor: '#475569' },
+      { x: 938, y: 670, w: 18, h: 266, wallColor: '#CBD5E1', capColor: '#475569' },
+    ],
+    familyMembers: [
+      {
+        id: 'dad',
+        name: 'Papa (Dad)',
+        roleEn: 'Creative Designer',
+        x: 632,
+        y: 204,
+        facingYaw: Math.PI, // Facing North toward the wide creative computer monitor
+        activity: 'typing_computer',
+      },
+      {
+        id: 'mom',
+        name: 'Mama (Mom)',
+        roleEn: 'Warm Homemaker',
+        x: 588,
+        y: 492,
+        facingYaw: 0, // Facing South toward the coffee table & entrance
+        activity: 'scrolling_phone',
+      },
+    ],
     furniture: [
+      // ==================== FRONT PORCH (TERAS DEPAN) ====================
+      {
+        id: 'house_welcome_mat',
+        kind: 'welcome_mat',
+        nameEn: 'Welcome Mat',
+        nameId: 'Keset Selamat Datang',
+        sentenceEn: 'The Welcome Mat greets every guest at our front porch!',
+        sentenceId: 'Keset Selamat Datang menyambut setiap tamu di teras depan rumah kita!',
+        roomLabel: 'Front Porch',
+        x: 742,
+        y: 814,
+        w: 96,
+        h: 44,
+        solid: false,
+      },
+      {
+        id: 'house_flower_pot',
+        kind: 'flower_pot',
+        nameEn: 'Flower Pot',
+        nameId: 'Pot Bunga Teras',
+        sentenceEn: 'Colorful flowers grow happily inside the wooden porch flower pot.',
+        sentenceId: 'Bunga warna-warni tumbuh subur di dalam pot bunga teras kayu.',
+        roomLabel: 'Front Porch',
+        x: 530,
+        y: 832,
+        w: 56,
+        h: 56,
+        solid: true,
+      },
+      {
+        id: 'house_flower_pot_right',
+        kind: 'flower_pot',
+        nameEn: 'Porch Planter',
+        nameId: 'Tanaman Pot Teras',
+        sentenceEn: 'Watering the porch planter keeps our front terrace fresh and green!',
+        sentenceId: 'Menyiram tanaman pot teras menjaga teras depan tetap segar dan hijau!',
+        roomLabel: 'Front Porch',
+        x: 866,
+        y: 832,
+        w: 56,
+        h: 56,
+        solid: true,
+      },
+
+      // ==================== LIVING ROOM (RUANG TAMU) ====================
+      {
+        id: 'house_sofa',
+        kind: 'sofa',
+        nameEn: 'Comfy Sofa',
+        nameId: 'Sofa Empuk',
+        sentenceEn: 'Our family sits together on the comfy sofa in the living room.',
+        sentenceId: 'Keluarga kami duduk bersama di sofa empuk di ruang tamu.',
+        roomLabel: 'Living Room',
+        x: 494,
+        y: 454,
+        w: 186,
+        h: 66,
+        solid: true,
+      },
+      {
+        id: 'house_coffee_table',
+        kind: 'coffee_table',
+        nameEn: 'Coffee Table',
+        nameId: 'Meja Tamu',
+        sentenceEn: 'Warm tea and fresh fruit sit neatly on the coffee table.',
+        sentenceId: 'Teh hangat dan buah segar tersaji rapi di atas meja tamu.',
+        roomLabel: 'Living Room',
+        x: 536,
+        y: 560,
+        w: 104,
+        h: 48,
+        solid: true,
+      },
+      {
+        id: 'house_floor_lamp',
+        kind: 'floor_lamp',
+        nameEn: 'Floor Lamp',
+        nameId: 'Lampu Berdiri',
+        sentenceEn: 'The standing floor lamp gives a warm, cozy light in the evening.',
+        sentenceId: 'Lampu berdiri memberikan cahaya hangat yang nyaman pada sore hari.',
+        roomLabel: 'Living Room',
+        x: 694,
+        y: 458,
+        w: 44,
+        h: 44,
+        solid: true,
+      },
+      {
+        id: 'house_tv',
+        kind: 'tv',
+        nameEn: 'Television',
+        nameId: 'Televisi',
+        sentenceEn: 'We watch fun English cartoons together on the television.',
+        sentenceId: 'Kami menonton kartun Bahasa Inggris yang seru bersama di televisi.',
+        roomLabel: 'Living Room',
+        x: 504,
+        y: 656,
+        w: 156,
+        h: 46,
+        solid: true,
+      },
+
+      // ==================== ROOM 1: PLAYER'S BEDROOM (KAMAR TIDUR KARAKTER) ====================
       {
         id: 'house_bed',
         kind: 'bed',
         nameEn: 'Bed',
-        nameId: 'Kasur',
-        sentenceEn: 'This is a cozy bed. I sleep on my bed at night.',
-        sentenceId: 'Ini adalah kasur yang nyaman. Aku tidur di kasurku pada malam hari.',
-        x: 64,
-        y: 96,
-        w: 112,
-        h: 72,
+        nameId: 'Tempat Tidur',
+        sentenceEn: 'This is my cozy bed. I get plenty of rest at night!',
+        sentenceId: 'Ini adalah tempat tidurku yang nyaman. Aku beristirahat cukup di malam hari!',
+        roomLabel: "Player's Bedroom",
+        x: 72,
+        y: 92,
+        w: 120,
+        h: 82,
         solid: true,
       },
       {
@@ -176,12 +464,13 @@ export const INTERIOR_ROOMS: Record<Exclude<ZoneId, 'outside'>, InteriorRoomDef>
         kind: 'bookshelf',
         nameEn: 'Bookshelf',
         nameId: 'Rak Buku',
-        sentenceEn: 'The bookshelf is full of English story books.',
-        sentenceId: 'Rak buku ini penuh dengan buku cerita Bahasa Inggris.',
-        x: 245,
-        y: 78,
-        w: 120,
-        h: 48,
+        sentenceEn: 'The bookshelf is full of exciting English story books.',
+        sentenceId: 'Rak buku ini penuh dengan buku cerita Bahasa Inggris yang seru.',
+        roomLabel: "Player's Bedroom",
+        x: 244,
+        y: 72,
+        w: 132,
+        h: 46,
         solid: true,
       },
       {
@@ -189,57 +478,167 @@ export const INTERIOR_ROOMS: Record<Exclude<ZoneId, 'outside'>, InteriorRoomDef>
         kind: 'desk',
         nameEn: 'Study Desk',
         nameId: 'Meja Belajar',
-        sentenceEn: 'Kenzo reads and writes English at the study desk.',
-        sentenceId: 'Kenzo membaca dan menulis Bahasa Inggris di meja belajar.',
-        x: 450,
-        y: 92,
+        sentenceEn: 'Kenzo reads and practices English vocabulary at the study desk.',
+        sentenceId: 'Kenzo membaca dan berlatih kosakata Bahasa Inggris di meja belajar.',
+        roomLabel: "Player's Bedroom",
+        x: 72,
+        y: 268,
         w: 118,
-        h: 56,
+        h: 58,
         solid: true,
       },
       {
-        id: 'house_chair',
-        kind: 'chair',
-        nameEn: 'Wooden Chair',
-        nameId: 'Kursi Kayu',
-        sentenceEn: 'Please sit down on the wooden chair.',
-        sentenceId: 'Silakan duduk di kursi kayu.',
-        x: 492,
+        id: 'house_wardrobe',
+        kind: 'wardrobe',
+        nameEn: 'Wardrobe',
+        nameId: 'Lemari Pakaian',
+        sentenceEn: 'I keep my favorite shirts, pants, and sneakers inside the wardrobe.',
+        sentenceId: 'Aku menyimpan baju, celana, dan sepatu favoritku di dalam lemari pakaian.',
+        roomLabel: "Player's Bedroom",
+        x: 374,
         y: 162,
-        w: 36,
-        h: 34,
+        w: 62,
+        h: 110,
+        solid: true,
+      },
+
+      // ==================== ROOM 2: DAD'S CREATIVE STUDIO (RUANG KERJA KREATIF PAPA) ====================
+      {
+        id: 'house_creative_desk',
+        kind: 'creative_desk',
+        nameEn: 'Computer Screen',
+        nameId: 'Layar Komputer Kreatif',
+        sentenceEn: 'Dad designs awesome 3D projects on his bright computer screen!',
+        sentenceId: 'Papa mendesain proyek 3D keren di layar komputer yang terang!',
+        roomLabel: "Dad's Creative Studio",
+        x: 528,
+        y: 94,
+        w: 208,
+        h: 66,
         solid: true,
       },
       {
-        id: 'house_table',
-        kind: 'table',
-        nameEn: 'Kitchen Table',
-        nameId: 'Meja Dapur',
-        sentenceEn: 'We eat healthy breakfast at the kitchen table.',
-        sentenceId: 'Kami makan sarapan sehat di meja dapur.',
-        x: 84,
-        y: 256,
-        w: 108,
-        h: 64,
+        id: 'house_design_laptop',
+        kind: 'design_laptop',
+        nameEn: 'Design Laptop',
+        nameId: 'Laptop Desain',
+        sentenceEn: 'The design laptop helps Dad draw digital art and write ideas.',
+        sentenceId: 'Laptop desain membantu Papa menggambar karya digital dan menulis ide.',
+        roomLabel: "Dad's Creative Studio",
+        x: 794,
+        y: 102,
+        w: 112,
+        h: 58,
         solid: true,
       },
+      {
+        id: 'house_studio_shelf',
+        kind: 'studio_shelf',
+        nameEn: 'Creative Shelf',
+        nameId: 'Rak Karya Kreatif',
+        sentenceEn: 'Color palettes, blueprints, and robot models sit on the creative shelf.',
+        sentenceId: 'Palet warna, sketsa desain, dan model robot tersusun di rak karya kreatif.',
+        roomLabel: "Dad's Creative Studio",
+        x: 490,
+        y: 230,
+        w: 56,
+        h: 112,
+        solid: true,
+      },
+
+      // ==================== ROOM 3: MASTER BEDROOM (KAMAR UTAMA) ====================
+      {
+        id: 'house_master_bed',
+        kind: 'master_bed',
+        nameEn: 'Master Bed',
+        nameId: 'Tempat Tidur Utama',
+        sentenceEn: 'The big master bed has two soft pillows and a warm golden quilt.',
+        sentenceId: 'Tempat tidur utama yang besar memiliki dua bantal empuk dan selimut hangat.',
+        roomLabel: 'Master Bedroom',
+        x: 72,
+        y: 522,
+        w: 152,
+        h: 118,
+        solid: true,
+      },
+      {
+        id: 'house_nightstand',
+        kind: 'nightstand',
+        nameEn: 'Bedside Nightstand',
+        nameId: 'Meja Nakas',
+        sentenceEn: 'A small bedside lamp glows softly on the wooden nightstand.',
+        sentenceId: 'Lampu tidur kecil menyala lembut di atas meja nakas kayu.',
+        roomLabel: 'Master Bedroom',
+        x: 78,
+        y: 666,
+        w: 58,
+        h: 54,
+        solid: true,
+      },
+      {
+        id: 'house_master_wardrobe',
+        kind: 'wardrobe',
+        nameEn: 'Master Wardrobe',
+        nameId: 'Lemari Pakaian Utama',
+        sentenceEn: 'Mom and Dad store their neat jackets inside the master wardrobe.',
+        sentenceId: 'Mama dan Papa menyimpan jaket rapi mereka di dalam lemari pakaian utama.',
+        roomLabel: 'Master Bedroom',
+        x: 210,
+        y: 718,
+        w: 146,
+        h: 52,
+        solid: true,
+      },
+
+      // ==================== CONNECTED HOME GARAGE (GARASI TERHUBUNG) ====================
       {
         id: 'house_toolbox',
         kind: 'toolbox',
-        nameEn: 'Toolbox',
-        nameId: 'Kotak Perkakas',
-        sentenceEn: 'The red toolbox holds a wrench to fix things.',
-        sentenceId: 'Kotak perkakas merah menyimpan kunci inggris untuk memperbaiki barang.',
-        x: 478,
-        y: 274,
-        w: 84,
-        h: 48,
+        nameEn: 'Garage Toolbox',
+        nameId: 'Kotak Perkakas Garasi',
+        sentenceEn: 'The red garage toolbox holds a steel wrench and repair tools!',
+        sentenceId: 'Kotak perkakas garasi merah menyimpan kunci inggris dan alat perbaikan!',
+        roomLabel: 'Home Garage',
+        x: 990,
+        y: 72,
+        w: 132,
+        h: 52,
+        solid: true,
+      },
+      {
+        id: 'house_family_car',
+        kind: 'family_car',
+        nameEn: 'Family Car',
+        nameId: 'Mobil Keluarga',
+        sentenceEn: 'Our blue Family Car is parked safely inside the home garage!',
+        sentenceId: 'Mobil Keluarga berwarna biru diparkir dengan aman di dalam garasi rumah!',
+        roomLabel: 'Home Garage',
+        x: 1094,
+        y: 175,
+        w: 174,
+        h: 276,
+        solid: true,
+      },
+      {
+        id: 'house_motorcycle',
+        kind: 'motorcycle',
+        nameEn: 'Motorcycle',
+        nameId: 'Sepeda Motor',
+        sentenceEn: 'This sporty red Motorcycle rides fast along the town roads!',
+        sentenceId: 'Sepeda Motor merah sporty ini melaju cepat di sepanjang jalan kota!',
+        roomLabel: 'Home Garage',
+        x: 1146,
+        y: 556,
+        w: 92,
+        h: 170,
         solid: true,
       },
     ],
   },
   school: {
     id: 'school',
+    width: INTERIOR_W,
+    height: INTERIOR_H,
     titleEn: 'Smart School',
     titleId: 'Sekolah Pintar',
     floorPrimary: '#E2E8F0',
@@ -342,6 +741,8 @@ export const INTERIOR_ROOMS: Record<Exclude<ZoneId, 'outside'>, InteriorRoomDef>
   },
   market: {
     id: 'market',
+    width: INTERIOR_W,
+    height: INTERIOR_H,
     titleEn: 'Town Market',
     titleId: 'Toko Kota',
     floorPrimary: '#FDE68A',
@@ -500,8 +901,8 @@ export interface WorldItemSpawn {
 }
 
 export const WORLD_ITEM_SPAWNS: WorldItemSpawn[] = [
-  { id: 'spawn_wrench_house', itemId: 'wrench', zone: 'house', x: 452, y: 312 },
-  { id: 'spawn_key_house', itemId: 'golden_key', zone: 'house', x: 142, y: 244 },
+  { id: 'spawn_wrench_house', itemId: 'wrench', zone: 'house', x: 1018, y: 172 },
+  { id: 'spawn_key_house', itemId: 'golden_key', zone: 'house', x: 792, y: 586 },
   { id: 'spawn_book_school', itemId: 'blue_book', zone: 'school', x: 112, y: 158 },
   { id: 'spawn_apple_market', itemId: 'apple', zone: 'market', x: 340, y: 176 },
   { id: 'spawn_medicine_market', itemId: 'medicine', zone: 'market', x: 516, y: 176 },
@@ -1701,5 +2102,348 @@ export function getRoamingNpcSession(
     regionTag,
   };
 }
+
+/* ==================== FAMILY HOMECOMING CONVERSATIONS (PAPA & MAMA) ==================== */
+export const HOME_FAMILY_PROFILES: Record<FamilyMemberId, RoamingNpcProfile> = {
+  dad: {
+    id: 'home_dad',
+    name: 'Papa (Dad)',
+    roleLabel: 'Ruang Kerja Kreatif · Suara Pria Hangat',
+    voiceProfile: 'adult_male',
+    accentColor: '#2563EB',
+    conversations: [
+      {
+        topicEn: 'Welcome Home & Adventure',
+        topicId: 'Pulang ke Rumah & Cerita Petualangan',
+        npcPromptEn: 'Welcome home, Kenzo! Dad just paused his computer design. How was your adventure outside today?',
+        npcPromptId: 'Selamat pulang ke rumah, Kenzo! Papa baru jeda desain di komputer. Bagaimana petualanganmu di luar hari ini?',
+        options: [
+          {
+            id: 'dad_1a',
+            kenzoEn: 'It was super fun, Dad! I practiced speaking English with friends!',
+            kenzoId: 'Seru sekali, Pa! Aku berlatih berbicara Bahasa Inggris bersama teman-teman!',
+            npcReplyEn: 'That makes Dad so proud of you, Kenzo! Practicing English every day builds awesome confidence!',
+            npcReplyId: 'Papa bangga sekali padamu, Kenzo! Berlatih Bahasa Inggris setiap hari membangun rasa percaya diri yang hebat!',
+          },
+          {
+            id: 'dad_1b',
+            kenzoEn: 'I explored the island and helped Officer Bob with his missions!',
+            kenzoId: 'Aku menjelajahi pulau dan membantu Officer Bob menjalankan misinya!',
+            npcReplyEn: 'Way to go, champ! Helping others while learning new words is the mark of a true hero!',
+            npcReplyId: 'Mantap, jagoan! Membantu orang lain sambil belajar kata baru adalah ciri pahlawan sejati!',
+          },
+          {
+            id: 'dad_1c',
+            kenzoEn: 'I visited Smart School and learned lots of new vocabulary!',
+            kenzoId: 'Aku mengunjungi Smart School dan belajar banyak kosakata baru!',
+            npcReplyEn: 'Fantastic job, Kenzo! Remember you can also click things in our house to learn room vocabulary!',
+            npcReplyId: 'Kerja bagus, Kenzo! Ingat kamu juga bisa mengetuk benda di rumah kita untuk belajar kosakata ruangan!',
+          },
+        ],
+      },
+      {
+        topicEn: "Dad's Creative Computer Work",
+        topicId: 'Pekerjaan Kreatif Papa di Komputer',
+        npcPromptEn: 'Hey Kenzo, come look at my bright computer screen! I am creating a new 3D design. What do you think about creative work?',
+        npcPromptId: 'Hai Kenzo, sini lihat layar komputer Papa yang terang! Papa sedang membuat desain 3D baru. Menurutmu bagaimana pekerjaan kreatif itu?',
+        options: [
+          {
+            id: 'dad_2a',
+            kenzoEn: 'Wow, your computer design looks so cool, Dad! Can I learn too?',
+            kenzoId: 'Wah, desain komputermu keren sekali, Pa! Boleh aku ikut belajar juga?',
+            npcReplyEn: 'Of course, Kenzo! Great designers read English tutorials, draw ideas, and keep trying new things!',
+            npcReplyId: 'Tentu saja, Kenzo! Desainer hebat membaca panduan Bahasa Inggris, menggambar ide, dan terus mencoba hal baru!',
+          },
+          {
+            id: 'dad_2b',
+            kenzoEn: 'I want to design cool robots like Until on a computer someday!',
+            kenzoId: 'Suatu hari aku ingin mendesain robot keren seperti Until di komputer!',
+            npcReplyEn: 'What an inspiring dream! With strong English and creativity, you can build amazing robots!',
+            npcReplyId: 'Impian yang sangat menginspirasi! Dengan Bahasa Inggris yang kuat dan kreativitas, kamu bisa membuat robot luar biasa!',
+          },
+          {
+            id: 'dad_2c',
+            kenzoEn: 'Do not forget to rest your eyes from the screen too, Dad!',
+            kenzoId: 'Jangan lupa istirahatkan matamu dari layar komputer juga ya, Pa!',
+            npcReplyEn: 'Haha, thank you for reminding me, Kenzo! Taking healthy screen breaks keeps our eyes sharp!',
+            npcReplyId: 'Haha, terima kasih sudah mengingatkan Papa, Kenzo! Istirahat dari layar menjaga mata kita tetap sehat!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Home Garage & Vehicles',
+        topicId: 'Garasi Rumah & Kendaraan',
+        npcPromptEn: 'Welcome back, Kenzo! Did you check our connected garage next to the living room? Which vehicle do you like best?',
+        npcPromptId: 'Selamat datang kembali, Kenzo! Sudah lihat garasi terhubung di sebelah ruang tamu? Kendaraan mana yang paling kamu suka?',
+        options: [
+          {
+            id: 'dad_3a',
+            kenzoEn: 'I love our blue Family Car in the garage! Let us go on a trip soon!',
+            kenzoId: 'Aku suka Mobil Keluarga biru di garasi! Ayo kita jalan-jalan nanti!',
+            npcReplyEn: 'Deal! Once you finish your English missions, our family will go on a fun weekend drive!',
+            npcReplyId: 'Setuju! Setelah kamu menuntaskan misi Bahasa Inggrismu, keluarga kita akan jalan-jalan seru akhir pekan!',
+          },
+          {
+            id: 'dad_3b',
+            kenzoEn: 'The red Motorcycle looks awesome, and I also saw the Garage Toolbox!',
+            kenzoId: 'Sepeda Motor merahnya keren sekali, dan aku juga melihat Kotak Perkakas Garasi!',
+            npcReplyEn: 'Good eye, Kenzo! If Officer Bob ever needs a steel Wrench, check right beside our garage toolbox!',
+            npcReplyId: 'Jeli sekali, Kenzo! Jika Officer Bob butuh Kunci Inggris, cek tepat di dekat kotak perkakas garasi kita!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Study Desk & Daily Habits',
+        topicId: 'Meja Belajar & Kebiasaan Baik',
+        npcPromptEn: 'Great to see you back inside, Kenzo! How do you like studying at your bedroom desk and reading from your bookshelf?',
+        npcPromptId: 'Senang melihatmu pulang lagi, Kenzo! Bagaimana rasanya belajar di meja belajarmu dan membaca dari rak bukumu?',
+        options: [
+          {
+            id: 'dad_4a',
+            kenzoEn: 'I love reading English story books in my bedroom!',
+            kenzoId: 'Aku suka membaca buku cerita Bahasa Inggris di kamar tidurku!',
+            npcReplyEn: 'Reading even ten minutes a day makes your vocabulary grow like magic, Kenzo!',
+            npcReplyId: 'Membaca bahkan sepuluh menit sehari membuat kosakatamu tumbuh pesat seperti sihir, Kenzo!',
+          },
+          {
+            id: 'dad_4b',
+            kenzoEn: 'I practice both at home and outside on the island!',
+            kenzoId: 'Aku berlatih baik di rumah maupun di luar pulau!',
+            npcReplyEn: 'Balanced learning is the best! Adventure outside and quiet reflection at home make a smart champion!',
+            npcReplyId: 'Belajar seimbang adalah yang terbaik! Petualangan di luar dan istirahat tenang di rumah mencetak juara cerdas!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Big Dreams & Next Rank',
+        topicId: 'Cita-Cita & Target Rank Berikutnya',
+        npcPromptEn: 'Welcome home again, superstar! Dad is curious: what is your next big goal in your English adventure?',
+        npcPromptId: 'Selamat pulang lagi, bintang cilik! Papa penasaran: apa target besar selanjutnya dalam petualangan Bahasa Inggrismu?',
+        options: [
+          {
+            id: 'dad_5a',
+            kenzoEn: 'I want to evolve Until and unlock all four islands!',
+            kenzoId: 'Aku ingin mengevolusikan Until dan membuka keempat pulau!',
+            npcReplyEn: 'Keep up that fearless spirit, Kenzo! Every mission brings you closer to Rank Pro!',
+            npcReplyId: 'Pertahankan semangat pantang menyerah itu, Kenzo! Setiap misi membawamu lebih dekat ke Rank Pro!',
+          },
+          {
+            id: 'dad_5b',
+            kenzoEn: 'I want to speak English fluently with everyone I meet!',
+            kenzoId: 'Aku ingin berbicara Bahasa Inggris dengan lancar bersama semua orang yang kutemui!',
+            npcReplyEn: 'That is the coolest superpower of all, Kenzo. Dad believes in you one hundred percent!',
+            npcReplyId: 'Itu kekuatan super paling keren di dunia, Kenzo. Papa percaya seratus persen padamu!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Family Evening Time',
+        topicId: 'Waktu Santai Keluarga',
+        npcPromptEn: 'Hi Kenzo! Dad is wrapping up his creative laptop project for today. Should we relax with Mom in the living room?',
+        npcPromptId: 'Hai Kenzo! Papa sedang membereskan proyek laptop kreatif hari ini. Yuk kita bersantai bersama Mama di ruang tamu?',
+        options: [
+          {
+            id: 'dad_6a',
+            kenzoEn: 'Yes, Dad! Let us sit on the comfy sofa and talk together!',
+            kenzoId: 'Ya, Pa! Ayo duduk di sofa empuk dan mengobrol bersama!',
+            npcReplyEn: 'Sounds wonderful! Nothing beats spending warm family time together in our living room!',
+            npcReplyId: 'Kedengarannya luar biasa! Tidak ada yang mengalahkan waktu hangat bersama keluarga di ruang tamu kita!',
+          },
+          {
+            id: 'dad_6b',
+            kenzoEn: 'Sure! After resting, I will go on one more mission with Until!',
+            kenzoId: 'Siap! Setelah istirahat, aku akan lanjut satu misi lagi bersama Until!',
+            npcReplyEn: 'Smart plan, Kenzo! Good rest gives you fresh energy to shine even brighter!',
+            npcReplyId: 'Rencana pintar, Kenzo! Istirahat yang cukup memberimu energi segar untuk bersinar lebih terang!',
+          },
+        ],
+      },
+    ],
+  },
+  mom: {
+    id: 'home_mom',
+    name: 'Mama (Mom)',
+    roleLabel: 'Ruang Tamu · Suara Perempuan Hangat',
+    voiceProfile: 'female',
+    accentColor: '#EC4899',
+    conversations: [
+      {
+        topicEn: 'Warm Homecoming',
+        topicId: 'Sambutan Hangat Pulang ke Rumah',
+        npcPromptEn: 'Welcome home, sweetheart! Mom was just checking messages on her phone. How was your day at school and around the island, Kenzo?',
+        npcPromptId: 'Selamat pulang ke rumah, sayang! Mama baru saja mengecek pesan di HP. Bagaimana harimu di sekolah dan keliling pulau, Kenzo?',
+        options: [
+          {
+            id: 'mom_1a',
+            kenzoEn: 'Hi Mom! I had a great day and learned new English sentences!',
+            kenzoId: 'Hai Ma! Hariku menyenangkan dan aku belajar kalimat Bahasa Inggris baru!',
+            npcReplyEn: 'Oh, I am so happy to hear that, Kenzo! Come rest on our comfy sofa whenever you feel tired!',
+            npcReplyId: 'Wah, Mama senang sekali mendengarnya, Kenzo! Istirahatlah di sofa empuk kapan pun kamu lelah ya!',
+          },
+          {
+            id: 'mom_1b',
+            kenzoEn: 'I met friendly neighbors and talked in English with them!',
+            kenzoId: 'Aku bertemu tetangga yang ramah dan mengobrol dalam Bahasa Inggris dengan mereka!',
+            npcReplyEn: 'How polite and brave of you, Kenzo! Speaking kindly in English opens doors to wonderful friendships!',
+            npcReplyId: 'Betapa sopan dan beraninya kamu, Kenzo! Berbicara ramah dalam Bahasa Inggris membuka banyak persahabatan indah!',
+          },
+          {
+            id: 'mom_1c',
+            kenzoEn: 'I am a little hungry after exploring so far, Mom!',
+            kenzoId: 'Aku agak lapar setelah menjelajah jauh sekali, Ma!',
+            npcReplyEn: 'Fresh red apples and warm tea are waiting right here on the coffee table for you, dear!',
+            npcReplyId: 'Apel merah segar dan teh hangat sudah menunggu di meja tamu untukmu, sayang!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Healthy Screen Time & Phone',
+        topicId: 'Batas Sehat Bermain HP & Media Sosial',
+        npcPromptEn: 'Hi Kenzo! Mom is putting her smartphone down now. Remember our rule: how should we use phones and social media wisely?',
+        npcPromptId: 'Hai Kenzo! Mama mau meletakkan HP sekarang. Ingat aturan kita: bagaimana cara bijak memakai HP dan media sosial?',
+        options: [
+          {
+            id: 'mom_2a',
+            kenzoEn: 'We should limit screen time and balance it with studying and playing outside!',
+            kenzoId: 'Kita harus membatasi waktu layar dan menyeimbangkannya dengan belajar serta bermain di luar!',
+            npcReplyEn: 'Spot on, Kenzo! Limiting screen time protects your eyes and leaves time for real-world fun!',
+            npcReplyId: 'Tepat sekali, Kenzo! Membatasi waktu layar melindungi matamu dan menyisakan waktu untuk keseruan nyata!',
+          },
+          {
+            id: 'mom_2b',
+            kenzoEn: 'We should use gadgets for learning English and never scroll too long!',
+            kenzoId: 'Kita sebaiknya memakai gawai untuk belajar Bahasa Inggris dan tidak scrolling terlalu lama!',
+            npcReplyEn: 'What a wise answer! Using technology to learn instead of endless scrolling makes you truly smart!',
+            npcReplyId: 'Jawaban yang sangat bijak! Memakai teknologi untuk belajar alih-alih scrolling terus-menerus membuatmu benar-benar pintar!',
+          },
+          {
+            id: 'mom_2c',
+            kenzoEn: 'Let us put phones away and chat face-to-face as a family!',
+            kenzoId: 'Ayo simpan HP dan mengobrol langsung bersama keluarga!',
+            npcReplyEn: 'Mom loves that idea! Real hugs and family conversations are better than any screen!',
+            npcReplyId: 'Mama suka sekali ide itu! Pelukan hangat dan obrolan keluarga jauh lebih indah daripada layar mana pun!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Tidy Rooms & Home Vocab',
+        topicId: 'Kerapian Rumah & Kosakata Ruangan',
+        npcPromptEn: 'Welcome back home, Kenzo! Our big house has a front porch, living room, three rooms, and a garage. Which room is your favorite?',
+        npcPromptId: 'Selamat pulang lagi, Kenzo! Rumah besar kita punya teras depan, ruang tamu, tiga kamar, dan garasi. Ruangan mana favoritmu?',
+        options: [
+          {
+            id: 'mom_3a',
+            kenzoEn: 'I love my bedroom with my study desk, bed, and bookshelf!',
+            kenzoId: 'Aku suka kamar tidurku dengan meja belajar, kasur, dan rak bukunya!',
+            npcReplyEn: 'Remember to keep your bed tidy and your story books neatly stacked on the bookshelf, dear!',
+            npcReplyId: 'Ingat untuk selalu merapikan tempat tidur dan menyusun buku ceritamu rapi di rak buku ya, sayang!',
+          },
+          {
+            id: 'mom_3b',
+            kenzoEn: 'I love the cozy living room where you relax on the sofa, Mom!',
+            kenzoId: 'Aku suka ruang tamu yang nyaman tempat Mama bersantai di sofa!',
+            npcReplyEn: 'Aww, thank you, Kenzo! The warm floor lamp and soft rug make this living room feel so welcoming!',
+            npcReplyId: 'Wah, terima kasih, Kenzo! Lampu berdiri hangat dan karpet lembut membuat ruang tamu ini sangat nyaman!',
+          },
+          {
+            id: 'mom_3c',
+            kenzoEn: 'I think the front porch with the Welcome Mat and flower pots is so pretty!',
+            kenzoId: 'Menurutku teras depan dengan Keset Welcome dan pot bunganya cantik sekali!',
+            npcReplyEn: 'Yes! Fresh flowers on the front porch make everyone smile the moment they arrive home!',
+            npcReplyId: 'Benar! Bunga segar di teras depan membuat semua orang tersenyum begitu tiba di rumah!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Checking on Dad in Studio',
+        topicId: 'Menyapa Papa di Ruang Kerja',
+        npcPromptEn: 'Hey Kenzo! Dad has been working hard on his computer in the Creative Studio. Did you say hello to him today?',
+        npcPromptId: 'Hai Kenzo! Papa sedang bekerja tekun di komputer di Ruang Kerja Kreatif. Sudah menyapa Papa hari ini?',
+        options: [
+          {
+            id: 'mom_4a',
+            kenzoEn: 'Yes, Mom! Dad showed me his creative work on the computer screen!',
+            kenzoId: 'Sudah, Ma! Papa menunjukkan karya kreatifnya di layar komputer!',
+            npcReplyEn: 'That is so sweet! Dad always gets extra inspired when you visit his studio and speak English!',
+            npcReplyId: 'Manis sekali! Papa selalu makin bersemangat saat kamu mampir ke ruang kerjanya dan berbicara Bahasa Inggris!',
+          },
+          {
+            id: 'mom_4b',
+            kenzoEn: 'I am going to Dad’s Creative Studio right now to cheer him on!',
+            kenzoId: 'Aku mau ke Ruang Kerja Kreatif Papa sekarang untuk menyemangatinya!',
+            npcReplyEn: 'Wonderful! Tell Dad that Mom says it is almost time for a warm family tea break!',
+            npcReplyId: 'Hebat! Bilang ke Papa bahwa Mama bilang sebentar lagi waktunya istirahat minum teh keluarga!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Healthy Rest & Sleep',
+        topicId: 'Istirahat & Tidur Sehat',
+        npcPromptEn: 'Welcome home again, Kenzo! You have been exploring so energetically. Why is good sleep important for a smart learner?',
+        npcPromptId: 'Selamat pulang lagi, Kenzo! Kamu menjelajah dengan penuh semangat. Kenapa tidur cukup penting bagi pelajar yang pintar?',
+        options: [
+          {
+            id: 'mom_5a',
+            kenzoEn: 'Good sleep helps my brain remember all the English words I learned!',
+            kenzoId: 'Tidur yang cukup membantu otakku mengingat semua kata Bahasa Inggris yang kupelajari!',
+            npcReplyEn: 'Exactly right, Kenzo! While you sleep peacefully in your bed, your brain grows even stronger!',
+            npcReplyId: 'Tepat sekali, Kenzo! Saat kamu tidur nyenyak di kasurmu, otakmu tumbuh makin kuat!',
+          },
+          {
+            id: 'mom_5b',
+            kenzoEn: 'Resting well gives me energy to finish ten daily missions tomorrow!',
+            kenzoId: 'Istirahat dengan baik memberiku energi untuk menyelesaikan sepuluh misi harian besok!',
+            npcReplyEn: 'You have such a smart routine, Kenzo! Mom is cheering for your daily streak!',
+            npcReplyId: 'Kamu punya rutinitas yang sangat pintar, Kenzo! Mama mendukung streak harianmu!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Family Weekend Plan',
+        topicId: 'Rencana Akhir Pekan Keluarga',
+        npcPromptEn: 'Home sweet home, Kenzo! This weekend, Mom and Dad want to celebrate your English progress. What should we do together?',
+        npcPromptId: 'Rumah tercinta, Kenzo! Akhir pekan ini Mama dan Papa ingin merayakan kemajuan Bahasa Inggrismu. Apa yang seru kita lakukan bersama?',
+        options: [
+          {
+            id: 'mom_6a',
+            kenzoEn: 'Let us take the Family Car from our garage and have a sunny picnic!',
+            kenzoId: 'Ayo naik Mobil Keluarga dari garasi kita dan piknik yang cerah!',
+            npcReplyEn: 'Oh, a family picnic sounds amazing! Mom will pack fresh apples and healthy snacks!',
+            npcReplyId: 'Wah, piknik keluarga kedengarannya seru sekali! Mama akan menyiapkan apel segar dan camilan sehat!',
+          },
+          {
+            id: 'mom_6b',
+            kenzoEn: 'Let us watch an English movie together on our living room television!',
+            kenzoId: 'Ayo menonton film Bahasa Inggris bersama di televisi ruang tamu kita!',
+            npcReplyEn: 'Movie night on the comfy sofa with the whole family! That will be fun and educational!',
+            npcReplyId: 'Malam nonton bersama di sofa empuk sekeluarga! Pasti seru sekaligus mendidik!',
+          },
+        ],
+      },
+    ],
+  },
+};
+
+export function getHomeFamilySession(
+  memberId: FamilyMemberId,
+  homeVisitCount: number,
+  talkCountBefore: number,
+  currentRegion: WorldRegionId = 'spawn_island',
+  playerDisplayName = 'Kenzo',
+): { profile: RoamingNpcProfile; conversation: RoamingNpcConversation; regionTag: string } {
+  const profile = HOME_FAMILY_PROFILES[memberId];
+  const visitIdx = Math.max(0, homeVisitCount - 1);
+  // Shift topic automatically every time the player comes home (homeVisitCount) AND when talking multiple times
+  const scenarioIdx = (visitIdx + talkCountBefore) % profile.conversations.length;
+  const baseConv = profile.conversations[scenarioIdx] ?? profile.conversations[0];
+  const regionTag = `Pulang #${Math.max(1, homeVisitCount)} · ${REGION_CHAT_BADGES[currentRegion]}`;
+
+  return {
+    profile,
+    conversation: applyPlayerDisplayName(baseConv, playerDisplayName),
+    regionTag,
+  };
+}
+
 
 

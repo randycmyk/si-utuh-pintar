@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getInteriorDimensions } from '../data/world';
 import { BRIDGE, BRIDGE_SOUTH, RANK_GATE, RIVER, SHOP_BUILDING, WORLD_H, WORLD_W, ZoneId } from '../types/game';
 
 /**
@@ -20,9 +21,10 @@ export function gameToWorld(gx: number, gy: number, zone: ZoneId): { x: number; 
       z: (gy - WORLD_H / 2) * WORLD_SCALE,
     };
   }
+  const { w, h } = getInteriorDimensions(zone);
   return {
-    x: (gx - 420) * WORLD_SCALE,
-    z: (gy - 300) * WORLD_SCALE,
+    x: (gx - w / 2) * WORLD_SCALE,
+    z: (gy - h / 2) * WORLD_SCALE,
   };
 }
 

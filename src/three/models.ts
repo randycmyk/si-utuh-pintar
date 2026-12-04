@@ -3,6 +3,7 @@ import {
   AnimalId,
   CarryItemId,
   EquippedLoadout,
+  FamilyMemberId,
   NPCEntity,
   UNTIL_META,
   VehicleId,
@@ -2163,3 +2164,227 @@ export function createAnimalModel(animalId: AnimalId): AnimalRig {
   setShadow(bodyGroup, true, true);
   return { root, legs, bodyGroup };
 }
+
+/* ==================== 3D SEATED FAMILY MEMBERS (PAPA & MAMA) ==================== */
+export interface FamilyMemberRig {
+  root: THREE.Group;
+  memberId: FamilyMemberId;
+  bodyGroup: THREE.Group;
+  headGroup: THREE.Group;
+  leftArmPivot: THREE.Group;
+  rightArmPivot: THREE.Group;
+  phoneScreenMat?: THREE.MeshStandardMaterial;
+  phoneGroup?: THREE.Group;
+}
+
+export function createFamilyMemberModel(
+  memberId: FamilyMemberId,
+  maxAnisotropy: number,
+): FamilyMemberRig {
+  const root = new THREE.Group();
+  const bodyGroup = new THREE.Group();
+  root.add(bodyGroup);
+
+  const isDad = memberId === 'dad';
+  const skinMat = makeMat(isDad ? '#F0BE93' : '#F6CA9F', 0.62, 0.02);
+  const shirtMat = makeMat(isDad ? '#0F766E' : '#F43F5E', 0.64, 0.05);
+  const accentMat = makeMat(isDad ? '#134E4A' : '#FB7185', 0.58, 0.06);
+  const pantsMat = makeMat(isDad ? '#1E293B' : '#334155', 0.72, 0.04);
+  const shoeMat = makeMat('#0F172A', 0.68, 0.08);
+  const hairMat = makeMat(isDad ? '#1E293B' : '#3B1E14', 0.76, 0.05);
+
+  const seatY = isDad ? 0.66 : 0.64;
+
+  // Dad sits in a rolling ergonomic swivel studio chair; Mom sits directly on the Living Room Comfy Sofa
+  if (isDad) {
+    const chairGroup = new THREE.Group();
+    const metalMat = makeMat('#334155', 0.32, 0.75);
+    const cushionMat = makeMat('#1E293B', 0.72, 0.06);
+    const trimBlue = makeMat('#38BDF8', 0.35, 0.25);
+
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.46, 10), metalMat);
+    post.position.y = 0.3;
+    chairGroup.add(post);
+
+    for (let i = 0; i < 5; i++) {
+      const ang = (i / 5) * Math.PI * 2;
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.48), metalMat);
+      spoke.position.set(Math.sin(ang) * 0.22, 0.1, Math.cos(ang) * 0.22);
+      spoke.rotation.y = ang;
+      const caster = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.06, 8), shoeMat);
+      caster.rotation.z = Math.PI / 2;
+      caster.position.set(Math.sin(ang) * 0.42, 0.055, Math.cos(ang) * 0.42);
+      chairGroup.add(spoke, caster);
+    }
+
+    const seatPad = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.14, 0.88), cushionMat);
+    seatPad.position.set(0, seatY - 0.08, -0.02);
+    const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.05, 0.14), cushionMat);
+    backrest.position.set(0, seatY + 0.48, -0.44);
+    const sideTrimL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.96, 0.16), trimBlue);
+    sideTrimL.position.set(-0.44, seatY + 0.48, -0.42);
+    const sideTrimR = sideTrimL.clone();
+    sideTrimR.position.x = 0.44;
+    chairGroup.add(seatPad, backrest, sideTrimL, sideTrimR);
+    root.add(chairGroup);
+  }
+
+  // Seated Lower Body (Hips + Thighs extending forward along +Z + Shins hanging down to floor)
+  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.22, 0.44), pantsMat);
+  pelvis.position.set(0, seatY + 0.1, -0.02);
+  bodyGroup.add(pelvis);
+
+  for (const side of [-1, 1]) {
+    const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.24, 0.56), pantsMat);
+    thigh.position.set(side * 0.2, seatY + 0.08, 0.3);
+    const shin = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.54, 0.28), pantsMat);
+    shin.position.set(side * 0.2, seatY - 0.24, 0.5);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.42), shoeMat);
+    shoe.position.set(side * 0.2, seatY - 0.54, 0.58);
+    bodyGroup.add(thigh, shin, shoe);
+  }
+
+  // Torso (slightly taller & broader for Dad, cozy cardigan collar for Mom)
+  const torsoH = isDad ? 0.92 : 0.86;
+  const torsoW = isDad ? 0.88 : 0.78;
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(torsoW, torsoH, 0.46), shirtMat);
+  torso.position.set(0, seatY + 0.2 + torsoH / 2, -0.02);
+  const collar = new THREE.Mesh(new THREE.BoxGeometry(torsoW * 0.52, 0.16, 0.48), accentMat);
+  collar.position.set(0, seatY + 0.2 + torsoH - 0.06, -0.01);
+  bodyGroup.add(torso, collar);
+
+  // Head Group with expressive Roblox face texture, glasses (Dad), or warm bob hair (Mom)
+  const headGroup = new THREE.Group();
+  const neckY = seatY + 0.2 + torsoH;
+  headGroup.position.set(0, neckY, -0.02);
+  bodyGroup.add(headGroup);
+
+  const headCube = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.66, 0.66), skinMat);
+  headCube.position.y = 0.35;
+  headGroup.add(headCube);
+
+  const faceTex = createExpressiveFaceOverlayTexture(
+    maxAnisotropy,
+    isDad ? 'face_cool' : 'face_happy',
+  );
+  const facePlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.62, 0.56),
+    new THREE.MeshBasicMaterial({ map: faceTex, transparent: true }),
+  );
+  facePlane.position.set(0, 0.34, 0.34);
+  headGroup.add(facePlane);
+
+  if (isDad) {
+    // Neat dark hair + classic designer rectangular glasses
+    const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.22, 0.7), hairMat);
+    hairTop.position.set(0, 0.69, -0.02);
+    const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.48, 0.16), hairMat);
+    hairBack.position.set(0, 0.45, -0.32);
+    const glassMat = makeMat('#0F172A', 0.25, 0.65);
+    const lensMat = makeMat('#E0F2FE', 0.1, 0.2, { transparent: true, opacity: 0.45 });
+    const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.15, 0.05), glassMat);
+    frameL.position.set(-0.15, 0.37, 0.36);
+    const frameR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.15, 0.05), glassMat);
+    frameR.position.set(0.15, 0.37, 0.36);
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.04, 0.05), glassMat);
+    bridge.position.set(0, 0.39, 0.36);
+    const lensL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.06), lensMat);
+    lensL.position.set(-0.15, 0.37, 0.365);
+    const lensR = lensL.clone();
+    lensR.position.x = 0.15;
+    headGroup.add(hairTop, hairBack, frameL, frameR, bridge, lensL, lensR);
+  } else {
+    // Stylish warm shoulder-length bob hair with cute gold hairpin
+    const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.24, 0.74), hairMat);
+    hairTop.position.set(0, 0.68, -0.02);
+    const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.74, 0.22), hairMat);
+    hairBack.position.set(0, 0.36, -0.31);
+    const hairSideL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, 0.5), hairMat);
+    hairSideL.position.set(-0.36, 0.36, -0.08);
+    const hairSideR = hairSideL.clone();
+    hairSideR.position.x = 0.36;
+    const hairpin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.08), makeMat('#FACC15', 0.25, 0.8));
+    hairpin.position.set(0.26, 0.56, 0.32);
+    headGroup.add(hairTop, hairBack, hairSideL, hairSideR, hairpin);
+  }
+
+  // Arms poised for live animation (Dad typing forward; Mom holding & scrolling smartphone)
+  const shoulderY = neckY - 0.14;
+  const shoulderX = torsoW / 2 + 0.14;
+
+  const leftArmPivot = new THREE.Group();
+  leftArmPivot.position.set(-shoulderX, shoulderY, 0);
+  const rightArmPivot = new THREE.Group();
+  rightArmPivot.position.set(shoulderX, shoulderY, 0);
+  bodyGroup.add(leftArmPivot, rightArmPivot);
+
+  const buildSeatedArm = (pivot: THREE.Group) => {
+    const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.36, 0.26), shirtMat);
+    sleeve.position.set(0, -0.14, 0.06);
+    const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.2, 0.52), skinMat);
+    forearm.position.set(0, -0.26, 0.34);
+    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.2), skinMat);
+    hand.position.set(0, -0.26, 0.64);
+    pivot.add(sleeve, forearm, hand);
+  };
+  buildSeatedArm(leftArmPivot);
+  buildSeatedArm(rightArmPivot);
+
+  let phoneGroup: THREE.Group | undefined;
+  let phoneScreenMat: THREE.MeshStandardMaterial | undefined;
+
+  if (isDad) {
+    // Angle Dad's hands slightly inward over the keyboard
+    leftArmPivot.rotation.set(0.08, 0.22, 0);
+    rightArmPivot.rotation.set(0.08, -0.22, 0);
+  } else {
+    // Mom cradles a glowing 3D Smartphone in her left hand and scrolls with her right hand
+    leftArmPivot.rotation.set(-0.18, 0.36, 0);
+    rightArmPivot.rotation.set(-0.16, -0.34, 0);
+
+    phoneGroup = new THREE.Group();
+    phoneGroup.position.set(0.18, -0.22, 0.68);
+    phoneGroup.rotation.set(-0.52, -0.25, 0.08);
+
+    const phoneCase = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.4, 0.045),
+      makeMat('#1E293B', 0.3, 0.65),
+    );
+    phoneScreenMat = makeMat('#E0F2FE', 0.12, 0.1, {
+      emissive: '#38BDF8',
+      emissiveIntensity: 0.95,
+    });
+    const phoneScreen = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.34, 0.052), phoneScreenMat);
+    const homeDot = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.025, 0.056), makeMat('#FFFFFF', 0.3));
+    homeDot.position.y = -0.15;
+    phoneGroup.add(phoneCase, phoneScreen, homeDot);
+    leftArmPivot.add(phoneGroup);
+  }
+
+  const label = createNameplateSprite(
+    isDad ? 'Papa (Dad)' : 'Mama (Mom)',
+    isDad ? '#93C5FD' : '#FBCFE8',
+    'rgba(15, 23, 42, 0.92)',
+    2.1,
+    {
+      kind: 'npc',
+      ownerId: isDad ? 'home_dad' : 'home_mom',
+      showRadius: 12.0,
+    },
+  );
+  label.position.set(0, neckY + 1.18, 0);
+  bodyGroup.add(label);
+
+  setShadow(root, true, true);
+  return {
+    root,
+    memberId,
+    bodyGroup,
+    headGroup,
+    leftArmPivot,
+    rightArmPivot,
+    phoneScreenMat,
+    phoneGroup,
+  };
+}
+

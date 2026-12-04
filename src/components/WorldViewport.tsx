@@ -21,9 +21,8 @@ import {
   CARRY_ITEMS,
   createInitialAnimals,
   EAST_PIER,
-  INTERIOR_H,
+  getInteriorDimensions,
   INTERIOR_ROOMS,
-  INTERIOR_W,
   VEHICLES,
   WEST_PIER,
   WORLD_ITEM_SPAWNS,
@@ -85,12 +84,25 @@ import { AudioMgr } from '../utils/audio';
 import { computeActiveBuffs } from '../utils/buffs';
 import { getLocalPlayer } from '../utils/storage';
 
-const CAM_MIN_DIST = 6.2;
+const CAM_MIN_DIST = 5.5;
+const CAM_HOUSE_MIN_DIST = 4.4;
+const CAM_HOUSE_DEFAULT_DIST = 8.4;
+const CAM_HOUSE_MAX_DIST = 12.6;
+const CAM_HOUSE_DEFAULT_PITCH = 0.42;
 const CAM_MAX_DIST = 26.0;
 const CAM_DEFAULT_DIST = 14.5;
-const CAM_MIN_PITCH = 0.25;
-const CAM_MAX_PITCH = 1.18;
+const CAM_MIN_PITCH = 0.22;
+const CAM_MAX_PITCH = 1.22;
 const CAM_DEFAULT_PITCH = 0.56;
+const MOUSE_ROTATION_SENSITIVITY_X = 0.0095;
+const MOUSE_ROTATION_SENSITIVITY_Y = 0.0068;
+const TOUCH_PITCH_SENSITIVITY = 0.0095;
+
+function getTouchRotationSensitivity(): number {
+  // One comfortable mobile thumb swipe (~45–60% of phone screen width) smoothly rotates 180°–270°
+  const refWidth = Math.max(280, Math.min(window.innerWidth || 390, 440));
+  return (Math.PI * 1.48) / (refWidth * 0.62);
+}
 
 interface Particle3D {
   mesh: THREE.Mesh;
@@ -101,10 +113,16 @@ interface Particle3D {
   maxLife: number;
 }
 
-// Module-scope reusable vectors (zero per-frame allocations)
+// Module-scope reusable vectors & raycaster (zero per-frame allocations)
 const _lookTarget = new THREE.Vector3();
 const _desiredCamPos = new THREE.Vector3();
 const _projVec = new THREE.Vector3();
+const _wallRaycaster = new THREE.Raycaster();
+const _rayTarget = new THREE.Vector3();
+const _rayDir = new THREE.Vector3();
+const _rayRight = new THREE.Vector3();
+const _occludedWallIndices = new Set<number>();
+const _wallRayHits: THREE.Intersection<THREE.Object3D>[] = [];
 
 function getFloatingActionLabel(target: InteractTarget): string {
   switch (target.type) {
@@ -119,6 +137,7 @@ function getFloatingActionLabel(target: InteractTarget): string {
     case 'mission_npc':
       return 'Talk (Misi)';
     case 'roaming_npc':
+    case 'family_npc':
       return 'Talk';
     case 'interior_npc':
       if (target.isMissionAction) return 'Talk (Misi)';
@@ -152,7 +171,18 @@ function resolveInteractAnchor3D(
     }
   } else if (target.type === 'exit_building' && st.currentZone !== 'outside') {
     const room = INTERIOR_ROOMS[st.currentZone];
-    const p = gameToWorld(room.exitX, room.exitY, st.currentZone);
+    let ex = room.exitX;
+    let ey = room.exitY;
+    if (room.secondaryExits) {
+      const nearestSecondary = room.secondaryExits.find(
+        (se) => Math.hypot(player.x - se.x, player.y - se.y) < 72,
+      );
+      if (nearestSecondary) {
+        ex = nearestSecondary.x;
+        ey = nearestSecondary.y;
+      }
+    }
+    const p = gameToWorld(ex, ey, st.currentZone);
     return { wx: p.x, wy: 2.05, wz: p.z };
   } else if (target.type === 'pickup_item') {
     const worldItem = target.worldItemId
@@ -187,6 +217,13 @@ function resolveInteractAnchor3D(
       const p = gameToWorld(bot.x, bot.y, 'outside');
       return { wx: p.x, wy: getWalkableGroundY(p.x, p.z, false) + 2.65, wz: p.z };
     }
+  } else if (target.type === 'family_npc' && st.currentZone !== 'outside') {
+    const room = INTERIOR_ROOMS[st.currentZone];
+    const fm = room.familyMembers?.find((m) => m.id === target.memberId);
+    if (fm) {
+      const p = gameToWorld(fm.x, fm.y, st.currentZone);
+      return { wx: p.x, wy: 2.7, wz: p.z };
+    }
   } else if (target.type === 'interior_npc' && st.currentZone !== 'outside') {
     const room = INTERIOR_ROOMS[st.currentZone];
     if (room.npc) {
@@ -204,7 +241,7 @@ function resolveInteractAnchor3D(
     const furn = room.furniture.find((f) => f.id === target.furnitureId);
     if (furn) {
       const p = gameToWorld(furn.x + furn.w / 2, furn.y + furn.h / 2, st.currentZone);
-      return { wx: p.x, wy: 2.25, wz: p.z };
+      return { wx: p.x, wy: furn.kind === 'family_car' ? 3.2 : 2.35, wz: p.z };
     }
   } else if (target.type === 'chest') {
     const p = gameToWorld(CHEST.x, CHEST.y, 'outside');
@@ -357,8 +394,9 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       targetDist: CAM_DEFAULT_DIST,
     });
 
-    // Multi-touch pointer tracking for canvas orbit + 2-finger pinch-to-zoom
-    const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+    // Desktop mouse pointer tracking + Dedicated mobile multi-touch tracking keyed by touch.identifier
+    const mousePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+    const orbitTouchesRef = useRef<Map<number, { x: number; y: number }>>(new Map());
     const lastPinchDistRef = useRef<number | null>(null);
 
     // Mutable world entities (canonical 2D coordinates mapped cleanly to 3D via gameToWorld)
@@ -511,12 +549,19 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
     const pendingBurstsRef = useRef<Array<{ wx: number; wy: number; wz: number; color: string; count: number }>>([]);
     const keysRef = useRef<Record<string, boolean>>({});
-    const joyRef = useRef({ active: false, dx: 0, dy: 0, pointerId: null as number | null });
+    const joyRef = useRef({
+      active: false,
+      dx: 0,
+      dy: 0,
+      touchId: null as number | null,
+      pointerId: null as number | null,
+    });
 
     const resetJoystick = () => {
       joyRef.current.active = false;
       joyRef.current.dx = 0;
       joyRef.current.dy = 0;
+      joyRef.current.touchId = null;
       joyRef.current.pointerId = null;
       if (joyKnobRef.current) {
         joyKnobRef.current.style.transform = 'translate(0px, 0px)';
@@ -600,10 +645,13 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       },
     }));
 
-    // Reset joystick and flush unsaved position when dialog opens or paused
+    // Reset joystick, active touches, and flush unsaved position when dialog opens or paused
     useEffect(() => {
       if (paused || dialogOpen) {
         resetJoystick();
+        orbitTouchesRef.current.clear();
+        mousePointersRef.current.clear();
+        lastPinchDistRef.current = null;
         keysRef.current = {};
         const rx = Math.round(playerRef.current.x);
         const ry = Math.round(playerRef.current.y);
@@ -893,12 +941,32 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
         if (st.currentZone !== 'outside') {
           const room = INTERIOR_ROOMS[st.currentZone];
-          // >=0.6-unit collision padding from interior walls so Kenzo & camera never press into walls
-          if (nx < 48 || nx > INTERIOR_W - 48 || ny < 78 || ny > INTERIOR_H - 34) return true;
+          const { w: roomW, h: roomH } = getInteriorDimensions(st.currentZone);
+          // >=0.6-unit collision padding from interior outer walls so player & camera never press into walls
+          if (nx < 48 || nx > roomW - 48 || ny < 78 || ny > roomH - 34) return true;
+          if (room.partitionWalls) {
+            for (const pw of room.partitionWalls) {
+              if (
+                nx > pw.x - 12 &&
+                nx < pw.x + pw.w + 12 &&
+                ny > pw.y - 12 &&
+                ny < pw.y + pw.h + 12
+              ) {
+                return true;
+              }
+            }
+          }
           for (const f of room.furniture) {
             if (!f.solid) continue;
             if (nx > f.x - 16 && nx < f.x + f.w + 16 && ny > f.y - 14 && ny < f.y + f.h + 15) {
               return true;
+            }
+          }
+          if (room.familyMembers) {
+            for (const fm of room.familyMembers) {
+              if (fm.id === 'dad' && Math.hypot(nx - fm.x, ny - fm.y) < 26) {
+                return true;
+              }
             }
           }
           return false;
@@ -1008,16 +1076,38 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           applyRegionAtmosphere(scene, atmo, st.currentRegion, st.currentZone === 'outside');
           applyOutsideRegionTheme(outsideWorld, st.currentRegion);
 
+          if (zoneChanged) {
+            // Reset all interior wall fade segments to crisp solid opacity on zone transition
+            (['house', 'school', 'market'] as const).forEach((zKey) => {
+              const segs = interiorWorlds[zKey].wallFadeSegments;
+              for (let si = 0; si < segs.length; si++) {
+                const seg = segs[si];
+                seg.currentOpacity = 1.0;
+                for (let mi = 0; mi < seg.materials.length; mi++) {
+                  const mat = seg.materials[mi];
+                  mat.opacity = 1.0;
+                  mat.depthWrite = true;
+                  if (mat.transparent) {
+                    mat.transparent = false;
+                    mat.needsUpdate = true;
+                  }
+                }
+              }
+            });
+          }
+
           if (zoneChanged && st.currentZone !== 'outside') {
-            // Clamp Kenzo strictly inside interior room with >=0.6-unit wall padding and snap cozy indoor framing
-            player.x = Math.max(50, Math.min(INTERIOR_W - 50, player.x));
-            player.y = Math.max(80, Math.min(INTERIOR_H - 36, player.y));
+            // Clamp player strictly inside interior room and frame intimate inside-room perspective
+            const { w: roomW, h: roomH } = getInteriorDimensions(st.currentZone);
+            player.x = Math.max(50, Math.min(roomW - 50, player.x));
+            player.y = Math.max(80, Math.min(roomH - 36, player.y));
+            const isHouse = st.currentZone === 'house';
             camCtrl.targetYaw = 0;
             camCtrl.yaw = 0;
-            camCtrl.targetPitch = 0.62;
-            camCtrl.pitch = 0.62;
-            camCtrl.targetDist = 10.6;
-            camCtrl.dist = 10.6;
+            camCtrl.targetPitch = isHouse ? CAM_HOUSE_DEFAULT_PITCH : 0.56;
+            camCtrl.pitch = isHouse ? CAM_HOUSE_DEFAULT_PITCH : 0.56;
+            camCtrl.targetDist = isHouse ? CAM_HOUSE_DEFAULT_DIST : 10.2;
+            camCtrl.dist = isHouse ? CAM_HOUSE_DEFAULT_DIST : 10.2;
           }
         }
 
@@ -1027,27 +1117,32 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           spawnParticles3D(b.wx, b.wy, b.wz, b.color, b.count);
         }
 
-        // Optional desktop Q/E keyboard camera orbit
+        // Optional desktop Q/E keyboard camera orbit (unbounded 360° azimuth)
         if (!pausedRef.current && !dialogOpenRef.current) {
-          if (keysRef.current['KeyQ']) camCtrl.targetYaw += 1.9 * dt;
-          if (keysRef.current['KeyE']) camCtrl.targetYaw -= 1.9 * dt;
+          if (keysRef.current['KeyQ']) camCtrl.targetYaw += 2.2 * dt;
+          if (keysRef.current['KeyE']) camCtrl.targetYaw -= 2.2 * dt;
         }
 
-        // Smooth camera damping (indoors stays in front hemisphere looking over permanent waist-high South wall)
-        if (st.currentZone !== 'outside') {
-          camCtrl.targetYaw = THREE.MathUtils.clamp(camCtrl.targetYaw, -0.95, 0.95);
-        }
-        camCtrl.yaw = THREE.MathUtils.damp(camCtrl.yaw, camCtrl.targetYaw, 9, dt);
+        // Smooth camera damping with INFINITE 360° horizontal azimuth globally (outdoors & all interiors)
+        // Vertical pitch stays safely bounded above ground/floor so camera never clips underneath
+        camCtrl.yaw = THREE.MathUtils.damp(camCtrl.yaw, camCtrl.targetYaw, 14, dt);
         const rawPitch = dialogOpenRef.current ? 0.34 : camCtrl.targetPitch;
-        const goalPitch =
+        const goalPitch = THREE.MathUtils.clamp(rawPitch, CAM_MIN_PITCH, CAM_MAX_PITCH);
+        const minZoneDist = st.currentZone === 'house' ? CAM_HOUSE_MIN_DIST : CAM_MIN_DIST;
+        const maxZoneDist =
           st.currentZone === 'outside'
-            ? rawPitch
-            : THREE.MathUtils.clamp(rawPitch, 0.44, 0.86);
-        const maxZoneDist = st.currentZone === 'outside' ? CAM_MAX_DIST : 11.4;
-        const clampedTargetDist = Math.max(CAM_MIN_DIST, Math.min(maxZoneDist, camCtrl.targetDist));
-        const goalDist = dialogOpenRef.current ? 9.4 : clampedTargetDist;
-        camCtrl.pitch = THREE.MathUtils.damp(camCtrl.pitch, goalPitch, 8, dt);
-        camCtrl.dist = THREE.MathUtils.damp(camCtrl.dist, goalDist, 8, dt);
+            ? CAM_MAX_DIST
+            : st.currentZone === 'house'
+              ? CAM_HOUSE_MAX_DIST
+              : 12.2;
+        const clampedTargetDist = Math.max(minZoneDist, Math.min(maxZoneDist, camCtrl.targetDist));
+        const goalDist = dialogOpenRef.current
+          ? st.currentZone === 'house'
+            ? 6.8
+            : 9.4
+          : clampedTargetDist;
+        camCtrl.pitch = THREE.MathUtils.damp(camCtrl.pitch, goalPitch, 12, dt);
+        camCtrl.dist = THREE.MathUtils.damp(camCtrl.dist, goalDist, 10, dt);
 
         // ==================== PLAYER & WORLD SIMULATION ====================
         let isPlayerMoving = false;
@@ -1067,15 +1162,18 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             const inX = ix * norm;
             const inY = iy * norm;
 
-            // Rotate screen-relative joystick/keyboard vector by current 3D camera yaw!
+            // Roblox-style 360° camera-relative movement:
+            // Pushing joystick forward (inY = -1) always moves straight away from the current 360° cameraYaw
             const cosY = Math.cos(camCtrl.yaw);
             const sinY = Math.sin(camCtrl.yaw);
             const worldMoveX = inX * cosY + inY * sinY;
             const worldMoveY = -inX * sinY + inY * cosY;
 
-            const activeBuffs = computeActiveBuffs(st.equippedLoadout, st.rankIndex);
-            const vehicleBonus = st.ridingVehicle ? VEHICLES[st.ridingVehicle].speedBonusPct : 0;
-            const totalSpeedBonus = st.ridingVehicle
+            const activeBuffs = computeActiveBuffs(localPlayer.avatarAppearance, st.rankIndex);
+            const vehicleBonus = localPlayer.ridingVehicle
+              ? VEHICLES[localPlayer.ridingVehicle].speedBonusPct
+              : 0;
+            const totalSpeedBonus = localPlayer.ridingVehicle
               ? vehicleBonus + activeBuffs.speedBonusPct * 0.35
               : activeBuffs.speedBonusPct;
             const effectiveSpeed = player.speed * (1 + totalSpeedBonus / 100);
@@ -1173,8 +1271,9 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           let targetUntilX = player.x + backX;
           let targetUntilY = player.y + backY;
           if (st.currentZone !== 'outside') {
-            targetUntilX = Math.max(36, Math.min(INTERIOR_W - 36, targetUntilX));
-            targetUntilY = Math.max(72, Math.min(INTERIOR_H - 36, targetUntilY));
+            const { w: roomW, h: roomH } = getInteriorDimensions(st.currentZone);
+            targetUntilX = Math.max(36, Math.min(roomW - 36, targetUntilX));
+            targetUntilY = Math.max(72, Math.min(roomH - 36, targetUntilY));
           }
 
           const udx = targetUntilX - untilBot.x;
@@ -1277,7 +1376,16 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           if (st.currentZone !== 'outside') {
             const room = INTERIOR_ROOMS[st.currentZone];
             if (Math.hypot(player.x - room.exitX, player.y - room.exitY) < 58) {
-              nearest = { type: 'exit_building', label: 'Exit to Spawn Island' };
+              nearest = { type: 'exit_building', label: 'Exit Outdoors' };
+            }
+
+            if (!nearest && room.secondaryExits) {
+              for (const se of room.secondaryExits) {
+                if (Math.hypot(player.x - se.x, player.y - se.y) < 64) {
+                  nearest = { type: 'exit_building', label: se.label };
+                  break;
+                }
+              }
             }
 
             if (!nearest) {
@@ -1296,6 +1404,20 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                     itemId: worldItem.itemId,
                     worldItemId: worldItem.id,
                     label: `Take ${CARRY_ITEMS[worldItem.itemId].nameEn}`,
+                  };
+                  break;
+                }
+              }
+            }
+
+            if (!nearest && room.familyMembers) {
+              for (const fm of room.familyMembers) {
+                if (Math.hypot(player.x - fm.x, player.y - fm.y) < 92) {
+                  nearest = {
+                    type: 'family_npc',
+                    memberId: fm.id,
+                    npcName: fm.name,
+                    label: `Talk: ${fm.name}`,
                   };
                   break;
                 }
@@ -1323,7 +1445,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             }
 
             if (!nearest) {
-              let bestDist = 34;
+              let bestDist = 38;
               for (const f of room.furniture) {
                 const d = distToRect(player.x, player.y, f.x, f.y, f.w, f.h);
                 if (d < bestDist) {
@@ -1724,6 +1846,41 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             iWorld.npcRig.questMarker.position.y = 3.32 + Math.sin(timeSec * 5) * 0.14;
             iWorld.npcRig.questMarker.rotation.y = timeSec * 2.0;
           }
+          // Live animations for Papa (typing at creative computer) and Mama (scrolling smartphone on sofa)
+          for (let fi = 0; fi < iWorld.familyRigs.length; fi++) {
+            const { rig } = iWorld.familyRigs[fi];
+            if (rig.memberId === 'dad') {
+              rig.leftArmPivot.rotation.x = 0.08 + Math.sin(timeSec * 12.5) * 0.14;
+              rig.rightArmPivot.rotation.x = 0.08 + Math.sin(timeSec * 12.5 + 2.4) * 0.14;
+              rig.leftArmPivot.rotation.y = 0.22 + Math.sin(timeSec * 4.2) * 0.05;
+              rig.rightArmPivot.rotation.y = -0.22 + Math.cos(timeSec * 4.6) * 0.05;
+              rig.headGroup.rotation.y = Math.sin(timeSec * 1.4) * 0.16;
+              rig.headGroup.rotation.x = -0.05 + Math.sin(timeSec * 2.6) * 0.04;
+              rig.bodyGroup.position.y = Math.sin(timeSec * 2.2) * 0.018;
+            } else {
+              // Mama relaxing on sofa & smoothly scrolling her glowing smartphone
+              rig.bodyGroup.position.y = Math.sin(timeSec * 1.8) * 0.016;
+              rig.headGroup.rotation.x = 0.18 + Math.sin(timeSec * 1.3) * 0.045;
+              rig.headGroup.rotation.y = Math.sin(timeSec * 0.9) * 0.11;
+              rig.leftArmPivot.rotation.x = -0.18 + Math.sin(timeSec * 1.6) * 0.025;
+              rig.rightArmPivot.rotation.x = -0.16 + Math.sin(timeSec * 5.2) * 0.12;
+              rig.rightArmPivot.rotation.z = Math.sin(timeSec * 2.6) * 0.06;
+              if (rig.phoneScreenMat) {
+                rig.phoneScreenMat.emissiveIntensity = 0.82 + Math.sin(timeSec * 3.8) * 0.18;
+              }
+            }
+          }
+          for (let mi = 0; mi < iWorld.monitorScreenMats.length; mi++) {
+            iWorld.monitorScreenMats[mi].emissiveIntensity =
+              0.78 + Math.sin(timeSec * 2.9 + mi * 1.4) * 0.15;
+          }
+          // Gentle clockwise motion for the Living Room wall clock hands
+          if (iWorld.clockMinuteHand) {
+            iWorld.clockMinuteHand.rotation.z = -(timeSec * 0.14);
+          }
+          if (iWorld.clockHourHand) {
+            iWorld.clockHourHand.rotation.z = -(timeSec * 0.012 + 0.85);
+          }
           const hId = highlightedFurnitureRef.current;
           if (hId && iWorld.furnitureCenters.has(hId)) {
             const fc = iWorld.furnitureCenters.get(hId)!;
@@ -1760,24 +1917,52 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         // Keep directional sun shadow frustum, sky dome & afternoon sun disc aligned with Kenzo
         syncAtmosphereToPlayer(atmo, playerWorldPos.x, playerWorldPos.z, st.currentZone === 'outside');
 
-        // Update 3D Third-Person Orbit Follow Camera (strictly clamped inside rooms when indoors!)
+        // Update 3D Third-Person 360° Spherical Orbit Follow Camera (works identically outdoors & in all interiors)
         const targetY = dialogOpenRef.current ? 0.9 : 1.55;
         _lookTarget.set(playerWorldPos.x, playerGroundY + targetY, playerWorldPos.z);
         const horizDist = camCtrl.dist * Math.cos(camCtrl.pitch);
         const vertDist = camCtrl.dist * Math.sin(camCtrl.pitch);
         _desiredCamPos.set(
           _lookTarget.x + Math.sin(camCtrl.yaw) * horizDist,
-          Math.max(playerGroundY + 1.2, _lookTarget.y + vertDist),
+          Math.max(playerGroundY + 1.25, _lookTarget.y + vertDist),
           _lookTarget.z + Math.cos(camCtrl.yaw) * horizDist,
         );
 
         if (st.currentZone !== 'outside') {
-          // Keep indoor camera strictly clear of the 3 full opaque walls (North/West/East) with >=1.4-unit margin
-          const halfRoomW = (INTERIOR_W * WORLD_SCALE) / 2 - 1.45;
-          const halfRoomD = (INTERIOR_H * WORLD_SCALE) / 2;
-          _desiredCamPos.x = THREE.MathUtils.clamp(_desiredCamPos.x, -halfRoomW, halfRoomW);
-          _desiredCamPos.z = THREE.MathUtils.clamp(_desiredCamPos.z, -halfRoomD + 1.85, halfRoomD + 1.15);
-          _desiredCamPos.y = THREE.MathUtils.clamp(_desiredCamPos.y, 3.8, 10.2);
+          // Smooth 360° indoor orbit bounds — in the multi-room house, outer bounds breathe slightly
+          // while full-height walls between camera & player cleanly fade to 25% via surgical raycasting
+          const { w: roomW, h: roomH } = getInteriorDimensions(st.currentZone);
+          const halfRoomW = (roomW * WORLD_SCALE) / 2;
+          const halfRoomD = (roomH * WORLD_SCALE) / 2;
+          const isHouse = st.currentZone === 'house';
+          const minX = isHouse ? -halfRoomW - 2.6 : -halfRoomW + 1.05;
+          const maxX = isHouse ? halfRoomW + 2.6 : halfRoomW - 1.05;
+          const minZ = isHouse ? -halfRoomD - 2.6 : -halfRoomD + 1.1;
+          const maxZ = isHouse ? halfRoomD + 3.2 : halfRoomD + 2.4;
+          const dirX = _desiredCamPos.x - _lookTarget.x;
+          const dirY = _desiredCamPos.y - _lookTarget.y;
+          const dirZ = _desiredCamPos.z - _lookTarget.z;
+          let tMax = 1.0;
+          if (dirX < -0.0001 && _desiredCamPos.x < minX) {
+            tMax = Math.min(tMax, (minX - _lookTarget.x) / dirX);
+          } else if (dirX > 0.0001 && _desiredCamPos.x > maxX) {
+            tMax = Math.min(tMax, (maxX - _lookTarget.x) / dirX);
+          }
+          if (dirZ < -0.0001 && _desiredCamPos.z < minZ) {
+            tMax = Math.min(tMax, (minZ - _lookTarget.z) / dirZ);
+          } else if (dirZ > 0.0001 && _desiredCamPos.z > maxZ) {
+            tMax = Math.min(tMax, (maxZ - _lookTarget.z) / dirZ);
+          }
+          tMax = THREE.MathUtils.clamp(tMax, 0.24, 1.0);
+          _desiredCamPos.set(
+            _lookTarget.x + dirX * tMax,
+            THREE.MathUtils.clamp(
+              _lookTarget.y + dirY * tMax,
+              isHouse ? 1.55 : 1.85,
+              isHouse ? 9.2 : 10.6,
+            ),
+            _lookTarget.z + dirZ * tMax,
+          );
         } else {
           // Keep outdoor camera from ever clipping inside any building mesh (prevents backface blank-white view)
           for (const b of BUILDINGS) {
@@ -1811,13 +1996,71 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           }
         }
 
-        if (zoneChanged) {
-          camera.position.copy(_desiredCamPos);
-        } else {
-          camera.position.lerp(_desiredCamPos, Math.min(1, dt * 11));
-        }
+        // Orbit directly on damped spherical (yaw, pitch, dist) so fast 180°-360° spins never cut through the avatar
+        camera.position.copy(_desiredCamPos);
         camera.lookAt(_lookTarget);
         camera.updateMatrixWorld();
+
+        // Surgical Indoor Raycast Occlusion Fade:
+        // Only the exact wall segment(s) or doorframe directly between camera & player fade smoothly to 25% opacity.
+        // Every other room wall stays 100% opaque (transparent: false, depthWrite: true) for crisp residential interiors.
+        if (st.currentZone !== 'outside') {
+          const iWorld = interiorWorlds[st.currentZone];
+          if (iWorld.wallFadeSegments.length > 0 && iWorld.wallHitMeshes.length > 0) {
+            _occludedWallIndices.clear();
+            _rayRight.set(Math.cos(camCtrl.yaw), 0, -Math.sin(camCtrl.yaw));
+
+            const castOcclusionRay = (tx: number, ty: number, tz: number) => {
+              _rayTarget.set(tx, ty, tz);
+              _rayDir.subVectors(_rayTarget, camera.position);
+              const rayDist = _rayDir.length();
+              if (rayDist <= 0.45) return;
+              _rayDir.multiplyScalar(1 / rayDist);
+              _wallRaycaster.set(camera.position, _rayDir);
+              _wallRaycaster.near = 0.05;
+              _wallRaycaster.far = Math.max(0.1, rayDist - 0.36);
+              _wallRayHits.length = 0;
+              _wallRaycaster.intersectObjects(iWorld.wallHitMeshes, false, _wallRayHits);
+              for (let hi = 0; hi < _wallRayHits.length; hi++) {
+                const segIdx = _wallRayHits[hi].object.userData.wallSegIdx;
+                if (typeof segIdx === 'number') {
+                  _occludedWallIndices.add(segIdx);
+                }
+              }
+            };
+
+            // 4-point silhouette raycast (torso, head, left/right shoulders) so wall behind/around avatar stays solid
+            castOcclusionRay(playerWorldPos.x, playerGroundY + 1.15, playerWorldPos.z);
+            castOcclusionRay(playerWorldPos.x, playerGroundY + 1.9, playerWorldPos.z);
+            castOcclusionRay(
+              playerWorldPos.x + _rayRight.x * 0.42,
+              playerGroundY + 1.35,
+              playerWorldPos.z + _rayRight.z * 0.42,
+            );
+            castOcclusionRay(
+              playerWorldPos.x - _rayRight.x * 0.42,
+              playerGroundY + 1.35,
+              playerWorldPos.z - _rayRight.z * 0.42,
+            );
+
+            for (let si = 0; si < iWorld.wallFadeSegments.length; si++) {
+              const seg = iWorld.wallFadeSegments[si];
+              const goalOpacity = _occludedWallIndices.has(si) ? 0.25 : 1.0;
+              seg.currentOpacity = THREE.MathUtils.damp(seg.currentOpacity, goalOpacity, 11, dt);
+              const shouldBeTransparent = seg.currentOpacity < 0.985;
+              const appliedOpacity = shouldBeTransparent ? seg.currentOpacity : 1.0;
+              for (let mi = 0; mi < seg.materials.length; mi++) {
+                const mat = seg.materials[mi];
+                mat.opacity = appliedOpacity;
+                mat.depthWrite = !shouldBeTransparent;
+                if (mat.transparent !== shouldBeTransparent) {
+                  mat.transparent = shouldBeTransparent;
+                  mat.needsUpdate = true;
+                }
+              }
+            }
+          }
+        }
 
         // Project active InteractTarget 3D world position to screen for Contextual Floating Action Button
         const btnEl = floatingBtnRef.current;
@@ -1930,85 +2173,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       };
     }, [minimapRef]);
 
-    // ==================== 3D CAMERA ORBIT & PINCH / WHEEL HANDLERS ====================
-    const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-      if (pausedRef.current) return;
-      e.currentTarget.setPointerCapture(e.pointerId);
-      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pointersRef.current.size === 2) {
-        const pts = Array.from(pointersRef.current.values());
-        lastPinchDistRef.current = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      }
-    };
-
-    const handleCanvasPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-      const prev = pointersRef.current.get(e.pointerId);
-      if (!prev) return;
-      const dx = e.clientX - prev.x;
-      const dy = e.clientY - prev.y;
-      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-      if (pointersRef.current.size === 1) {
-        // 1-finger / mouse drag -> orbit 3D camera around Kenzo
-        cameraCtrlRef.current.targetYaw -= dx * 0.0068;
-        cameraCtrlRef.current.targetPitch = Math.max(
-          CAM_MIN_PITCH,
-          Math.min(CAM_MAX_PITCH, cameraCtrlRef.current.targetPitch + dy * 0.0052),
-        );
-      } else if (pointersRef.current.size >= 2) {
-        // 2-finger pinch -> smooth Zoom In / Zoom Out
-        const pts = Array.from(pointersRef.current.values());
-        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-        if (lastPinchDistRef.current !== null) {
-          const delta = dist - lastPinchDistRef.current;
-          cameraCtrlRef.current.targetDist = Math.max(
-            CAM_MIN_DIST,
-            Math.min(CAM_MAX_DIST, cameraCtrlRef.current.targetDist - delta * 0.045),
-          );
-        }
-        lastPinchDistRef.current = dist;
-      }
-    };
-
-    const handleCanvasPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-      pointersRef.current.delete(e.pointerId);
-      if (pointersRef.current.size < 2) {
-        lastPinchDistRef.current = null;
-      }
-    };
-
-    // Desktop Mouse Wheel Zoom
-    useEffect(() => {
-      const el = mountRef.current;
-      if (!el) return;
-      const onWheel = (e: WheelEvent) => {
-        if (pausedRef.current || dialogOpenRef.current) return;
-        e.preventDefault();
-        cameraCtrlRef.current.targetDist = Math.max(
-          CAM_MIN_DIST,
-          Math.min(CAM_MAX_DIST, cameraCtrlRef.current.targetDist + e.deltaY * 0.012),
-        );
-      };
-      el.addEventListener('wheel', onWheel, { passive: false });
-      return () => el.removeEventListener('wheel', onWheel);
-    }, []);
-
-    const adjustZoom = (delta: number) => {
-      AudioMgr.playSFX('click');
-      cameraCtrlRef.current.targetDist = Math.max(
-        CAM_MIN_DIST,
-        Math.min(CAM_MAX_DIST, cameraCtrlRef.current.targetDist + delta),
-      );
-    };
-
-    const resetCameraView = () => {
-      AudioMgr.playSFX('click');
-      cameraCtrlRef.current.targetYaw = 0;
-      cameraCtrlRef.current.targetPitch = stateRef.current.currentZone === 'outside' ? CAM_DEFAULT_PITCH : 0.62;
-      cameraCtrlRef.current.targetDist = stateRef.current.currentZone === 'outside' ? CAM_DEFAULT_DIST : 10.6;
-    };
-
-    // ==================== VIRTUAL JOYSTICK HANDLERS ====================
+    // ==================== VIRTUAL JOYSTICK POSITION HELPER ====================
     const updateJoystick = (clientX: number, clientY: number) => {
       const zone = joyZoneRef.current;
       const knob = joyKnobRef.current;
@@ -2029,7 +2194,208 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       joyRef.current.dy = dy / maxR;
     };
 
+    // ==================== TRUE MULTI-TOUCH (touch.identifier) CAMERA + JOYSTICK ====================
+    // Strictly isolates Left Finger (Virtual Joystick touchId) from Right Finger(s) (360° Orbit & Pinch)
+    // so players on mobile can walk and spin the camera 360° simultaneously without ever interrupting each other.
+    useEffect(() => {
+      const mountEl = mountRef.current;
+      const joyEl = joyZoneRef.current;
+
+      const onJoyTouchStart = (e: TouchEvent) => {
+        if (pausedRef.current || dialogOpenRef.current) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (joyRef.current.touchId !== null) return;
+        const t = e.changedTouches[0];
+        if (!t) return;
+        // Guarantee this finger belongs exclusively to the joystick
+        orbitTouchesRef.current.delete(t.identifier);
+        joyRef.current.active = true;
+        joyRef.current.touchId = t.identifier;
+        updateJoystick(t.clientX, t.clientY);
+      };
+
+      const onCanvasTouchStart = (e: TouchEvent) => {
+        if (pausedRef.current) return;
+        let addedOrbitTouch = false;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === joyRef.current.touchId) continue;
+          orbitTouchesRef.current.set(t.identifier, { x: t.clientX, y: t.clientY });
+          addedOrbitTouch = true;
+        }
+        if (addedOrbitTouch) {
+          e.preventDefault();
+        }
+        if (orbitTouchesRef.current.size >= 2) {
+          const pts = Array.from(orbitTouchesRef.current.values());
+          lastPinchDistRef.current = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        }
+      };
+
+      const onWindowTouchMove = (e: TouchEvent) => {
+        let handled = false;
+        let orbitMoved = false;
+        const touchYawSens = getTouchRotationSensitivity();
+
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+
+          // 1. Dedicated Left-Finger Joystick tracking by touch.identifier
+          if (joyRef.current.active && t.identifier === joyRef.current.touchId) {
+            updateJoystick(t.clientX, t.clientY);
+            handled = true;
+            continue;
+          }
+
+          // 2. Dedicated Right-Finger(s) 360° Orbit / 2-Finger Pinch tracking by touch.identifier
+          const prev = orbitTouchesRef.current.get(t.identifier);
+          if (prev) {
+            const dx = t.clientX - prev.x;
+            const dy = t.clientY - prev.y;
+            orbitTouchesRef.current.set(t.identifier, { x: t.clientX, y: t.clientY });
+            handled = true;
+            orbitMoved = true;
+
+            if (orbitTouchesRef.current.size === 1) {
+              // Unbounded 360° horizontal azimuth (-Infinity .. +Infinity)
+              cameraCtrlRef.current.targetYaw -= dx * touchYawSens;
+              cameraCtrlRef.current.targetPitch = THREE.MathUtils.clamp(
+                cameraCtrlRef.current.targetPitch + dy * TOUCH_PITCH_SENSITIVITY,
+                CAM_MIN_PITCH,
+                CAM_MAX_PITCH,
+              );
+            }
+          }
+        }
+
+        if (orbitMoved && orbitTouchesRef.current.size >= 2) {
+          const pts = Array.from(orbitTouchesRef.current.values());
+          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          if (lastPinchDistRef.current !== null) {
+            const delta = dist - lastPinchDistRef.current;
+            const z = stateRef.current.currentZone;
+            const minD = z === 'house' ? CAM_HOUSE_MIN_DIST : CAM_MIN_DIST;
+            const maxD = z === 'outside' ? CAM_MAX_DIST : z === 'house' ? CAM_HOUSE_MAX_DIST : 12.2;
+            cameraCtrlRef.current.targetDist = THREE.MathUtils.clamp(
+              cameraCtrlRef.current.targetDist - delta * 0.045,
+              minD,
+              maxD,
+            );
+          }
+          lastPinchDistRef.current = dist;
+        }
+
+        if (handled) {
+          e.preventDefault();
+        }
+      };
+
+      const onWindowTouchEnd = (e: TouchEvent) => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === joyRef.current.touchId) {
+            resetJoystick();
+          }
+          if (orbitTouchesRef.current.has(t.identifier)) {
+            orbitTouchesRef.current.delete(t.identifier);
+          }
+        }
+        if (orbitTouchesRef.current.size < 2) {
+          lastPinchDistRef.current = null;
+        }
+      };
+
+      joyEl?.addEventListener('touchstart', onJoyTouchStart, { passive: false });
+      mountEl?.addEventListener('touchstart', onCanvasTouchStart, { passive: false });
+      window.addEventListener('touchmove', onWindowTouchMove, { passive: false });
+      window.addEventListener('touchend', onWindowTouchEnd, { passive: false });
+      window.addEventListener('touchcancel', onWindowTouchEnd, { passive: false });
+
+      return () => {
+        joyEl?.removeEventListener('touchstart', onJoyTouchStart);
+        mountEl?.removeEventListener('touchstart', onCanvasTouchStart);
+        window.removeEventListener('touchmove', onWindowTouchMove);
+        window.removeEventListener('touchend', onWindowTouchEnd);
+        window.removeEventListener('touchcancel', onWindowTouchEnd);
+      };
+    }, [dialogOpen]);
+
+    // ==================== DESKTOP MOUSE / PEN CAMERA ORBIT & WHEEL HANDLERS ====================
+    const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType === 'touch') return; // Handled cleanly via dedicated touch.identifier listener
+      if (pausedRef.current) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      mousePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    };
+
+    const handleCanvasPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType === 'touch') return;
+      const prev = mousePointersRef.current.get(e.pointerId);
+      if (!prev) return;
+      const dx = e.clientX - prev.x;
+      const dy = e.clientY - prev.y;
+      mousePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      // Unbounded 360° horizontal azimuth (-Infinity .. +Infinity)
+      cameraCtrlRef.current.targetYaw -= dx * MOUSE_ROTATION_SENSITIVITY_X;
+      cameraCtrlRef.current.targetPitch = THREE.MathUtils.clamp(
+        cameraCtrlRef.current.targetPitch + dy * MOUSE_ROTATION_SENSITIVITY_Y,
+        CAM_MIN_PITCH,
+        CAM_MAX_PITCH,
+      );
+    };
+
+    const handleCanvasPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType === 'touch') return;
+      mousePointersRef.current.delete(e.pointerId);
+    };
+
+    // Desktop Mouse Wheel Zoom
+    useEffect(() => {
+      const el = mountRef.current;
+      if (!el) return;
+      const onWheel = (e: WheelEvent) => {
+        if (pausedRef.current || dialogOpenRef.current) return;
+        e.preventDefault();
+        const z = stateRef.current.currentZone;
+        const minD = z === 'house' ? CAM_HOUSE_MIN_DIST : CAM_MIN_DIST;
+        const maxD = z === 'outside' ? CAM_MAX_DIST : z === 'house' ? CAM_HOUSE_MAX_DIST : 12.2;
+        cameraCtrlRef.current.targetDist = THREE.MathUtils.clamp(
+          cameraCtrlRef.current.targetDist + e.deltaY * 0.012,
+          minD,
+          maxD,
+        );
+      };
+      el.addEventListener('wheel', onWheel, { passive: false });
+      return () => el.removeEventListener('wheel', onWheel);
+    }, []);
+
+    const adjustZoom = (delta: number) => {
+      AudioMgr.playSFX('click');
+      const z = stateRef.current.currentZone;
+      const minD = z === 'house' ? CAM_HOUSE_MIN_DIST : CAM_MIN_DIST;
+      const maxD = z === 'outside' ? CAM_MAX_DIST : z === 'house' ? CAM_HOUSE_MAX_DIST : 12.2;
+      cameraCtrlRef.current.targetDist = THREE.MathUtils.clamp(
+        cameraCtrlRef.current.targetDist + delta,
+        minD,
+        maxD,
+      );
+    };
+
+    const resetCameraView = () => {
+      AudioMgr.playSFX('click');
+      const z = stateRef.current.currentZone;
+      cameraCtrlRef.current.targetYaw = 0;
+      cameraCtrlRef.current.targetPitch =
+        z === 'outside' ? CAM_DEFAULT_PITCH : z === 'house' ? CAM_HOUSE_DEFAULT_PITCH : 0.56;
+      cameraCtrlRef.current.targetDist =
+        z === 'outside' ? CAM_DEFAULT_DIST : z === 'house' ? CAM_HOUSE_DEFAULT_DIST : 10.2;
+    };
+
+    // Desktop Mouse / Pen Virtual Joystick handlers (touch handled by touch.identifier above)
     const handleJoyDown = (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType === 'touch') return;
       e.preventDefault();
       e.stopPropagation();
       joyRef.current.active = true;
@@ -2039,10 +2405,17 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
     };
 
     const handleJoyMove = (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType === 'touch') return;
       if (!joyRef.current.active || e.pointerId !== joyRef.current.pointerId) return;
       e.preventDefault();
       e.stopPropagation();
       updateJoystick(e.clientX, e.clientY);
+    };
+
+    const handleJoyUp = (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType === 'touch') return;
+      if (e.pointerId !== joyRef.current.pointerId) return;
+      resetJoystick();
     };
 
     const renderActionIcon = (target: InteractTarget) => {
@@ -2070,7 +2443,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
     return (
       <div ref={containerRef} className="relative h-full w-full overflow-hidden">
-        {/* Isolated Three.js 3D WebGL Viewport (drag to orbit, pinch/scroll to zoom) */}
+        {/* Isolated Three.js 3D WebGL Viewport (infinite 360° orbit, multi-touch pinch/scroll to zoom) */}
         <div
           ref={mountRef}
           onPointerDown={handleCanvasPointerDown}
@@ -2113,14 +2486,14 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           </div>
         )}
 
-        {/* Virtual Joystick (Bottom-Left, Camera-Relative 3D Movement; Hidden when dialog is open) */}
+        {/* Virtual Joystick (Bottom-Left, Camera-Relative 360° Movement; Independent touch.identifier) */}
         {!dialogOpen && (
           <div
             ref={joyZoneRef}
             onPointerDown={handleJoyDown}
             onPointerMove={handleJoyMove}
-            onPointerUp={resetJoystick}
-            onPointerCancel={resetJoystick}
+            onPointerUp={handleJoyUp}
+            onPointerCancel={handleJoyUp}
             aria-label="Movement Joystick"
             className="absolute bottom-6 left-5 z-25 flex h-28 w-28 touch-none items-center justify-center rounded-full border-2 border-white/35 bg-slate-950/65 shadow-lg"
           >
@@ -2149,13 +2522,19 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                   {renderActionIcon(interactTarget)}
                   <span className="whitespace-nowrap">{getFloatingActionLabel(interactTarget)}</span>
                 </button>
-              ) : interactTarget.type === 'roaming_npc' ? (
+              ) : interactTarget.type === 'roaming_npc' || interactTarget.type === 'family_npc' ? (
                 <button
                   type="button"
                   onClick={() => onInteract(interactTarget)}
-                  className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border-2 border-sky-200 bg-gradient-to-b from-sky-500 to-blue-600 px-4 py-2 text-sm font-extrabold text-white shadow-[0_4px_0_#1e3a8a,0_8px_18px_rgba(37,99,235,0.45)] transition-transform hover:brightness-105 active:scale-95"
+                  className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border-2 px-4 py-2 text-sm font-extrabold text-white transition-transform hover:brightness-105 active:scale-95 ${
+                    interactTarget.type === 'family_npc'
+                      ? 'border-rose-200 bg-gradient-to-b from-rose-500 to-pink-600 shadow-[0_4px_0_#9f1239,0_8px_18px_rgba(244,63,94,0.45)]'
+                      : 'border-sky-200 bg-gradient-to-b from-sky-500 to-blue-600 shadow-[0_4px_0_#1e3a8a,0_8px_18px_rgba(37,99,235,0.45)]'
+                  }`}
                 >
-                  <span className="text-sky-100">{renderActionIcon(interactTarget)}</span>
+                  <span className={interactTarget.type === 'family_npc' ? 'text-rose-100' : 'text-sky-100'}>
+                    {renderActionIcon(interactTarget)}
+                  </span>
                   <span className="whitespace-nowrap">{getFloatingActionLabel(interactTarget)}</span>
                 </button>
               ) : interactTarget.type === 'exit_building' ? (
@@ -2182,11 +2561,13 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                 className={`-mt-1 h-2.5 w-2.5 rotate-45 ${
                   interactTarget.isMissionAction
                     ? 'bg-emerald-400'
-                    : interactTarget.type === 'roaming_npc'
-                      ? 'bg-blue-600'
-                      : interactTarget.type === 'exit_building'
-                        ? 'bg-teal-600'
-                        : 'bg-slate-900'
+                    : interactTarget.type === 'family_npc'
+                      ? 'bg-pink-600'
+                      : interactTarget.type === 'roaming_npc'
+                        ? 'bg-blue-600'
+                        : interactTarget.type === 'exit_building'
+                          ? 'bg-teal-600'
+                          : 'bg-slate-900'
                 }`}
               />
             </div>

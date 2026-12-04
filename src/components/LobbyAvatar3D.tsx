@@ -445,7 +445,8 @@ export const LobbyAvatar3D: React.FC<LobbyAvatar3DProps> = ({
     if (!dragRef.current.dragging) return;
     const dx = e.clientX - dragRef.current.lastX;
     dragRef.current.lastX = e.clientX;
-    dragRef.current.targetYaw += dx * 0.012;
+    const sens = e.pointerType === 'touch' ? 0.02 : 0.014;
+    dragRef.current.targetYaw += dx * sens;
     dragRef.current.userRotatedAt = performance.now();
   };
 

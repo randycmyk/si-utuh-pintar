@@ -160,10 +160,22 @@ export interface WorldItemInstance {
   heldByPlayerId: PlayerId | null;
 }
 
+export type FamilyMemberId = 'dad' | 'mom';
+
+export interface PlayerHomeState {
+  ownerPlayerId: PlayerId;
+  homeVisitCount: number;
+  lastVisitedAt: string | null;
+  dadTalkCount: number;
+  momTalkCount: number;
+  lastHomeBonusVisit: number;
+}
+
 export interface PersistedGameState {
-  // Generic multiplayer-ready player & world-item state
+  // Generic multiplayer-ready player, home & world-item state
   localPlayerId: PlayerId;
   players: Record<PlayerId, PlayerRecord>;
+  playerHomes: Record<PlayerId, PlayerHomeState>;
   worldItems: WorldItemInstance[];
 
   rankIndex: number;
@@ -251,6 +263,13 @@ export type InteractTarget =
   | { type: 'ride_vehicle'; vehicleId: VehicleId; label: string; isMissionAction?: boolean }
   | { type: 'animal'; animalId: AnimalId; label: string; isMissionAction?: boolean }
   | { type: 'interior_npc'; npcId: 'teacher' | 'shopkeeper'; label: string; isMissionAction?: boolean }
+  | {
+      type: 'family_npc';
+      memberId: FamilyMemberId;
+      npcName: string;
+      label: string;
+      isMissionAction?: boolean;
+    }
   | { type: 'roaming_npc'; npcId: string; npcName: string; label: string; isMissionAction?: boolean };
 
 export interface LearningCardData {

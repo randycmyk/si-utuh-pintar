@@ -2152,32 +2152,69 @@ export function renderMinimapScene(
 
   if (currentZone !== 'outside') {
     const room = INTERIOR_ROOMS[currentZone];
-    const sx = mw / INTERIOR_W;
-    const sy = mh / INTERIOR_H;
+    const sx = mw / room.width;
+    const sy = mh / room.height;
     mCtx.fillStyle = room.wallColor;
     mCtx.fillRect(0, 0, mw, mh);
     mCtx.fillStyle = room.floorPrimary;
-    mCtx.fillRect(4, 12, mw - 8, mh - 16);
+    mCtx.fillRect(3, 6, mw - 6, mh - 10);
 
-    // Furniture blocks
-    mCtx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+    // Room floor zones (Front Porch wood, Garage concrete, room carpets)
+    if (room.zoneSurfaces) {
+      room.zoneSurfaces.forEach((z) => {
+        mCtx.fillStyle = z.color;
+        mCtx.fillRect(z.x * sx, z.y * sy, Math.max(4, z.w * sx), Math.max(4, z.h * sy));
+      });
+    }
+
+    // Furniture & garage vehicles
+    mCtx.fillStyle = 'rgba(15, 23, 42, 0.52)';
     room.furniture.forEach((f) => {
-      mCtx.fillRect(f.x * sx, f.y * sy, Math.max(4, f.w * sx), Math.max(4, f.h * sy));
+      mCtx.fillRect(f.x * sx, f.y * sy, Math.max(3, f.w * sx), Math.max(3, f.h * sy));
     });
 
-    // Exit Door
-    mCtx.fillStyle = '#10B981';
-    mCtx.fillRect(room.exitX * sx - 7, room.exitY * sy - 3, 14, 6);
+    // Multi-room cutaway interior partition walls
+    if (room.partitionWalls) {
+      mCtx.fillStyle = '#78350F';
+      room.partitionWalls.forEach((pw) => {
+        mCtx.fillRect(pw.x * sx, pw.y * sy, Math.max(1.8, pw.w * sx), Math.max(1.8, pw.h * sy));
+      });
+    }
 
-    // Indoor NPC
+    // Main Exit Door
+    mCtx.fillStyle = '#10B981';
+    mCtx.fillRect(room.exitX * sx - 6, room.exitY * sy - 2.5, 12, 5);
+
+    // Secondary Exits (e.g., Connected Garage Exit Door)
+    if (room.secondaryExits) {
+      mCtx.fillStyle = '#0EA5E9';
+      room.secondaryExits.forEach((se) => {
+        mCtx.fillRect(se.x * sx - 7, se.y * sy - 2.5, 14, 5);
+      });
+    }
+
+    // Indoor NPC (Teacher / Shopkeeper)
     if (room.npc) {
       mCtx.fillStyle = '#FACC15';
       mCtx.beginPath();
-      mCtx.arc(room.npc.x * sx, room.npc.y * sy, 3.8, 0, Math.PI * 2);
+      mCtx.arc(room.npc.x * sx, room.npc.y * sy, 3.6, 0, Math.PI * 2);
       mCtx.fill();
     }
 
-    // Active Mission Radar Wave inside building (e.g., Wrench, Blue Book, Ms. Clara, Exit)
+    // Family Members (Papa in Creative Studio, Mama on Living Room Sofa)
+    if (room.familyMembers) {
+      room.familyMembers.forEach((fm) => {
+        mCtx.fillStyle = fm.id === 'dad' ? '#60A5FA' : '#F472B6';
+        mCtx.strokeStyle = '#FFFFFF';
+        mCtx.lineWidth = 1;
+        mCtx.beginPath();
+        mCtx.arc(fm.x * sx, fm.y * sy, 3.2, 0, Math.PI * 2);
+        mCtx.fill();
+        mCtx.stroke();
+      });
+    }
+
+    // Active Mission Radar Wave inside building (e.g., Wrench in Garage, Blue Book, Ms. Clara, Exit)
     if (activeMissionTarget && activeMissionTarget.zone === currentZone) {
       drawMissionRadar(activeMissionTarget.x * sx, activeMissionTarget.y * sy);
     }
@@ -2187,7 +2224,7 @@ export function renderMinimapScene(
     mCtx.strokeStyle = '#FFFFFF';
     mCtx.lineWidth = 1.5;
     mCtx.beginPath();
-    mCtx.arc(player.x * sx, player.y * sy, 4, 0, Math.PI * 2);
+    mCtx.arc(player.x * sx, player.y * sy, 3.5, 0, Math.PI * 2);
     mCtx.fill();
     mCtx.stroke();
     return;

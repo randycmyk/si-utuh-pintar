@@ -28,6 +28,7 @@ import {
   ANIMALS_META,
   CARRY_ITEMS,
   getBuildingById,
+  getHomeFamilySession,
   getRoamingNpcSession,
   INTERIOR_ROOMS,
   VEHICLES,
@@ -52,13 +53,17 @@ import {
 import { AudioMgr, VoiceMgr } from './utils/audio';
 import { applyCoinMultiplier, computeActiveBuffs } from './utils/buffs';
 import {
+  formatPlayerText,
   getInputMode,
   getInputModeLabel,
   getLocalPlayer,
+  getLocalPlayerHome,
   getTodayStr,
   hasSavedProgress,
   loadState,
   pickupWorldItemForPlayer,
+  recordFamilyTalk,
+  recordPlayerHomeVisit,
   releaseHeldItemForPlayer,
   resetSavedState,
   saveState,
@@ -81,6 +86,8 @@ export default function App() {
   const [worldQuestsOpen, setWorldQuestsOpen] = useState(false);
   const [learningCard, setLearningCard] = useState<LearningCardData | null>(null);
   const [activeNpcChat, setActiveNpcChat] = useState<NpcChatSession | null>(null);
+  const activeNpcChatRef = useRef<NpcChatSession | null>(null);
+  activeNpcChatRef.current = activeNpcChat;
   const [exitSummaryOpen, setExitSummaryOpen] = useState(false);
   const [newGameConfirmOpen, setNewGameConfirmOpen] = useState(false);
   const [backConfirmOpen, setBackConfirmOpen] = useState(false);
@@ -363,8 +370,43 @@ export default function App() {
   );
 
   const handleCompleteNpcExchange = useCallback((): number => {
-    const today = getTodayStr();
     const curr = gameStateRef.current;
+    const chatSession = activeNpcChatRef.current;
+    const isHomeFamilyChat =
+      chatSession?.npcId === 'home_dad' || chatSession?.npcId === 'home_mom';
+
+    if (isHomeFamilyChat) {
+      const home = getLocalPlayerHome(curr);
+      const currentVisit = Math.max(1, home.homeVisitCount);
+      if (home.lastHomeBonusVisit >= currentVisit) {
+        return 0;
+      }
+      const bonus = 5;
+      setGameState((prev) => {
+        const prevHome = getLocalPlayerHome(prev);
+        const visitNum = Math.max(1, prevHome.homeVisitCount);
+        if (prevHome.lastHomeBonusVisit >= visitNum) return prev;
+        return {
+          ...prev,
+          coins: prev.coins + bonus,
+          playerHomes: {
+            ...prev.playerHomes,
+            [prev.localPlayerId]: {
+              ...prevHome,
+              lastHomeBonusVisit: visitNum,
+            },
+          },
+        };
+      });
+      setSessionCoinsEarned((prev) => prev + bonus);
+      flashAutoSaved();
+      AudioMgr.playSFX('coin');
+      worldRef.current?.spawnBurst('player', '#F472B6', 18);
+      showToast('Bonus Obrolan Keluarga di Rumah: +5 LexBux!', 2800);
+      return bonus;
+    }
+
+    const today = getTodayStr();
     if (curr.lastNpcChatBonusDate === today) {
       return 0;
     }
@@ -543,6 +585,9 @@ export default function App() {
       if (target.type === 'enter_building') {
         const building = getBuildingById(target.zone);
         const room = INTERIOR_ROOMS[target.zone];
+        const isHouse = target.zone === 'house';
+        const nextHomeVisitCount = isHouse ? getLocalPlayerHome(curr).homeVisitCount + 1 : 0;
+
         setGameState((prev) => {
           const prevPlayer = getLocalPlayer(prev);
           const nextVehicles = { ...prev.vehiclePositions };
@@ -552,7 +597,7 @@ export default function App() {
               y: building.spawnOutsideY + 10,
             };
           }
-          return withUpdatedPlayer(
+          const updated = withUpdatedPlayer(
             {
               ...prev,
               outsideX: building.spawnOutsideX,
@@ -567,16 +612,31 @@ export default function App() {
               ridingVehicle: null,
             },
           );
+          return isHouse ? recordPlayerHomeVisit(updated, prev.localPlayerId) : updated;
         });
-        showToast(`Masuk ke ${building.nameEn} (${building.nameId})!`);
-        VoiceMgr.speak(`Welcome inside ${building.nameEn}!`, 'en-US', {
-          interrupt: true,
-          voiceProfile: 'robot',
-        });
+
+        if (isHouse) {
+          showToast(
+            `Selamat datang di Rumah ${playerName}! (Pulang #${nextHomeVisitCount} · Sapa Papa & Mama!)`,
+            3400,
+          );
+          VoiceMgr.speak(
+            `Welcome home, ${playerName}! Papa is in his creative studio and Mama is relaxing in the living room!`,
+            'en-US',
+            { interrupt: true, voiceProfile: 'robot' },
+          );
+        } else {
+          showToast(`Masuk ke ${building.nameEn} (${building.nameId})!`);
+          VoiceMgr.speak(`Welcome inside ${building.nameEn}!`, 'en-US', {
+            interrupt: true,
+            voiceProfile: 'robot',
+          });
+        }
         return;
       }
 
       if (target.type === 'exit_building') {
+        const activeRegion = getRegionById(curr.currentRegion);
         setGameState((prev) =>
           withUpdatedPlayer(prev, prev.localPlayerId, {
             currentZone: 'outside',
@@ -584,7 +644,7 @@ export default function App() {
             y: prev.outsideY,
           }),
         );
-        showToast('Keluar ke Spawn Island!');
+        showToast(`Keluar ke ${activeRegion.name}!`);
         return;
       }
 
@@ -593,16 +653,22 @@ export default function App() {
         const room = INTERIOR_ROOMS[lp.currentZone];
         const furn = room.furniture.find((f) => f.id === target.furnitureId);
         if (!furn) return;
+        const sentEn = formatPlayerText(furn.sentenceEn, playerName);
+        const sentId = formatPlayerText(furn.sentenceId, playerName);
+        const badgeLabel =
+          lp.currentZone === 'house' && furn.roomLabel
+            ? `${playerName}'s Home · ${furn.roomLabel}`
+            : formatPlayerText(room.titleEn, playerName);
         setLearningCard({
           category: 'Furniture',
           titleEn: furn.nameEn,
           titleId: furn.nameId,
-          sentenceEn: furn.sentenceEn,
-          sentenceId: furn.sentenceId,
-          badge: room.titleEn,
+          sentenceEn: sentEn,
+          sentenceId: sentId,
+          badge: badgeLabel,
           voiceProfile: 'robot',
         });
-        VoiceMgr.speak(`${furn.nameEn}. ${furn.sentenceEn}`, 'en-US', {
+        VoiceMgr.speak(`${furn.nameEn}. ${sentEn}`, 'en-US', {
           interrupt: true,
           voiceProfile: 'robot',
         });
@@ -727,6 +793,30 @@ export default function App() {
           setShopOpen(true);
           return;
         }
+      }
+
+      if (target.type === 'family_npc') {
+        const home = getLocalPlayerHome(curr);
+        const visitNum = Math.max(1, home.homeVisitCount);
+        const prevTalkCount =
+          target.memberId === 'dad' ? home.dadTalkCount : home.momTalkCount;
+        const { profile, conversation, regionTag } = getHomeFamilySession(
+          target.memberId,
+          visitNum,
+          prevTalkCount,
+          curr.currentRegion,
+          playerName,
+        );
+        const nextTalkCount = prevTalkCount + 1;
+        setGameState((prev) => recordFamilyTalk(prev, prev.localPlayerId, target.memberId));
+        setActiveNpcChat({
+          npcId: profile.id,
+          profile,
+          conversation,
+          meetingNumber: nextTalkCount,
+          regionTag,
+        });
+        return;
       }
 
       if (target.type === 'roaming_npc') {

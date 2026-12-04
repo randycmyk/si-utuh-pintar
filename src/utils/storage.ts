@@ -2,8 +2,8 @@ import { computeUnlockedRegions, VALID_REGION_IDS } from '../data/regions';
 import {
   CARRY_ITEMS,
   defaultVehiclePositions,
-  INTERIOR_H,
-  INTERIOR_W,
+  getInteriorDimensions,
+  INTERIOR_ROOMS,
   VEHICLES,
   WORLD_ITEM_SPAWNS,
   WORLD_QUESTS,
@@ -12,8 +12,10 @@ import { gameToWorld, isInsideOrganicIsland } from '../three/terrain';
 import {
   CarryItemId,
   EquippedLoadout,
+  FamilyMemberId,
   InputMode,
   PersistedGameState,
+  PlayerHomeState,
   PlayerId,
   PlayerRecord,
   STORAGE_KEY,
@@ -61,6 +63,63 @@ export function formatPlayerText(text: string, displayName: string): string {
   const clean = displayName.trim() || DEFAULT_PLAYER_DISPLAY_NAME;
   if (clean === DEFAULT_PLAYER_DISPLAY_NAME) return text;
   return text.replace(/\bKenzo\b/g, clean);
+}
+
+export function createDefaultPlayerHome(playerId: PlayerId): PlayerHomeState {
+  return {
+    ownerPlayerId: playerId,
+    homeVisitCount: 0,
+    lastVisitedAt: null,
+    dadTalkCount: 0,
+    momTalkCount: 0,
+    lastHomeBonusVisit: 0,
+  };
+}
+
+export function getLocalPlayerHome(state: PersistedGameState): PlayerHomeState {
+  const pid = state.localPlayerId || DEFAULT_LOCAL_PLAYER_ID;
+  return state.playerHomes?.[pid] ?? createDefaultPlayerHome(pid);
+}
+
+export function recordPlayerHomeVisit(
+  state: PersistedGameState,
+  playerId: PlayerId,
+): PersistedGameState {
+  const existing = state.playerHomes?.[playerId] ?? createDefaultPlayerHome(playerId);
+  const nextHome: PlayerHomeState = {
+    ...existing,
+    ownerPlayerId: playerId,
+    homeVisitCount: existing.homeVisitCount + 1,
+    lastVisitedAt: getTodayStr(),
+  };
+  return {
+    ...state,
+    playerHomes: {
+      ...(state.playerHomes ?? {}),
+      [playerId]: nextHome,
+    },
+  };
+}
+
+export function recordFamilyTalk(
+  state: PersistedGameState,
+  playerId: PlayerId,
+  memberId: FamilyMemberId,
+): PersistedGameState {
+  const existing = state.playerHomes?.[playerId] ?? createDefaultPlayerHome(playerId);
+  const nextHome: PlayerHomeState = {
+    ...existing,
+    ownerPlayerId: playerId,
+    dadTalkCount: memberId === 'dad' ? existing.dadTalkCount + 1 : existing.dadTalkCount,
+    momTalkCount: memberId === 'mom' ? existing.momTalkCount + 1 : existing.momTalkCount,
+  };
+  return {
+    ...state,
+    playerHomes: {
+      ...(state.playerHomes ?? {}),
+      [playerId]: nextHome,
+    },
+  };
 }
 
 /**
@@ -265,6 +324,9 @@ export function defaultState(): PersistedGameState {
     players: {
       [localPlayerId]: localPlayer,
     },
+    playerHomes: {
+      [localPlayerId]: createDefaultPlayerHome(localPlayerId),
+    },
     worldItems: createDefaultWorldItems(),
     rankIndex: 0,
     star: 1,
@@ -411,21 +473,23 @@ export function loadState(): PersistedGameState {
         }
       }
     } else {
+      const dims = getInteriorDimensions(st.currentZone);
+      const roomDef = INTERIOR_ROOMS[st.currentZone];
       if (
         typeof st.playerX !== 'number' ||
         !Number.isFinite(st.playerX) ||
-        st.playerX < 30 ||
-        st.playerX > INTERIOR_W - 30
+        st.playerX < 36 ||
+        st.playerX > dims.w - 36
       ) {
-        st.playerX = 320;
+        st.playerX = roomDef.spawnX;
       }
       if (
         typeof st.playerY !== 'number' ||
         !Number.isFinite(st.playerY) ||
         st.playerY < 45 ||
-        st.playerY > INTERIOR_H - 30
+        st.playerY > dims.h - 32
       ) {
-        st.playerY = 340;
+        st.playerY = roomDef.spawnY;
       }
     }
 
@@ -603,6 +667,41 @@ export function loadState(): PersistedGameState {
         ridingVehicle: st.ridingVehicle,
       },
     };
+
+    const rawHomes =
+      parsed?.playerHomes && typeof parsed.playerHomes === 'object'
+        ? (parsed.playerHomes as Record<string, Partial<PlayerHomeState>>)
+        : {};
+    const sanitizedHomes: Record<PlayerId, PlayerHomeState> = {};
+    Object.entries(rawHomes).forEach(([pid, h]) => {
+      if (!h || typeof h !== 'object') return;
+      sanitizedHomes[pid] = {
+        ownerPlayerId: pid,
+        homeVisitCount:
+          typeof h.homeVisitCount === 'number' && Number.isFinite(h.homeVisitCount) && h.homeVisitCount >= 0
+            ? Math.floor(h.homeVisitCount)
+            : 0,
+        lastVisitedAt: typeof h.lastVisitedAt === 'string' ? h.lastVisitedAt : null,
+        dadTalkCount:
+          typeof h.dadTalkCount === 'number' && Number.isFinite(h.dadTalkCount) && h.dadTalkCount >= 0
+            ? Math.floor(h.dadTalkCount)
+            : 0,
+        momTalkCount:
+          typeof h.momTalkCount === 'number' && Number.isFinite(h.momTalkCount) && h.momTalkCount >= 0
+            ? Math.floor(h.momTalkCount)
+            : 0,
+        lastHomeBonusVisit:
+          typeof h.lastHomeBonusVisit === 'number' &&
+          Number.isFinite(h.lastHomeBonusVisit) &&
+          h.lastHomeBonusVisit >= 0
+            ? Math.floor(h.lastHomeBonusVisit)
+            : 0,
+      };
+    });
+    if (!sanitizedHomes[localPlayerId]) {
+      sanitizedHomes[localPlayerId] = createDefaultPlayerHome(localPlayerId);
+    }
+    st.playerHomes = sanitizedHomes;
 
     return st;
   } catch {
