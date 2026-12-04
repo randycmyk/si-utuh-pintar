@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Flame, Map as MapIcon, Play, RotateCcw, Sparkles } from 'lucide-react';
+import { Flame, Map as MapIcon, Play, RotateCcw, ShoppingBag, Sparkles } from 'lucide-react';
 import { drawKenzo, drawUntil } from '../canvas/renderers';
 import { PersistedGameState, RANKS, UNTIL_META } from '../types/game';
-import { getInputMode, getInputModeLabel } from '../utils/storage';
+import { getInputMode, getInputModeLabel, getLocalPlayer } from '../utils/storage';
+import { LobbyAvatar3D } from './LobbyAvatar3D';
 
 const SPLASH_DURATION_MS = 2800;
 const SPLASH_FADE_MS = 420;
@@ -18,6 +19,7 @@ interface SplashScreenProps {
   onRequestNewGame: () => void;
   onOpenEvolutions: () => void;
   onOpenWorldMap: () => void;
+  onOpenShop: () => void;
 }
 
 interface StarParticle {
@@ -58,6 +60,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   onRequestNewGame,
   onOpenEvolutions,
   onOpenWorldMap,
+  onOpenShop,
 }) => {
   const [stage, setStage] = useState<'INTRO' | 'LOBBY'>(() =>
     introSplashShownOnce ? 'LOBBY' : 'INTRO',
@@ -67,7 +70,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
   const skyCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const introCharCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const lobbyCharCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fadingStartedRef = useRef(false);
   const fadeTimerRef = useRef<number | null>(null);
 
@@ -238,54 +240,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
     };
   }, [stage, state.equippedLoadout, state.rankIndex, beginTransitionToLobby]);
 
-  // ==================== STAGE 2: LOBBY LIVE CHARACTER PREVIEW ====================
-  useEffect(() => {
-    if (stage !== 'LOBBY') return;
-    const canvas = lobbyCharCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    let animId = 0;
-    const render = (ts: number) => {
-      const t = ts * 0.001;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      // Soft twilight spotlight behind characters
-      const glow = ctx.createRadialGradient(200, 108, 12, 200, 108, 160);
-      glow.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
-      glow.addColorStop(1, 'rgba(15, 23, 42, 0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      // Blocky Spawn Island pedestal
-      ctx.fillStyle = '#22C55E';
-      ctx.beginPath();
-      ctx.roundRect(44, 144, 312, 20, 9);
-      ctx.fill();
-      ctx.fillStyle = '#78350F';
-      ctx.beginPath();
-      ctx.roundRect(54, 160, 292, 15, 6);
-      ctx.fill();
-
-      // Subtle floating light cubes
-      for (let i = 0; i < 6; i++) {
-        const sx = 54 + i * 58;
-        const sy = 22 + Math.sin(t * 2.1 + i) * 7;
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(250, 204, 21, 0.65)' : 'rgba(56, 189, 248, 0.65)';
-        ctx.fillRect(sx, sy, 5, 5);
-      }
-
-      drawKenzo(ctx, 138, 114, 1.84, t * 2.2, 'down', state.equippedLoadout, null, null, t, false);
-      drawUntil(ctx, 268, 110, 1.86, t, state.rankIndex, t * 3.4, 'down');
-
-      animId = requestAnimationFrame(render);
-    };
-
-    animId = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(animId);
-  }, [stage, state.equippedLoadout, state.rankIndex]);
-
   const rankName = RANKS[Math.min(state.rankIndex, RANKS.length - 1)];
   const untilInfo = UNTIL_META[Math.min(state.rankIndex, UNTIL_META.length - 1)];
   const inputMode = getInputModeLabel(getInputMode(state.rankIndex, state.star));
@@ -389,55 +343,67 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           </div>
         </header>
 
-        {/* MIDDLE SECTION: Single Live Character Preview Card (Kenzo w/ Active Shop Gear + Until Evolution) */}
+        {/* MIDDLE SECTION: Single Live 3D Character Preview Card (Local Player w/ Active Shop Avatar + Until Evolution) */}
         <section
-          aria-label="Pratinjau Karakter Kenzo dan Until"
+          aria-label={`Pratinjau Karakter 3D ${getLocalPlayer(state).displayName} dan Until`}
           className="flex min-h-0 flex-1 flex-col justify-center lg:col-span-6 lg:col-start-1 lg:row-start-2 lg:flex-none"
         >
           <div className="flex max-h-full w-full flex-col overflow-hidden rounded-2xl border border-sky-300/25 bg-slate-900/75 p-2.5 shadow-2xl sm:p-4">
-            <div className="flex min-h-0 flex-1 items-center justify-center">
-              <canvas
-                ref={lobbyCharCanvasRef}
-                width={400}
-                height={186}
-                className="mx-auto block h-auto max-h-[25dvh] min-h-[118px] w-full object-contain lg:max-h-[215px]"
+            <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl bg-[radial-gradient(ellipse_at_center,rgba(56,189,248,0.14)_0%,rgba(15,23,42,0.55)_72%)]">
+              <LobbyAvatar3D
+                loadout={getLocalPlayer(state).avatarAppearance}
+                rankIndex={state.rankIndex}
+                showUntil
+                hideHint
+                className="h-[23dvh] min-h-[124px] max-h-[192px] w-full lg:h-[224px] lg:max-h-[224px]"
               />
+              <span className="pointer-events-none absolute right-2 bottom-1 text-[10px] font-semibold text-sky-200/75">
+                Geser 360°
+              </span>
             </div>
 
             {/* Compact Character Status Metadata */}
-            <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 border-t border-slate-800/85 px-1 pt-1.5 text-[11px] font-semibold text-slate-300 sm:text-xs">
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 border-t border-slate-800/85 px-1 pt-1.5 text-[11px] font-semibold text-slate-300 sm:text-xs">
               <span>
-                Kenzo ·{' '}
+                {getLocalPlayer(state).displayName} ·{' '}
                 <strong className="text-white">
                   {rankName} ★{state.star}
                 </strong>
               </span>
               <span className="text-sky-300">{untilInfo.ver}</span>
               <span className="font-[var(--font-mono)] font-bold text-amber-300 tabular-nums">
-                {state.coins} LexBux
+                {state.coins.toLocaleString('id-ID')} LexBux
               </span>
             </div>
             <p className="mt-0.5 truncate px-1 text-center text-[10.5px] font-medium text-amber-200/90 sm:text-[11px]">
               Skill: {untilInfo.shortSkill}
             </p>
 
-            {/* Quick Action Buttons: World Map & Until Evolutions */}
-            <div className="mt-2 grid grid-cols-2 gap-2">
+            {/* Quick Action Buttons: World Map, LexBux Shop & Until Evolutions */}
+            <div className="mt-2 grid grid-cols-3 gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={onOpenWorldMap}
-                className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-emerald-400/45 bg-emerald-500/15 px-2.5 py-2 text-xs font-bold whitespace-nowrap text-emerald-200 transition-colors hover:bg-emerald-500/25 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-emerald-400"
+                className="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1 rounded-xl border border-emerald-400/45 bg-emerald-500/15 px-2 py-2 text-[11px] font-bold whitespace-nowrap text-emerald-200 transition-colors hover:bg-emerald-500/25 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-emerald-400 sm:text-xs"
               >
                 <MapIcon className="h-3.5 w-3.5 shrink-0" />
-                <span>World Map ({state.unlockedRegions.length}/4)</span>
+                <span>Map ({state.unlockedRegions.length}/4)</span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenShop}
+                className="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1 rounded-xl border border-amber-400/50 bg-amber-500/18 px-2 py-2 text-[11px] font-bold whitespace-nowrap text-amber-200 transition-colors hover:bg-amber-500/28 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-amber-400 sm:text-xs"
+              >
+                <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
+                <span>LexBux Shop</span>
               </button>
               <button
                 type="button"
                 onClick={onOpenEvolutions}
-                className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-sky-400/45 bg-sky-500/15 px-2.5 py-2 text-xs font-bold whitespace-nowrap text-sky-200 transition-colors hover:bg-sky-500/25 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-sky-400"
+                className="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1 rounded-xl border border-sky-400/45 bg-sky-500/15 px-2 py-2 text-[11px] font-bold whitespace-nowrap text-sky-200 transition-colors hover:bg-sky-500/25 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-sky-400 sm:text-xs"
               >
                 <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                <span>Until Evolutions</span>
+                <span>Until</span>
               </button>
             </div>
           </div>

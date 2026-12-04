@@ -15,6 +15,7 @@ import {
 } from '../types/game';
 import { gameToWorld, getWalkableGroundY } from './terrain';
 import { createMissionBadgeTexture, Label3DMeta } from './textures';
+import { getLocalPlayer } from '../utils/storage';
 
 export interface ActiveMissionTarget {
   /** Unique ownerId matching an entity's regular 3D nameplate ownerId (if any) so we avoid duplicate labels */
@@ -84,10 +85,27 @@ function getOfficerBobTarget(missionNPC: NPCEntity): ActiveMissionTarget {
 }
 
 function getPickupTarget(
+  state: PersistedGameState,
   itemId: 'wrench' | 'apple' | 'blue_book',
   zone: ZoneId,
   label: string,
 ): ActiveMissionTarget | null {
+  const worldItem = state.worldItems?.find(
+    (w) => w.itemId === itemId && w.originZone === zone && w.heldByPlayerId === null,
+  );
+  if (worldItem) {
+    return {
+      ownerId: `pickup_${zone}_${itemId}`,
+      label,
+      zone,
+      x: worldItem.originPosition.x,
+      y: worldItem.originPosition.y,
+      headHeight: 1.85,
+      ringRadius: 0.95,
+      actionType: 'pickup_item',
+      matchKey: itemId,
+    };
+  }
   const spawn = WORLD_ITEM_SPAWNS.find((s) => s.itemId === itemId && s.zone === zone);
   if (!spawn) return null;
   return {
@@ -105,7 +123,7 @@ function getPickupTarget(
 
 /**
  * Global Active Mission Target Resolver (works across all 4 Rank Regions, Mission 1..100, and all World Quests):
- * Automatically follows the player's current objective — whether it's an NPC (Officer Bob / Ms. Clara / Luna),
+ * Automatically follows the local player's current objective — whether it's an NPC (Officer Bob / Ms. Clara / Luna),
  * a mission item pickup, a building entrance/exit door, a rideable vehicle, or an animal.
  */
 export function resolveActiveMissionTarget(
@@ -113,17 +131,20 @@ export function resolveActiveMissionTarget(
   missionNPC: NPCEntity,
   animals: AnimalEntity[],
 ): ActiveMissionTarget | null {
+  const localPlayer = getLocalPlayer(state);
+  const heldItem = localPlayer.heldItem;
+  const currentZone = localPlayer.currentZone;
+  const ridingVehicle = localPlayer.ridingVehicle;
   const done = (id: string) => state.completedWorldQuests.includes(id as never);
 
   // 1. Active in-hand / active-vehicle World Quest step takes immediate contextual priority
-  //    (so if Kenzo picked up the Wrench, Apple, Blue Book, or boarded the Bicycle/Boat, the golden beacon guides him to finish it!)
-  if (state.heldItem === 'wrench' && !done('wrench_to_bob')) {
-    if (state.currentZone !== 'outside') return getExitDoorTarget(state.currentZone);
+  if (heldItem === 'wrench' && !done('wrench_to_bob')) {
+    if (currentZone !== 'outside') return getExitDoorTarget(currentZone);
     return getOfficerBobTarget(missionNPC);
   }
 
-  if (state.heldItem === 'apple' && !done('apple_to_teacher')) {
-    if (state.currentZone === 'school') {
+  if (heldItem === 'apple' && !done('apple_to_teacher')) {
+    if (currentZone === 'school') {
       const teacher = INTERIOR_ROOMS.school.npc!;
       return {
         ownerId: 'npc_teacher',
@@ -137,12 +158,12 @@ export function resolveActiveMissionTarget(
         matchKey: 'teacher',
       };
     }
-    if (state.currentZone !== 'outside') return getExitDoorTarget(state.currentZone);
+    if (currentZone !== 'outside') return getExitDoorTarget(currentZone);
     return getBuildingDoorTarget('school', 'Smart School (Ms. Clara)');
   }
 
-  if (state.heldItem === 'blue_book' && !done('book_to_market')) {
-    if (state.currentZone === 'market') {
+  if (heldItem === 'blue_book' && !done('book_to_market')) {
+    if (currentZone === 'market') {
       const luna = INTERIOR_ROOMS.market.npc!;
       return {
         ownerId: 'npc_shopkeeper',
@@ -156,12 +177,12 @@ export function resolveActiveMissionTarget(
         matchKey: 'shopkeeper',
       };
     }
-    if (state.currentZone !== 'outside') return getExitDoorTarget(state.currentZone);
+    if (currentZone !== 'outside') return getExitDoorTarget(currentZone);
     return getBuildingDoorTarget('market', 'Town Market (Luna)');
   }
 
-  if (state.heldItem === 'apple' && !done('feed_horse_apple')) {
-    if (state.currentZone !== 'outside') return getExitDoorTarget(state.currentZone);
+  if (heldItem === 'apple' && !done('feed_horse_apple')) {
+    if (currentZone !== 'outside') return getExitDoorTarget(currentZone);
     const horse = animals.find((a) => a.id === 'horse');
     if (horse) {
       return {
@@ -178,11 +199,11 @@ export function resolveActiveMissionTarget(
     }
   }
 
-  if (state.currentZone === 'outside' && state.ridingVehicle === 'bicycle' && !done('bike_to_school')) {
+  if (currentZone === 'outside' && ridingVehicle === 'bicycle' && !done('bike_to_school')) {
     return getBuildingDoorTarget('school', 'Smart School');
   }
 
-  if (state.currentZone === 'outside' && state.ridingVehicle === 'boat' && !done('boat_to_east_island')) {
+  if (currentZone === 'outside' && ridingVehicle === 'boat' && !done('boat_to_east_island')) {
     return {
       ownerId: 'pier_east',
       label: 'East Island Pier',
@@ -196,59 +217,58 @@ export function resolveActiveMissionTarget(
     };
   }
 
-  // 2. If Kenzo is currently inside a building that contains an active World Quest item pickup, point directly to it!
-  if (state.currentZone === 'house' && !done('wrench_to_bob') && state.heldItem !== 'wrench') {
-    const t = getPickupTarget('wrench', 'house', 'Wrench');
+  // 2. If local player is currently inside a building that contains an active World Quest item pickup, point directly to it!
+  if (currentZone === 'house' && !done('wrench_to_bob') && heldItem !== 'wrench') {
+    const t = getPickupTarget(state, 'wrench', 'house', 'Wrench');
     if (t) return t;
   }
-  if (state.currentZone === 'school' && !done('book_to_market') && state.heldItem !== 'blue_book') {
-    const t = getPickupTarget('blue_book', 'school', 'Blue Book');
+  if (currentZone === 'school' && !done('book_to_market') && heldItem !== 'blue_book') {
+    const t = getPickupTarget(state, 'blue_book', 'school', 'Blue Book');
     if (t) return t;
   }
   if (
-    state.currentZone === 'market' &&
+    currentZone === 'market' &&
     (!done('apple_to_teacher') || !done('feed_horse_apple')) &&
-    state.heldItem !== 'apple'
+    heldItem !== 'apple'
   ) {
-    const t = getPickupTarget('apple', 'market', 'Apple');
+    const t = getPickupTarget(state, 'apple', 'market', 'Apple');
     if (t) return t;
   }
 
   // 3. Main English Curriculum Mission (Officer Bob — active across ALL 4 Rank Regions from Mission 1 to 100!)
   if (state.dailyCount < 10) {
-    if (state.currentZone !== 'outside') {
-      return getExitDoorTarget(state.currentZone);
+    if (currentZone !== 'outside') {
+      return getExitDoorTarget(currentZone);
     }
     return getOfficerBobTarget(missionNPC);
   }
 
-  // 4. After Daily 10/10 Main Missions are complete, seamlessly guide Kenzo through remaining World Quests!
+  // 4. After Daily 10/10 Main Missions are complete, seamlessly guide local player through remaining World Quests!
   const nextQuest = WORLD_QUESTS.find((q) => !done(q.id));
   if (!nextQuest) {
-    // All daily missions & world quests done — still gently mark Officer Bob for free replay
-    return state.currentZone === 'outside' ? getOfficerBobTarget(missionNPC) : null;
+    return currentZone === 'outside' ? getOfficerBobTarget(missionNPC) : null;
   }
 
   if (nextQuest.id === 'wrench_to_bob') {
-    if (state.currentZone === 'house') {
-      return getPickupTarget('wrench', 'house', 'Wrench');
+    if (currentZone === 'house') {
+      return getPickupTarget(state, 'wrench', 'house', 'Wrench');
     }
-    return state.currentZone === 'outside'
-      ? getBuildingDoorTarget('house', "Kenzo's House")
-      : getExitDoorTarget(state.currentZone);
+    return currentZone === 'outside'
+      ? getBuildingDoorTarget('house', `${localPlayer.displayName}'s House`)
+      : getExitDoorTarget(currentZone);
   }
 
   if (nextQuest.id === 'apple_to_teacher') {
-    if (state.currentZone === 'market') {
-      return getPickupTarget('apple', 'market', 'Apple');
+    if (currentZone === 'market') {
+      return getPickupTarget(state, 'apple', 'market', 'Apple');
     }
-    return state.currentZone === 'outside'
+    return currentZone === 'outside'
       ? getBuildingDoorTarget('market', 'Town Market')
-      : getExitDoorTarget(state.currentZone);
+      : getExitDoorTarget(currentZone);
   }
 
   if (nextQuest.id === 'bike_to_school') {
-    if (state.currentZone !== 'outside') return getExitDoorTarget(state.currentZone);
+    if (currentZone !== 'outside') return getExitDoorTarget(currentZone);
     return {
       ownerId: 'vehicle_bicycle',
       label: 'Bicycle',
@@ -263,7 +283,7 @@ export function resolveActiveMissionTarget(
   }
 
   if (nextQuest.id === 'boat_to_east_island') {
-    if (state.currentZone !== 'outside') return getExitDoorTarget(state.currentZone);
+    if (currentZone !== 'outside') return getExitDoorTarget(currentZone);
     return {
       ownerId: 'vehicle_boat',
       label: 'Wooden Boat',
@@ -278,17 +298,17 @@ export function resolveActiveMissionTarget(
   }
 
   if (nextQuest.id === 'feed_horse_apple') {
-    if (state.currentZone !== 'outside') return getExitDoorTarget(state.currentZone);
-    return getPickupTarget('apple', 'outside', 'Apple');
+    if (currentZone !== 'outside') return getExitDoorTarget(currentZone);
+    return getPickupTarget(state, 'apple', 'outside', 'Apple');
   }
 
   if (nextQuest.id === 'book_to_market') {
-    if (state.currentZone === 'school') {
-      return getPickupTarget('blue_book', 'school', 'Blue Book');
+    if (currentZone === 'school') {
+      return getPickupTarget(state, 'blue_book', 'school', 'Blue Book');
     }
-    return state.currentZone === 'outside'
+    return currentZone === 'outside'
       ? getBuildingDoorTarget('school', 'Smart School')
-      : getExitDoorTarget(state.currentZone);
+      : getExitDoorTarget(currentZone);
   }
 
   return null;
@@ -303,11 +323,15 @@ export function isTargetMissionAction(
   activeMission: ActiveMissionTarget | null,
   state: PersistedGameState,
 ): boolean {
+  const localPlayer = getLocalPlayer(state);
+  const heldItem = localPlayer.heldItem;
+  const currentZone = localPlayer.currentZone;
+
   // Officer Bob is always a main mission NPC whenever daily missions are open OR delivering wrench
   if (target.type === 'mission_npc') {
     return (
       state.dailyCount < 10 ||
-      (state.heldItem === 'wrench' && !state.completedWorldQuests.includes('wrench_to_bob'))
+      (heldItem === 'wrench' && !state.completedWorldQuests.includes('wrench_to_bob'))
     );
   }
 
@@ -315,10 +339,10 @@ export function isTargetMissionAction(
   if (
     target.type === 'interior_npc' &&
     ((target.npcId === 'teacher' &&
-      state.heldItem === 'apple' &&
+      heldItem === 'apple' &&
       !state.completedWorldQuests.includes('apple_to_teacher')) ||
       (target.npcId === 'shopkeeper' &&
-        state.heldItem === 'blue_book' &&
+        heldItem === 'blue_book' &&
         !state.completedWorldQuests.includes('book_to_market')))
   ) {
     return true;
@@ -327,14 +351,14 @@ export function isTargetMissionAction(
   if (
     target.type === 'animal' &&
     target.animalId === 'horse' &&
-    state.heldItem === 'apple' &&
+    heldItem === 'apple' &&
     !state.completedWorldQuests.includes('feed_horse_apple')
   ) {
     return true;
   }
 
   // Match directly against the currently active 3D Mission Beacon target!
-  if (!activeMission || activeMission.zone !== state.currentZone) return false;
+  if (!activeMission || activeMission.zone !== currentZone) return false;
   if (target.type !== activeMission.actionType) return false;
 
   if (target.type === 'enter_building') return target.zone === activeMission.matchKey;

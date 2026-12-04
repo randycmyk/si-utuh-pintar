@@ -188,6 +188,8 @@ class AudioManager {
   }
 }
 
+export type VoiceProfileId = 'female' | 'adult_male' | 'robot' | 'kenzo' | 'default';
+
 export interface SpeakOptions {
   /**
    * Only set to true when the user explicitly requests interruption
@@ -195,6 +197,10 @@ export interface SpeakOptions {
    * so ongoing praise/feedback is never cut off.
    */
   interrupt?: boolean;
+  /**
+   * Character voice persona tuning (browser voice selection, pitch & rate).
+   */
+  voiceProfile?: VoiceProfileId;
   /**
    * Invoked once after the utterance finishes (utterance.onend + postEndDelayMs)
    * or when the safety fallback timer elapses. Not invoked if aborted via stop().
@@ -204,6 +210,44 @@ export interface SpeakOptions {
   postEndDelayMs?: number;
   /** Maximum safety timeout in ms in case browser TTS is muted, unsupported, or stalls. Default: 4500. */
   fallbackTimeoutMs?: number;
+}
+
+const FEMALE_VOICE_RE =
+  /female|woman|samantha|victoria|karen|tessa|moira|fiona|zira|jenny|aria|sara|emma|sonia|libby|natasha|kate|ava|allison|susan|heera|hazel|google uk english female/i;
+const MALE_VOICE_RE =
+  /\bmale\b|man\b|daniel|alex|fred|david|mark|guy|ryan|andrew|brian|george|thomas|oliver|arthur|aaron|james|richard|rishi|google uk english male/i;
+
+function pickVoiceForProfile(
+  voices: SpeechSynthesisVoice[],
+  lang: 'en-US' | 'id-ID',
+  profile: VoiceProfileId,
+): SpeechSynthesisVoice | undefined {
+  if (!voices.length) return undefined;
+  const prefix = lang.slice(0, 2).toLowerCase();
+  const langVoices = voices.filter((v) => v.lang.toLowerCase().startsWith(prefix));
+  const pool = langVoices.length > 0 ? langVoices : voices;
+
+  if (profile === 'female') {
+    const fem = pool.find((v) => FEMALE_VOICE_RE.test(v.name) && !/\bmale\b/i.test(v.name));
+    if (fem) return fem;
+  } else if (profile === 'adult_male') {
+    const male = pool.find((v) => MALE_VOICE_RE.test(v.name) && !/female/i.test(v.name));
+    if (male) return male;
+  } else if (profile === 'kenzo') {
+    // Prefer a clean US English voice distinct from deep male voices
+    const youth = pool.find(
+      (v) =>
+        /en[-_]us/i.test(v.lang) &&
+        !MALE_VOICE_RE.test(v.name) &&
+        !/google uk english female/i.test(v.name),
+    );
+    if (youth) return youth;
+  } else if (profile === 'robot') {
+    const crisp = pool.find((v) => /google us english|en[-_]us/i.test(`${v.name} ${v.lang}`));
+    if (crisp) return crisp;
+  }
+
+  return pool.find((v) => v.lang.toLowerCase() === lang.toLowerCase()) ?? pool[0];
 }
 
 class VoiceManager {
@@ -229,6 +273,7 @@ class VoiceManager {
   ): () => void {
     const {
       interrupt = false,
+      voiceProfile = 'default',
       onComplete,
       postEndDelayMs = 0,
       fallbackTimeoutMs = 4500,
@@ -309,15 +354,27 @@ class VoiceManager {
     try {
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = lang;
-      utter.rate = lang.startsWith('en') ? 0.92 : 0.98;
-      utter.pitch = lang.startsWith('en') ? 1.05 : 1.1;
+
+      if (voiceProfile === 'female') {
+        utter.pitch = 1.32;
+        utter.rate = 0.98;
+      } else if (voiceProfile === 'adult_male') {
+        utter.pitch = 0.82;
+        utter.rate = 0.94;
+      } else if (voiceProfile === 'robot') {
+        utter.pitch = 1.15;
+        utter.rate = 1.08;
+      } else if (voiceProfile === 'kenzo') {
+        utter.pitch = 1.18;
+        utter.rate = 1.0;
+      } else {
+        utter.rate = lang.startsWith('en') ? 0.92 : 0.98;
+        utter.pitch = lang.startsWith('en') ? 1.05 : 1.1;
+      }
 
       const voices = window.speechSynthesis.getVoices();
-      if (voices && voices.length) {
-        const prefix = lang.slice(0, 2).toLowerCase();
-        const match = voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
-        if (match) utter.voice = match;
-      }
+      const match = pickVoiceForProfile(voices, lang, voiceProfile);
+      if (match) utter.voice = match;
 
       // Retain reference until utterance ends to prevent Chromium GC from dropping onend
       this.activeUtterances.add(utter);

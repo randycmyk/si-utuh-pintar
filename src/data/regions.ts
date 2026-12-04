@@ -49,8 +49,8 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
     badgeColor: '#34D399',
     skyColor: '#38BDF8',
     fogColor: '#7DD3FC',
-    spawnX: 420,
-    spawnY: 560,
+    spawnX: 960,
+    spawnY: 2160,
   },
   {
     id: 'emerald_river',
@@ -69,8 +69,8 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
     badgeColor: '#2DD4BF',
     skyColor: '#22D3EE',
     fogColor: '#67E8F9',
-    spawnX: 830,
-    spawnY: 750,
+    spawnX: 1960,
+    spawnY: 1800,
   },
   {
     id: 'metro_town',
@@ -89,8 +89,8 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
     badgeColor: '#60A5FA',
     skyColor: '#60A5FA',
     fogColor: '#93C5FD',
-    spawnX: 495,
-    spawnY: 420,
+    spawnX: 1600,
+    spawnY: 920,
   },
   {
     id: 'sky_citadel',
@@ -109,8 +109,8 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
     badgeColor: '#FACC15',
     skyColor: '#818CF8',
     fogColor: '#A5B4FC',
-    spawnX: 785,
-    spawnY: 550,
+    spawnX: 2460,
+    spawnY: 1780,
   },
 ];
 

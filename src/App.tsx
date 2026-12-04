@@ -8,6 +8,8 @@ import {
   ExitSummaryModal,
   LearningCardModal,
   NewGameConfirmModal,
+  NpcChatModal,
+  NpcChatSession,
   PauseModal,
   ShopModal,
   WorldQuestsModal,
@@ -26,6 +28,7 @@ import {
   ANIMALS_META,
   CARRY_ITEMS,
   getBuildingById,
+  getRoamingNpcSession,
   INTERIOR_ROOMS,
   VEHICLES,
   WORLD_QUESTS,
@@ -51,11 +54,15 @@ import { applyCoinMultiplier, computeActiveBuffs } from './utils/buffs';
 import {
   getInputMode,
   getInputModeLabel,
+  getLocalPlayer,
   getTodayStr,
   hasSavedProgress,
   loadState,
+  pickupWorldItemForPlayer,
+  releaseHeldItemForPlayer,
   resetSavedState,
   saveState,
+  withUpdatedPlayer,
 } from './utils/storage';
 
 const HISTORY_GUARD_STATE = { siUtuhPintarGuard: true };
@@ -73,6 +80,7 @@ export default function App() {
   const [worldMapOpen, setWorldMapOpen] = useState(false);
   const [worldQuestsOpen, setWorldQuestsOpen] = useState(false);
   const [learningCard, setLearningCard] = useState<LearningCardData | null>(null);
+  const [activeNpcChat, setActiveNpcChat] = useState<NpcChatSession | null>(null);
   const [exitSummaryOpen, setExitSummaryOpen] = useState(false);
   const [newGameConfirmOpen, setNewGameConfirmOpen] = useState(false);
   const [backConfirmOpen, setBackConfirmOpen] = useState(false);
@@ -92,9 +100,11 @@ export default function App() {
   const minimapRef = useRef<HTMLCanvasElement | null>(null);
   const worldRef = useRef<WorldViewportHandle | null>(null);
 
+  const localPlayer = getLocalPlayer(gameState);
+
   const activeBuffs = useMemo(
-    () => computeActiveBuffs(gameState.equippedLoadout, gameState.rankIndex),
-    [gameState.equippedLoadout, gameState.rankIndex],
+    () => computeActiveBuffs(localPlayer.avatarAppearance, gameState.rankIndex),
+    [localPlayer.avatarAppearance, gameState.rankIndex],
   );
 
   const isWorldPaused =
@@ -104,6 +114,7 @@ export default function App() {
     worldMapOpen ||
     worldQuestsOpen ||
     learningCard !== null ||
+    activeNpcChat !== null ||
     exitSummaryOpen ||
     backConfirmOpen ||
     celebration !== null;
@@ -142,19 +153,25 @@ export default function App() {
     const livePos = worldRef.current?.getPlayerPosition();
     const curr = gameStateRef.current;
     if (!livePos) return curr;
+    const lp = getLocalPlayer(curr);
     const nextVehicles =
-      curr.ridingVehicle && curr.currentZone === 'outside'
+      lp.ridingVehicle && lp.currentZone === 'outside'
         ? {
             ...curr.vehiclePositions,
-            [curr.ridingVehicle]: { x: livePos.x, y: livePos.y },
+            [lp.ridingVehicle]: { x: livePos.x, y: livePos.y },
           }
         : curr.vehiclePositions;
-    return {
-      ...curr,
-      playerX: livePos.x,
-      playerY: livePos.y,
-      vehiclePositions: nextVehicles,
-    };
+    return withUpdatedPlayer(
+      {
+        ...curr,
+        vehiclePositions: nextVehicles,
+      },
+      curr.localPlayerId,
+      {
+        x: livePos.x,
+        y: livePos.y,
+      },
+    );
   }, []);
 
   const flushSaveNow = useCallback(
@@ -172,7 +189,7 @@ export default function App() {
     [buildSnapshotWithLivePos, flashAutoSaved],
   );
 
-  // Real-time Auto-Save whenever any part of gameState changes
+  // Silent background Auto-Save whenever gameState changes (no HUD toast spam when moving joystick)
   useEffect(() => {
     if (isFirstMountRef.current) {
       isFirstMountRef.current = false;
@@ -181,11 +198,8 @@ export default function App() {
     const saved = saveState(gameState);
     if (saved) {
       setHasSavedData(true);
-      if (screenRef.current === 'PLAYING') {
-        flashAutoSaved();
-      }
     }
-  }, [gameState, flashAutoSaved]);
+  }, [gameState]);
 
   // Mobile Back button history trap + beforeunload / backgrounding auto-save protection
   useEffect(() => {
@@ -197,11 +211,14 @@ export default function App() {
         // Ignore history push restrictions
       }
       const snapshot = flushSaveNow(true);
-      setGameState((prev) =>
-        prev.playerX === snapshot.playerX && prev.playerY === snapshot.playerY
-          ? prev
-          : { ...prev, playerX: snapshot.playerX, playerY: snapshot.playerY },
-      );
+      setGameState((prev) => {
+        const prevLocal = getLocalPlayer(prev);
+        if (prevLocal.x === snapshot.playerX && prevLocal.y === snapshot.playerY) return prev;
+        return withUpdatedPlayer(prev, prev.localPlayerId, {
+          x: snapshot.playerX,
+          y: snapshot.playerY,
+        });
+      });
       setBackConfirmOpen(true);
     };
 
@@ -262,8 +279,9 @@ export default function App() {
 
   const handlePositionChange = useCallback((x: number, y: number) => {
     setGameState((prev) => {
-      if (prev.playerX === x && prev.playerY === y) return prev;
-      return { ...prev, playerX: x, playerY: y };
+      const lp = getLocalPlayer(prev);
+      if (lp.x === x && lp.y === y) return prev;
+      return withUpdatedPlayer(prev, prev.localPlayerId, { x, y });
     });
   }, []);
 
@@ -288,58 +306,120 @@ export default function App() {
       const quest = WORLD_QUESTS.find((q) => q.id === questId);
       if (!quest) return false;
 
+      const playerName = getLocalPlayer(curr).displayName;
       const reward = applyCoinMultiplier(quest.rewardCoins, activeBuffs.coinBonusPct);
       setGameState((prev) => {
         if (prev.completedWorldQuests.includes(questId)) return prev;
-        return {
+        const baseNext: PersistedGameState = {
           ...prev,
           completedWorldQuests: [...prev.completedWorldQuests, questId],
           coins: prev.coins + reward,
-          heldItem: consumeHeldItem ? null : prev.heldItem,
         };
+        if (consumeHeldItem) {
+          return releaseHeldItemForPlayer(baseNext, baseNext.localPlayerId).nextState;
+        }
+        return baseNext;
       });
       setSessionCoinsEarned((prev) => prev + reward);
+      flashAutoSaved();
       AudioMgr.playSFX('victory');
       worldRef.current?.spawnBurst('player', '#34D399', 26);
       worldRef.current?.spawnBurst('player', '#FACC15', 18);
       showToast(`Quest Selesai: ${quest.titleEn}! (+${reward} LexBux)`, 3800);
       VoiceMgr.speak(
-        `Awesome job, Kenzo! You completed the quest: ${quest.titleEn}! You earned ${reward} LexBux!`,
+        `Awesome job, ${playerName}! You completed the quest: ${quest.titleEn}! You earned ${reward} LexBux!`,
         'en-US',
-        { interrupt: true },
+        { interrupt: true, voiceProfile: 'robot' },
       );
       return true;
     },
-    [activeBuffs.coinBonusPct, showToast],
+    [activeBuffs.coinBonusPct, flashAutoSaved, showToast],
   );
+
+  const handleReleaseHeldItem = useCallback(() => {
+    const curr = gameStateRef.current;
+    const lp = getLocalPlayer(curr);
+    if (!lp.heldItem) return;
+    const itemMeta = CARRY_ITEMS[lp.heldItem];
+    const { originZone } = releaseHeldItemForPlayer(curr, curr.localPlayerId);
+    AudioMgr.playSFX('click');
+    setGameState((prev) => releaseHeldItemForPlayer(prev, prev.localPlayerId).nextState);
+    const originLabel =
+      originZone && originZone !== 'outside'
+        ? INTERIOR_ROOMS[originZone].titleEn
+        : 'tempat asalnya';
+    showToast(`${itemMeta.nameEn} (${itemMeta.nameId}) dikembalikan ke ${originLabel}!`, 2800);
+  }, [showToast]);
+
+  const handleChangeDisplayName = useCallback(
+    (nextName: string) => {
+      const clean = nextName.trim().slice(0, 20);
+      if (!clean) return;
+      setGameState((prev) => withUpdatedPlayer(prev, prev.localPlayerId, { displayName: clean }));
+      flashAutoSaved();
+      showToast(`Nama avatar diperbarui menjadi "${clean}"!`, 2400);
+    },
+    [flashAutoSaved, showToast],
+  );
+
+  const handleCompleteNpcExchange = useCallback((): number => {
+    const today = getTodayStr();
+    const curr = gameStateRef.current;
+    if (curr.lastNpcChatBonusDate === today) {
+      return 0;
+    }
+    const bonus = 5;
+    setGameState((prev) => {
+      if (prev.lastNpcChatBonusDate === today) return prev;
+      return {
+        ...prev,
+        coins: prev.coins + bonus,
+        lastNpcChatBonusDate: today,
+      };
+    });
+    setSessionCoinsEarned((prev) => prev + bonus);
+    flashAutoSaved();
+    AudioMgr.playSFX('coin');
+    worldRef.current?.spawnBurst('player', '#FACC15', 18);
+    showToast('Bonus Obrolan Pertama Hari Ini: +5 LexBux!', 2800);
+    return bonus;
+  }, [flashAutoSaved, showToast]);
 
   const handleExitVehicle = useCallback(() => {
     const curr = gameStateRef.current;
-    if (!curr.ridingVehicle) return;
-    const vId = curr.ridingVehicle;
+    const lp = getLocalPlayer(curr);
+    if (!lp.ridingVehicle) return;
+    const vId = lp.ridingVehicle;
     const vMeta = VEHICLES[vId];
-    const livePos = worldRef.current?.getPlayerPosition() ?? { x: curr.playerX, y: curr.playerY };
+    const livePos = worldRef.current?.getPlayerPosition() ?? { x: lp.x, y: lp.y };
 
     AudioMgr.playSFX('click');
 
     if (vId === 'boat') {
       const boatX = Math.max(RIVER.x + 18, Math.min(RIVER.x + RIVER.w - 18, livePos.x));
-      const boatY = Math.max(65, Math.min(WORLD_H - 55, livePos.y));
+      const boatY = Math.max(280, Math.min(WORLD_H - 280, livePos.y));
       const landingEast = livePos.x >= RIVER.x + RIVER.w / 2;
-      const landX = landingEast ? RIVER.x + RIVER.w + 34 : RIVER.x - 34;
-      const landY = Math.max(70, Math.min(WORLD_H - 60, boatY));
+      const landX = landingEast ? RIVER.x + RIVER.w + 38 : RIVER.x - 38;
+      const landY = Math.max(280, Math.min(WORLD_H - 280, boatY));
 
       worldRef.current?.teleportPlayer(landX, landY, landingEast ? 'right' : 'left');
-      setGameState((prev) => ({
-        ...prev,
-        ridingVehicle: null,
-        playerX: landX,
-        playerY: landY,
-        vehiclePositions: {
-          ...prev.vehiclePositions,
-          boat: { x: boatX, y: boatY },
-        },
-      }));
+      setGameState((prev) =>
+        withUpdatedPlayer(
+          {
+            ...prev,
+            vehiclePositions: {
+              ...prev.vehiclePositions,
+              boat: { x: boatX, y: boatY },
+            },
+          },
+          prev.localPlayerId,
+          {
+            ridingVehicle: null,
+            x: landX,
+            y: landY,
+          },
+        ),
+      );
       showToast(
         landingEast ? 'Mendarat di East Island!' : 'Turun dari Wooden Boat ke daratan Barat!',
         2600,
@@ -350,14 +430,21 @@ export default function App() {
       return;
     }
 
-    setGameState((prev) => ({
-      ...prev,
-      ridingVehicle: null,
-      vehiclePositions: {
-        ...prev.vehiclePositions,
-        [vId]: { x: livePos.x, y: livePos.y },
-      },
-    }));
+    setGameState((prev) =>
+      withUpdatedPlayer(
+        {
+          ...prev,
+          vehiclePositions: {
+            ...prev.vehiclePositions,
+            [vId]: { x: livePos.x, y: livePos.y },
+          },
+        },
+        prev.localPlayerId,
+        {
+          ridingVehicle: null,
+        },
+      ),
+    );
     showToast(`Turun dari ${vMeta.nameEn}!`, 2200);
   }, [completeWorldQuest, showToast]);
 
@@ -378,6 +465,7 @@ export default function App() {
       setWorldMapOpen(false);
       setWorldQuestsOpen(false);
       setLearningCard(null);
+      setActiveNpcChat(null);
       setExitSummaryOpen(false);
       setNewGameConfirmOpen(false);
       setBackConfirmOpen(false);
@@ -407,11 +495,12 @@ export default function App() {
       );
       AudioMgr.playSFX('victory');
 
+      const playerName = getLocalPlayer(targetState).displayName;
       if (isResuming) {
         VoiceMgr.speak(
-          'Welcome back to Spawn Island, Kenzo! Your adventure continues right where you left off!',
+          `Welcome back to Spawn Island, ${playerName}! Your adventure continues right where you left off!`,
           'en-US',
-          { interrupt: true },
+          { interrupt: true, voiceProfile: 'robot' },
         );
         if (targetState.missionInProgress || targetState.activeLessonIdx > 0) {
           showToast(
@@ -423,9 +512,9 @@ export default function App() {
         }
       } else {
         VoiceMgr.speak(
-          'Welcome to Spawn Island, Kenzo! Follow the yellow arrow to meet Officer Bob!',
+          `Welcome to Spawn Island, ${playerName}! Follow the yellow arrow to meet Officer Bob!`,
           'en-US',
-          { interrupt: true },
+          { interrupt: true, voiceProfile: 'robot' },
         );
         showToast('Walk to Officer Bob! Open Shop or Pause to equip gear & test Evolutions.', 3200);
       }
@@ -448,48 +537,60 @@ export default function App() {
     (target: InteractTarget) => {
       AudioMgr.playSFX('click');
       const curr = gameStateRef.current;
+      const lp = getLocalPlayer(curr);
+      const playerName = lp.displayName;
 
       if (target.type === 'enter_building') {
         const building = getBuildingById(target.zone);
         const room = INTERIOR_ROOMS[target.zone];
         setGameState((prev) => {
+          const prevPlayer = getLocalPlayer(prev);
           const nextVehicles = { ...prev.vehiclePositions };
-          if (prev.ridingVehicle && prev.ridingVehicle !== 'boat') {
-            nextVehicles[prev.ridingVehicle] = {
+          if (prevPlayer.ridingVehicle && prevPlayer.ridingVehicle !== 'boat') {
+            nextVehicles[prevPlayer.ridingVehicle] = {
               x: building.spawnOutsideX + 42,
               y: building.spawnOutsideY + 10,
             };
           }
-          return {
-            ...prev,
-            currentZone: target.zone,
-            outsideX: building.spawnOutsideX,
-            outsideY: building.spawnOutsideY,
-            playerX: room.spawnX,
-            playerY: room.spawnY,
-            ridingVehicle: null,
-            vehiclePositions: nextVehicles,
-          };
+          return withUpdatedPlayer(
+            {
+              ...prev,
+              outsideX: building.spawnOutsideX,
+              outsideY: building.spawnOutsideY,
+              vehiclePositions: nextVehicles,
+            },
+            prev.localPlayerId,
+            {
+              currentZone: target.zone,
+              x: room.spawnX,
+              y: room.spawnY,
+              ridingVehicle: null,
+            },
+          );
         });
         showToast(`Masuk ke ${building.nameEn} (${building.nameId})!`);
-        VoiceMgr.speak(`Welcome inside ${building.nameEn}!`, 'en-US', { interrupt: true });
+        VoiceMgr.speak(`Welcome inside ${building.nameEn}!`, 'en-US', {
+          interrupt: true,
+          voiceProfile: 'robot',
+        });
         return;
       }
 
       if (target.type === 'exit_building') {
-        setGameState((prev) => ({
-          ...prev,
-          currentZone: 'outside',
-          playerX: prev.outsideX,
-          playerY: prev.outsideY,
-        }));
+        setGameState((prev) =>
+          withUpdatedPlayer(prev, prev.localPlayerId, {
+            currentZone: 'outside',
+            x: prev.outsideX,
+            y: prev.outsideY,
+          }),
+        );
         showToast('Keluar ke Spawn Island!');
         return;
       }
 
       if (target.type === 'furniture') {
-        if (curr.currentZone === 'outside') return;
-        const room = INTERIOR_ROOMS[curr.currentZone];
+        if (lp.currentZone === 'outside') return;
+        const room = INTERIOR_ROOMS[lp.currentZone];
         const furn = room.furniture.find((f) => f.id === target.furnitureId);
         if (!furn) return;
         setLearningCard({
@@ -499,24 +600,39 @@ export default function App() {
           sentenceEn: furn.sentenceEn,
           sentenceId: furn.sentenceId,
           badge: room.titleEn,
+          voiceProfile: 'robot',
         });
-        VoiceMgr.speak(`${furn.nameEn}. ${furn.sentenceEn}`, 'en-US', { interrupt: true });
+        VoiceMgr.speak(`${furn.nameEn}. ${furn.sentenceEn}`, 'en-US', {
+          interrupt: true,
+          voiceProfile: 'robot',
+        });
         return;
       }
 
       if (target.type === 'pickup_item') {
-        const itemMeta = CARRY_ITEMS[target.itemId];
-        const prevItem = curr.heldItem;
-        setGameState((prev) => ({
-          ...prev,
-          heldItem: target.itemId,
-        }));
+        const worldItem = target.worldItemId
+          ? curr.worldItems.find((w) => w.id === target.worldItemId)
+          : curr.worldItems.find(
+              (w) =>
+                w.originZone === lp.currentZone &&
+                w.itemId === target.itemId &&
+                w.heldByPlayerId === null,
+            );
+        if (!worldItem) {
+          showToast('Benda ini sedang dipegang pemain lain!');
+          return;
+        }
+        const itemMeta = CARRY_ITEMS[worldItem.itemId];
+        const prevItem = lp.heldItem;
+        setGameState(
+          (prev) => pickupWorldItemForPlayer(prev, prev.localPlayerId, worldItem.id).nextState,
+        );
         AudioMgr.playSFX('coin');
         worldRef.current?.spawnBurst('player', itemMeta.color, 16);
-        if (prevItem && prevItem !== target.itemId) {
+        if (prevItem && prevItem !== worldItem.itemId) {
           const oldMeta = CARRY_ITEMS[prevItem];
           showToast(
-            `Benda diganti: ${oldMeta.nameEn} → ${itemMeta.nameEn} (${itemMeta.nameId})!`,
+            `Benda diganti: ${oldMeta.nameEn} dikembalikan, kini memegang ${itemMeta.nameEn} (${itemMeta.nameId})!`,
             3200,
           );
         } else {
@@ -524,6 +640,7 @@ export default function App() {
         }
         VoiceMgr.speak(`You took the ${itemMeta.nameEn}! ${itemMeta.sentenceEn}`, 'en-US', {
           interrupt: true,
+          voiceProfile: 'robot',
         });
         return;
       }
@@ -532,14 +649,15 @@ export default function App() {
         const vMeta = VEHICLES[target.vehicleId];
         const vPos = curr.vehiclePositions[target.vehicleId];
         worldRef.current?.teleportPlayer(vPos.x, vPos.y, 'right');
-        setGameState((prev) => ({
-          ...prev,
-          ridingVehicle: target.vehicleId,
-          playerX: vPos.x,
-          playerY: vPos.y,
-        }));
+        setGameState((prev) =>
+          withUpdatedPlayer(prev, prev.localPlayerId, {
+            ridingVehicle: target.vehicleId,
+            x: vPos.x,
+            y: vPos.y,
+          }),
+        );
         showToast(`Naik ${vMeta.nameEn} (+${vMeta.speedBonusPct}% Kecepatan)!`, 2800);
-        VoiceMgr.speak(vMeta.sentenceEn, 'en-US', { interrupt: true });
+        VoiceMgr.speak(vMeta.sentenceEn, 'en-US', { interrupt: true, voiceProfile: 'robot' });
         return;
       }
 
@@ -547,7 +665,7 @@ export default function App() {
         const meta = ANIMALS_META[target.animalId];
         if (
           target.animalId === 'horse' &&
-          curr.heldItem === 'apple' &&
+          lp.heldItem === 'apple' &&
           !curr.completedWorldQuests.includes('feed_horse_apple')
         ) {
           completeWorldQuest('feed_horse_apple', true);
@@ -560,15 +678,19 @@ export default function App() {
           sentenceEn: meta.sentenceEn,
           sentenceId: meta.sentenceId,
           badge: meta.soundEn,
+          voiceProfile: 'robot',
         });
-        VoiceMgr.speak(`${meta.nameEn}! ${meta.sentenceEn}`, 'en-US', { interrupt: true });
+        VoiceMgr.speak(`${meta.nameEn}! ${meta.sentenceEn}`, 'en-US', {
+          interrupt: true,
+          voiceProfile: 'robot',
+        });
         return;
       }
 
       if (target.type === 'interior_npc') {
         if (target.npcId === 'teacher') {
           if (
-            curr.heldItem === 'apple' &&
+            lp.heldItem === 'apple' &&
             !curr.completedWorldQuests.includes('apple_to_teacher')
           ) {
             completeWorldQuest('apple_to_teacher', true);
@@ -576,11 +698,11 @@ export default function App() {
           }
           const appleQuestDone = curr.completedWorldQuests.includes('apple_to_teacher');
           const msgEn = appleQuestDone
-            ? 'Thank you for the fresh apple, Kenzo! Keep practicing English every day!'
-            : 'Hello Kenzo! Welcome to Smart School! Could you bring me a red Apple from Town Market?';
+            ? `Thank you for the fresh apple, ${playerName}! Keep practicing English every day!`
+            : `Hello ${playerName}! Welcome to Smart School! Could you bring me a red Apple from Town Market?`;
           const msgId = appleQuestDone
-            ? 'Terima kasih atas apel segarnya, Kenzo! Terus berlatih Bahasa Inggris setiap hari!'
-            : 'Halo Kenzo! Selamat datang di Smart School! Bisakah kamu membawakan Apple merah dari Town Market?';
+            ? `Terima kasih atas apel segarnya, ${playerName}! Terus berlatih Bahasa Inggris setiap hari!`
+            : `Halo ${playerName}! Selamat datang di Smart School! Bisakah kamu membawakan Apple merah dari Town Market?`;
           setLearningCard({
             category: 'NPC',
             titleEn: 'Ms. Clara',
@@ -588,14 +710,15 @@ export default function App() {
             sentenceEn: msgEn,
             sentenceId: msgId,
             badge: 'Smart School',
+            voiceProfile: 'female',
           });
-          VoiceMgr.speak(msgEn, 'en-US', { interrupt: true });
+          VoiceMgr.speak(msgEn, 'en-US', { interrupt: true, voiceProfile: 'female' });
           return;
         }
 
         if (target.npcId === 'shopkeeper') {
           if (
-            curr.heldItem === 'blue_book' &&
+            lp.heldItem === 'blue_book' &&
             !curr.completedWorldQuests.includes('book_to_market')
           ) {
             completeWorldQuest('book_to_market', true);
@@ -606,9 +729,36 @@ export default function App() {
         }
       }
 
+      if (target.type === 'roaming_npc') {
+        const prevCount = curr.npcTalkCounts[target.npcId] ?? 0;
+        const { profile, conversation, regionTag } = getRoamingNpcSession(
+          target.npcId,
+          prevCount,
+          curr.currentRegion,
+          curr.rankIndex,
+          playerName,
+        );
+        const nextCount = prevCount + 1;
+        setGameState((prev) => ({
+          ...prev,
+          npcTalkCounts: {
+            ...prev.npcTalkCounts,
+            [target.npcId]: nextCount,
+          },
+        }));
+        setActiveNpcChat({
+          npcId: target.npcId,
+          profile,
+          conversation,
+          meetingNumber: nextCount,
+          regionTag,
+        });
+        return;
+      }
+
       if (target.type === 'mission_npc') {
         if (
-          curr.heldItem === 'wrench' &&
+          lp.heldItem === 'wrench' &&
           !curr.completedWorldQuests.includes('wrench_to_bob')
         ) {
           completeWorldQuest('wrench_to_bob', true);
@@ -631,12 +781,14 @@ export default function App() {
             coins: prev.coins + chestCoins,
           }));
           setSessionCoinsEarned((prev) => prev + chestCoins);
+          flashAutoSaved();
           AudioMgr.playSFX('coin');
           worldRef.current?.spawnBurst('chest', '#FACC15', 22);
           showToast(`Found ${chestCoins} LexBux in the Explorer Chest!`);
           VoiceMgr.speak(
             `Awesome! You found ${chestCoins} LexBux in the treasure chest!`,
             'en-US',
+            { voiceProfile: 'robot' },
           );
         } else {
           showToast('Explorer Chest is already opened.');
@@ -647,13 +799,14 @@ export default function App() {
           VoiceMgr.speak(
             'The signal bridge is broken. Talk to Officer Bob to repair it, or take the wooden boat at the pier!',
             'en-US',
+            { interrupt: true, voiceProfile: 'adult_male' },
           );
         } else {
           showToast('The Signal Bridge is shining green! You can cross safely!');
         }
       }
     },
-    [activeBuffs.coinBonusPct, completeWorldQuest, showToast],
+    [activeBuffs.coinBonusPct, completeWorldQuest, flashAutoSaved, showToast],
   );
 
   const handleMissionComplete = useCallback(() => {
@@ -728,6 +881,7 @@ export default function App() {
       currentRegion: newestUnlockedRegion ? newestUnlockedRegion.id : prev.currentRegion,
     }));
     setSessionCoinsEarned((prev) => prev + totalBonusCoins);
+    flashAutoSaved();
 
     if (newestUnlockedRegion) {
       showToast(`🗺️ Wilayah Baru Terbuka: ${newestUnlockedRegion.name}!`, 4200);
@@ -748,16 +902,18 @@ export default function App() {
     if (dailyCoins > 0) rewardParts.push(`+${dailyCoins} Daily Bonus`);
     const rewardSummary = `${rewardParts.join(' · ')} LexBux!`;
 
+    const playerName = getLocalPlayer(gameState).displayName;
     if (dailyJustFinished) {
       setCelebration({
         emoji: '🎉',
         title: 'DAILY TARGET COMPLETE!',
-        desc: `Awesome job, Kenzo! You completed 10/10 missions today! Your Daily Streak is now ${nextStreak} day(s). Take a healthy rest and come back tomorrow!`,
+        desc: `Awesome job, ${playerName}! You completed 10/10 missions today! Your Daily Streak is now ${nextStreak} day(s). Take a healthy rest and come back tomorrow!`,
         reward: rewardSummary,
       });
       VoiceMgr.speak(
-        'Awesome job, Kenzo! Your daily mission is complete. Take a rest, and see you tomorrow!',
+        `Awesome job, ${playerName}! Your daily mission is complete. Take a rest, and see you tomorrow!`,
         'en-US',
+        { voiceProfile: 'robot' },
       );
     } else {
       setCelebration({
@@ -771,11 +927,12 @@ export default function App() {
         reward: rewardSummary,
       });
       VoiceMgr.speak(
-        `Mission complete! Amazing work, Kenzo! You earned ${totalBonusCoins} bonus LexBux!`,
+        `Mission complete! Amazing work, ${playerName}! You earned ${totalBonusCoins} bonus LexBux!`,
         'en-US',
+        { voiceProfile: 'robot' },
       );
     }
-  }, [activeBuffs.coinBonusPct, activeBuffs.perfectMissionBonus, gameState]);
+  }, [activeBuffs.coinBonusPct, activeBuffs.perfectMissionBonus, flashAutoSaved, gameState]);
 
   const handleSwitchRank = (rank: number, star: number) => {
     const targetRegion = getRegionForRank(rank);
@@ -787,6 +944,7 @@ export default function App() {
       unlockedRegions: computeUnlockedRegions(rank, prev.totalMissions, [], false),
       currentRegion: targetRegion.id,
     }));
+    flashAutoSaved();
     AudioMgr.playSFX('evolve');
     worldRef.current?.spawnBurst('until', '#FACC15', 28);
     worldRef.current?.spawnBurst('until', '#38BDF8', 18);
@@ -801,7 +959,7 @@ export default function App() {
     VoiceMgr.speak(
       `Rank switched to ${rankName} star ${star}! Welcome to ${targetRegion.name}!`,
       'en-US',
-      { interrupt: true },
+      { interrupt: true, voiceProfile: 'robot' },
     );
   };
 
@@ -809,27 +967,37 @@ export default function App() {
     const curr = gameStateRef.current;
     if (!curr.unlockedRegions.includes(regionId)) return;
     const region = getRegionById(regionId);
+    const playerName = getLocalPlayer(curr).displayName;
 
     setWorldMapOpen(false);
-    setGameState((prev) => ({
-      ...prev,
-      currentRegion: regionId,
-      ...(screenRef.current === 'PLAYING'
-        ? {
-            currentZone: 'outside',
-            playerX: region.spawnX,
-            playerY: region.spawnY,
-            outsideX: region.spawnX,
-            outsideY: region.spawnY,
-            ridingVehicle: null,
-          }
-        : {}),
-    }));
+    setGameState((prev) => {
+      if (screenRef.current !== 'PLAYING') {
+        return { ...prev, currentRegion: regionId };
+      }
+      return withUpdatedPlayer(
+        {
+          ...prev,
+          currentRegion: regionId,
+          outsideX: region.spawnX,
+          outsideY: region.spawnY,
+        },
+        prev.localPlayerId,
+        {
+          currentZone: 'outside',
+          x: region.spawnX,
+          y: region.spawnY,
+          ridingVehicle: null,
+        },
+      );
+    });
 
     if (screenRef.current === 'PLAYING') {
       worldRef.current?.teleportPlayer(region.spawnX, region.spawnY, 'down');
       worldRef.current?.spawnBurst('player', region.badgeColor, 24);
-      VoiceMgr.speak(`Welcome to ${region.name}, Kenzo!`, 'en-US', { interrupt: true });
+      VoiceMgr.speak(`Welcome to ${region.name}, ${playerName}!`, 'en-US', {
+        interrupt: true,
+        voiceProfile: 'robot',
+      });
     }
     showToast(`Peta Aktif: ${region.name} (${region.rankName})`, 2800);
   };
@@ -839,22 +1007,35 @@ export default function App() {
     if (!item) return;
 
     if (gameState.coins >= item.price) {
-      setGameState((prev) => ({
-        ...prev,
-        coins: prev.coins - item.price,
-        ownedItems: prev.ownedItems.includes(id) ? prev.ownedItems : [...prev.ownedItems, id],
-        equippedLoadout: {
-          ...prev.equippedLoadout,
-          [item.category]: id,
-        },
-      }));
+      setGameState((prev) => {
+        const prevPlayer = getLocalPlayer(prev);
+        return withUpdatedPlayer(
+          {
+            ...prev,
+            coins: prev.coins - item.price,
+            ownedItems: prev.ownedItems.includes(id) ? prev.ownedItems : [...prev.ownedItems, id],
+          },
+          prev.localPlayerId,
+          {
+            avatarAppearance: {
+              ...prevPlayer.avatarAppearance,
+              [item.category]: id,
+            },
+          },
+        );
+      });
+      flashAutoSaved();
       AudioMgr.playSFX('coin');
       showToast(`${item.name} dipakai! (${item.buffLabel})`);
-      VoiceMgr.speak(`Awesome! You bought and equipped the ${item.name}!`, 'en-US');
+      VoiceMgr.speak(`Awesome! You bought and equipped the ${item.name}!`, 'en-US', {
+        voiceProfile: 'adult_male',
+      });
     } else {
       AudioMgr.playSFX('wrong');
       showToast(`Need ${item.price - gameState.coins} more LexBux! Complete missions to earn coins.`);
-      VoiceMgr.speak('You need more LexBux! Complete missions to earn more coins!', 'en-US');
+      VoiceMgr.speak('You need more LexBux! Complete missions to earn more coins!', 'en-US', {
+        voiceProfile: 'adult_male',
+      });
     }
   };
 
@@ -863,14 +1044,24 @@ export default function App() {
     if (!item) return;
 
     setGameState((prev) => {
-      const isEquipped = prev.equippedLoadout[item.category] === id;
-      return {
-        ...prev,
-        equippedLoadout: {
-          ...prev.equippedLoadout,
-          [item.category]: isEquipped ? null : id,
+      const prevPlayer = getLocalPlayer(prev);
+      const isEquipped = prevPlayer.avatarAppearance[item.category] === id;
+      let nextVal: ShopItemId | null = isEquipped ? null : id;
+      if (item.category === 'body') {
+        nextVal = isEquipped ? 'body_standard' : id;
+      } else if (item.category === 'outfit') {
+        nextVal = isEquipped ? 'outfit_classic' : id;
+      } else if (item.category === 'pants') {
+        nextVal = isEquipped ? 'pants_navy' : id;
+      } else if (item.category === 'shoes') {
+        nextVal = isEquipped ? 'shoes_classic' : id;
+      }
+      return withUpdatedPlayer(prev, prev.localPlayerId, {
+        avatarAppearance: {
+          ...prevPlayer.avatarAppearance,
+          [item.category]: nextVal,
         },
-      };
+      });
     });
   };
 
@@ -882,12 +1073,33 @@ export default function App() {
     setWorldMapOpen(false);
     setWorldQuestsOpen(false);
     setLearningCard(null);
+    setActiveNpcChat(null);
     setBackConfirmOpen(false);
     setCelebration(null);
-    const snapshot = flushSaveNow(true);
+    const snapshot = flushSaveNow(false);
     setGameState(snapshot);
     setExitSummaryOpen(true);
-    VoiceMgr.speak('Great progress today, Kenzo! Your adventure is saved. See you soon!', 'en-US');
+
+    const playerName = getLocalPlayer(snapshot).displayName;
+    const hasUnfinishedGoal =
+      dialogOpen ||
+      snapshot.missionInProgress ||
+      snapshot.activeLessonIdx > 0 ||
+      snapshot.dailyCount < 10;
+
+    if (hasUnfinishedGoal) {
+      VoiceMgr.speak(
+        "Wait! Are you sure you want to exit? You haven't finished your mission yet!",
+        'en-US',
+        { interrupt: true, voiceProfile: 'robot' },
+      );
+    } else {
+      VoiceMgr.speak(
+        `Awesome job today, ${playerName}! Your progress is safely saved. See you next time!`,
+        'en-US',
+        { interrupt: true, voiceProfile: 'robot' },
+      );
+    }
   };
 
   const handleConfirmExitToTitle = () => {
@@ -903,6 +1115,7 @@ export default function App() {
     setWorldMapOpen(false);
     setWorldQuestsOpen(false);
     setLearningCard(null);
+    setActiveNpcChat(null);
     setCelebration(null);
     AudioMgr.stopFocusBGM();
     VoiceMgr.stop();
@@ -930,6 +1143,10 @@ export default function App() {
           onOpenWorldMap={() => {
             AudioMgr.playSFX('click');
             setWorldMapOpen(true);
+          }}
+          onOpenShop={() => {
+            AudioMgr.playSFX('click');
+            setShopOpen(true);
           }}
         />
       ) : (
@@ -968,6 +1185,7 @@ export default function App() {
                 AudioMgr.playSFX('click');
                 setPauseOpen(true);
               }}
+              onReleaseHeldItem={handleReleaseHeldItem}
             />
           )}
 
@@ -978,6 +1196,7 @@ export default function App() {
               rankIndex={gameState.rankIndex}
               star={gameState.star}
               buffs={activeBuffs}
+              playerDisplayName={localPlayer.displayName}
               missionShieldUsed={gameState.missionShieldUsed}
               missionHintsUsed={gameState.missionHintsUsed}
               onUseMistakeShield={() =>
@@ -1047,6 +1266,7 @@ export default function App() {
           AudioMgr.setSfxVol(val);
           setGameState((prev) => ({ ...prev, sfxVol: val }));
         }}
+        onChangeDisplayName={handleChangeDisplayName}
         onSwitchRank={handleSwitchRank}
         onOpenEvolutions={() => {
           AudioMgr.playSFX('click');
@@ -1067,6 +1287,7 @@ export default function App() {
       <ShopModal
         open={shopOpen}
         state={gameState}
+        closeLabel={screen === 'SPLASH' ? 'Kembali ke Lobi' : 'Kembali ke Pulau'}
         onClose={() => {
           AudioMgr.playSFX('click');
           setShopOpen(false);
@@ -1083,6 +1304,12 @@ export default function App() {
           dialogOpen || gameState.missionInProgress || gameState.activeLessonIdx > 0
             ? gameState.activeLessonIdx + 1
             : null
+        }
+        hasUnfinishedGoal={
+          dialogOpen ||
+          gameState.missionInProgress ||
+          gameState.activeLessonIdx > 0 ||
+          gameState.dailyCount < 10
         }
         onConfirmExit={handleConfirmExitToTitle}
         onCancel={() => {
@@ -1121,14 +1348,28 @@ export default function App() {
 
       <LearningCardModal
         card={learningCard}
-        onSpeak={(text) => {
+        onSpeak={(text, voiceProfile) => {
           AudioMgr.playSFX('click');
-          VoiceMgr.speak(text, 'en-US', { interrupt: true });
+          VoiceMgr.speak(text, 'en-US', {
+            interrupt: true,
+            voiceProfile: voiceProfile ?? 'robot',
+          });
         }}
         onClose={() => {
           AudioMgr.playSFX('click');
           VoiceMgr.stop();
           setLearningCard(null);
+        }}
+      />
+
+      <NpcChatModal
+        session={activeNpcChat}
+        playerDisplayName={localPlayer.displayName}
+        onCompleteExchange={handleCompleteNpcExchange}
+        onClose={() => {
+          AudioMgr.playSFX('click');
+          VoiceMgr.stop();
+          setActiveNpcChat(null);
         }}
       />
 

@@ -5,24 +5,211 @@ import {
   INTERIOR_H,
   INTERIOR_W,
   VEHICLES,
+  WORLD_ITEM_SPAWNS,
   WORLD_QUESTS,
 } from '../data/world';
-import { isInsideOrganicIsland } from '../three/terrain';
+import { gameToWorld, isInsideOrganicIsland } from '../three/terrain';
 import {
   CarryItemId,
   EquippedLoadout,
   InputMode,
   PersistedGameState,
+  PlayerId,
+  PlayerRecord,
   STORAGE_KEY,
   VehicleId,
+  WORLD_SCALE_VERSION,
+  WorldItemInstance,
   WorldQuestId,
   ZoneId,
 } from '../types/game';
 
-export const DEFAULT_PLAYER_X = 420;
-export const DEFAULT_PLAYER_Y = 560;
+export const DEFAULT_LOCAL_PLAYER_ID: PlayerId = 'player_local_1';
+export const DEFAULT_PLAYER_DISPLAY_NAME = 'Kenzo';
+export const DEFAULT_PLAYER_X = 960;
+export const DEFAULT_PLAYER_Y = 2160;
 const LEGACY_STORAGE_KEY = 'si_utuh_pintar_v1_state';
 const VALID_ZONES: ZoneId[] = ['outside', 'house', 'school', 'market'];
+
+export function createDefaultWorldItems(): WorldItemInstance[] {
+  return WORLD_ITEM_SPAWNS.map((s) => ({
+    id: s.id,
+    itemId: s.itemId,
+    originZone: s.zone,
+    originPosition: { x: s.x, y: s.y },
+    heldByPlayerId: null,
+  }));
+}
+
+export function getLocalPlayer(state: PersistedGameState): PlayerRecord {
+  const existing = state.players?.[state.localPlayerId];
+  if (existing) return existing;
+  return {
+    playerId: state.localPlayerId || DEFAULT_LOCAL_PLAYER_ID,
+    displayName: DEFAULT_PLAYER_DISPLAY_NAME,
+    heldItem: state.heldItem ?? null,
+    heldWorldItemId: null,
+    avatarAppearance: state.equippedLoadout,
+    currentZone: state.currentZone,
+    x: state.playerX,
+    y: state.playerY,
+    ridingVehicle: state.ridingVehicle,
+  };
+}
+
+export function formatPlayerText(text: string, displayName: string): string {
+  const clean = displayName.trim() || DEFAULT_PLAYER_DISPLAY_NAME;
+  if (clean === DEFAULT_PLAYER_DISPLAY_NAME) return text;
+  return text.replace(/\bKenzo\b/g, clean);
+}
+
+/**
+ * Pure multiplayer-ready state updater for any playerId.
+ * Keeps top-level convenience mirrors in sync when updating localPlayerId.
+ */
+export function withUpdatedPlayer(
+  state: PersistedGameState,
+  playerId: PlayerId,
+  patch: Partial<PlayerRecord>,
+): PersistedGameState {
+  const basePlayer =
+    state.players[playerId] ??
+    (playerId === state.localPlayerId
+      ? getLocalPlayer(state)
+      : {
+          playerId,
+          displayName: `Player ${playerId.slice(-4)}`,
+          heldItem: null,
+          heldWorldItemId: null,
+          avatarAppearance: defaultLoadout(),
+          currentZone: 'outside' as ZoneId,
+          x: DEFAULT_PLAYER_X,
+          y: DEFAULT_PLAYER_Y,
+          ridingVehicle: null,
+        });
+
+  const nextPlayer: PlayerRecord = {
+    ...basePlayer,
+    ...patch,
+    playerId,
+  };
+
+  const nextPlayers: Record<PlayerId, PlayerRecord> = {
+    ...state.players,
+    [playerId]: nextPlayer,
+  };
+
+  if (playerId !== state.localPlayerId) {
+    return {
+      ...state,
+      players: nextPlayers,
+    };
+  }
+
+  return {
+    ...state,
+    players: nextPlayers,
+    heldItem: nextPlayer.heldItem,
+    equippedLoadout: nextPlayer.avatarAppearance,
+    currentZone: nextPlayer.currentZone,
+    playerX: nextPlayer.x,
+    playerY: nextPlayer.y,
+    ridingVehicle: nextPlayer.ridingVehicle,
+  };
+}
+
+/**
+ * Claims an available world item (heldByPlayerId === null) for `playerId`
+ * and automatically returns any item previously held by `playerId` to its origin.
+ */
+export function pickupWorldItemForPlayer(
+  state: PersistedGameState,
+  playerId: PlayerId,
+  worldItemId: string,
+): {
+  nextState: PersistedGameState;
+  previousItem: CarryItemId | null;
+  pickedItem: CarryItemId | null;
+} {
+  const target = state.worldItems.find((w) => w.id === worldItemId);
+  if (!target) {
+    return { nextState: state, previousItem: null, pickedItem: null };
+  }
+  // Reject if another player currently holds this exact world item instance
+  if (target.heldByPlayerId !== null && target.heldByPlayerId !== playerId) {
+    return { nextState: state, previousItem: null, pickedItem: null };
+  }
+
+  const player = state.players[playerId] ?? getLocalPlayer(state);
+  const previousItem = player.heldItem;
+
+  const nextWorldItems = state.worldItems.map((w) => {
+    if (w.id === worldItemId) {
+      return { ...w, heldByPlayerId: playerId };
+    }
+    if (w.heldByPlayerId === playerId) {
+      return { ...w, heldByPlayerId: null };
+    }
+    return w;
+  });
+
+  const nextState = withUpdatedPlayer(
+    { ...state, worldItems: nextWorldItems },
+    playerId,
+    {
+      heldItem: target.itemId,
+      heldWorldItemId: target.id,
+    },
+  );
+
+  return { nextState, previousItem, pickedItem: target.itemId };
+}
+
+/**
+ * Releases whatever world item `playerId` is holding back to its originZone & originPosition
+ * (setting heldByPlayerId = null) without affecting any other player's held item.
+ */
+export function releaseHeldItemForPlayer(
+  state: PersistedGameState,
+  playerId: PlayerId,
+): {
+  nextState: PersistedGameState;
+  releasedItem: CarryItemId | null;
+  originZone: ZoneId | null;
+} {
+  const player = state.players[playerId] ?? getLocalPlayer(state);
+  if (!player.heldItem) {
+    return { nextState: state, releasedItem: null, originZone: null };
+  }
+
+  const heldRecord =
+    state.worldItems.find(
+      (w) =>
+        (player.heldWorldItemId && w.id === player.heldWorldItemId) ||
+        w.heldByPlayerId === playerId,
+    ) ?? null;
+
+  const nextWorldItems = state.worldItems.map((w) =>
+    w.heldByPlayerId === playerId || (player.heldWorldItemId && w.id === player.heldWorldItemId)
+      ? { ...w, heldByPlayerId: null }
+      : w,
+  );
+
+  const nextState = withUpdatedPlayer(
+    { ...state, worldItems: nextWorldItems },
+    playerId,
+    {
+      heldItem: null,
+      heldWorldItemId: null,
+    },
+  );
+
+  return {
+    nextState,
+    releasedItem: player.heldItem,
+    originZone: heldRecord?.originZone ?? null,
+  };
+}
 
 export function getTodayStr(): string {
   const d = new Date();
@@ -35,18 +222,50 @@ export function getYesterdayStr(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+const DEFAULT_OWNED_ITEMS = [
+  'body_standard',
+  'outfit_classic',
+  'pants_navy',
+  'shoes_classic',
+] as const;
+
 export function defaultLoadout(): EquippedLoadout {
   return {
+    face: null,
+    body: 'body_standard',
+    hair: null,
     hat: null,
-    outfit: null,
-    shoes: null,
+    outfit: 'outfit_classic',
+    pants: 'pants_navy',
+    shoes: 'shoes_classic',
     accessory: null,
+    backVfx: null,
+    auraVfx: null,
   };
 }
 
 export function defaultState(): PersistedGameState {
   const today = getTodayStr();
+  const initialLoadout = defaultLoadout();
+  const localPlayerId = DEFAULT_LOCAL_PLAYER_ID;
+  const localPlayer: PlayerRecord = {
+    playerId: localPlayerId,
+    displayName: DEFAULT_PLAYER_DISPLAY_NAME,
+    heldItem: null,
+    heldWorldItemId: null,
+    avatarAppearance: initialLoadout,
+    currentZone: 'outside',
+    x: DEFAULT_PLAYER_X,
+    y: DEFAULT_PLAYER_Y,
+    ridingVehicle: null,
+  };
+
   return {
+    localPlayerId,
+    players: {
+      [localPlayerId]: localPlayer,
+    },
+    worldItems: createDefaultWorldItems(),
     rankIndex: 0,
     star: 1,
     missionsInStar: 0,
@@ -57,8 +276,8 @@ export function defaultState(): PersistedGameState {
     missionShieldUsed: false,
     missionHintsUsed: 0,
     coins: 60,
-    ownedItems: [],
-    equippedLoadout: defaultLoadout(),
+    ownedItems: [...DEFAULT_OWNED_ITEMS],
+    equippedLoadout: initialLoadout,
     dailyCount: 0,
     dailyDate: today,
     lastPlayedDate: today,
@@ -78,6 +297,9 @@ export function defaultState(): PersistedGameState {
     completedWorldQuests: [],
     currentRegion: 'spawn_island',
     unlockedRegions: ['spawn_island'],
+    npcTalkCounts: {},
+    lastNpcChatBonusDate: null,
+    worldScaleVersion: WORLD_SCALE_VERSION,
     bgmVol: 0.45,
     sfxVol: 0.75,
   };
@@ -100,22 +322,49 @@ export function loadState(): PersistedGameState {
     const parsed = raw ? JSON.parse(raw) : null;
     const st: PersistedGameState = parsed ? { ...defaultState(), ...parsed } : defaultState();
 
+    // Ensure all default free avatar gear (body, shirt, pants, shoes) is always owned & migrate legacy 'cape'
+    if (!Array.isArray(st.ownedItems)) {
+      st.ownedItems = [...DEFAULT_OWNED_ITEMS];
+    } else {
+      const migrated = st.ownedItems.map((id) =>
+        (id as string) === 'cape' ? 'outfit_hoodie' : id,
+      );
+      for (const defId of DEFAULT_OWNED_ITEMS) {
+        if (!migrated.includes(defId)) {
+          migrated.unshift(defId);
+        }
+      }
+      st.ownedItems = Array.from(new Set(migrated));
+    }
+
     // Migrate legacy boolean equippedItems -> slot-based equippedLoadout
     if (!parsed?.equippedLoadout) {
       const legacy = parsed?.equippedItems as
         | { cap?: boolean; visor?: boolean; cape?: boolean; sword?: boolean }
         | undefined;
       st.equippedLoadout = {
+        ...defaultLoadout(),
         hat: legacy?.cap ? 'cap' : null,
-        outfit: legacy?.cape ? 'cape' : null,
-        shoes: null,
+        outfit: legacy?.cape ? 'outfit_hoodie' : 'outfit_classic',
+        pants: 'pants_navy',
+        shoes: 'shoes_classic',
         accessory: legacy?.sword ? 'sword' : legacy?.visor ? 'visor' : null,
       };
     } else {
+      const rawOutfit = parsed.equippedLoadout.outfit as string | null | undefined;
       st.equippedLoadout = {
         ...defaultLoadout(),
         ...parsed.equippedLoadout,
+        outfit:
+          rawOutfit === 'cape'
+            ? 'outfit_hoodie'
+            : rawOutfit || 'outfit_classic',
+        pants: parsed.equippedLoadout.pants || 'pants_navy',
+        shoes: parsed.equippedLoadout.shoes || 'shoes_classic',
       };
+      if (!st.equippedLoadout.body) {
+        st.equippedLoadout.body = 'body_standard';
+      }
     }
 
     if (typeof st.activeLessonIdx !== 'number' || st.activeLessonIdx < 0 || st.activeLessonIdx > 9) {
@@ -138,16 +387,28 @@ export function loadState(): PersistedGameState {
       st.currentZone = 'outside';
     }
 
+    const needsWorldScaleMigration = parsed?.worldScaleVersion !== WORLD_SCALE_VERSION;
+    st.worldScaleVersion = WORLD_SCALE_VERSION;
+
+    const isInsideOutsideCoords = (gx: number, gy: number) => {
+      const wp = gameToWorld(gx, gy, 'outside');
+      return isInsideOrganicIsland(wp.x, wp.z, 0.94);
+    };
+
     if (st.currentZone === 'outside') {
       const validPlayerPos =
+        !needsWorldScaleMigration &&
         typeof st.playerX === 'number' &&
         typeof st.playerY === 'number' &&
         Number.isFinite(st.playerX) &&
         Number.isFinite(st.playerY) &&
-        (isInsideOrganicIsland(st.playerX, st.playerY) || st.ridingVehicle === 'boat');
+        (isInsideOutsideCoords(st.playerX, st.playerY) || st.ridingVehicle === 'boat');
       if (!validPlayerPos) {
         st.playerX = DEFAULT_PLAYER_X;
         st.playerY = DEFAULT_PLAYER_Y;
+        if (needsWorldScaleMigration && st.ridingVehicle === 'boat') {
+          st.ridingVehicle = null;
+        }
       }
     } else {
       if (
@@ -169,11 +430,12 @@ export function loadState(): PersistedGameState {
     }
 
     const validOutsidePos =
+      !needsWorldScaleMigration &&
       typeof st.outsideX === 'number' &&
       typeof st.outsideY === 'number' &&
       Number.isFinite(st.outsideX) &&
       Number.isFinite(st.outsideY) &&
-      isInsideOrganicIsland(st.outsideX, st.outsideY);
+      isInsideOutsideCoords(st.outsideX, st.outsideY);
     if (!validOutsidePos) {
       st.outsideX = st.currentZone === 'outside' ? st.playerX : DEFAULT_PLAYER_X;
       st.outsideY = st.currentZone === 'outside' ? st.playerY : DEFAULT_PLAYER_Y;
@@ -191,7 +453,9 @@ export function loadState(): PersistedGameState {
     }
 
     const defVeh = defaultVehiclePositions();
-    const rawVeh = parsed?.vehiclePositions as Partial<Record<VehicleId, { x: number; y: number }>> | undefined;
+    const rawVeh = needsWorldScaleMigration
+      ? undefined
+      : (parsed?.vehiclePositions as Partial<Record<VehicleId, { x: number; y: number }>> | undefined);
     st.vehiclePositions = {
       bicycle:
         rawVeh?.bicycle && Number.isFinite(rawVeh.bicycle.x) && Number.isFinite(rawVeh.bicycle.y)
@@ -229,6 +493,19 @@ export function loadState(): PersistedGameState {
       st.currentRegion = st.unlockedRegions[st.unlockedRegions.length - 1] ?? 'spawn_island';
     }
 
+    const sanitizedTalkCounts: Record<string, number> = {};
+    if (parsed?.npcTalkCounts && typeof parsed.npcTalkCounts === 'object') {
+      Object.entries(parsed.npcTalkCounts as Record<string, unknown>).forEach(([k, v]) => {
+        if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+          sanitizedTalkCounts[k] = Math.floor(v);
+        }
+      });
+    }
+    st.npcTalkCounts = sanitizedTalkCounts;
+    if (typeof st.lastNpcChatBonusDate !== 'string') {
+      st.lastNpcChatBonusDate = null;
+    }
+
     const today = getTodayStr();
     const yesterday = getYesterdayStr();
 
@@ -241,6 +518,92 @@ export function loadState(): PersistedGameState {
       st.dailyBonusClaimed = false;
     }
     st.lastPlayedDate = today;
+
+    // Normalize & synchronize generic multiplayer-ready localPlayerId, players[playerId], and worldItems
+    const localPlayerId =
+      typeof parsed?.localPlayerId === 'string' && parsed.localPlayerId.trim().length > 0
+        ? parsed.localPlayerId.trim()
+        : DEFAULT_LOCAL_PLAYER_ID;
+    st.localPlayerId = localPlayerId;
+
+    const rawSavedLocal =
+      parsed?.players && typeof parsed.players === 'object'
+        ? (parsed.players as Record<string, Partial<PlayerRecord>>)[localPlayerId]
+        : undefined;
+
+    const displayName =
+      typeof rawSavedLocal?.displayName === 'string' && rawSavedLocal.displayName.trim().length > 0
+        ? rawSavedLocal.displayName.trim().slice(0, 20)
+        : DEFAULT_PLAYER_DISPLAY_NAME;
+
+    const baseWorldItems = createDefaultWorldItems();
+    const rawWorldItems = Array.isArray(parsed?.worldItems)
+      ? (parsed.worldItems as Partial<WorldItemInstance>[])
+      : [];
+
+    const savedHeldItem: CarryItemId | null =
+      rawSavedLocal?.heldItem && rawSavedLocal.heldItem in CARRY_ITEMS
+        ? (rawSavedLocal.heldItem as CarryItemId)
+        : st.heldItem;
+    st.heldItem = savedHeldItem;
+
+    let resolvedHeldWorldItemId: string | null =
+      typeof rawSavedLocal?.heldWorldItemId === 'string' ? rawSavedLocal.heldWorldItemId : null;
+
+    const hydratedWorldItems: WorldItemInstance[] = baseWorldItems.map((defItem) => {
+      const savedEntry = rawWorldItems.find((w) => w.id === defItem.id);
+      let heldBy: PlayerId | null =
+        typeof savedEntry?.heldByPlayerId === 'string' ? savedEntry.heldByPlayerId : null;
+      // Ensure local player ownership matches localPlayer.heldItem consistently
+      if (heldBy === localPlayerId && defItem.itemId !== savedHeldItem) {
+        heldBy = null;
+      }
+      return {
+        ...defItem,
+        heldByPlayerId: heldBy,
+      };
+    });
+
+    if (savedHeldItem) {
+      let claimed = hydratedWorldItems.find(
+        (w) =>
+          (resolvedHeldWorldItemId && w.id === resolvedHeldWorldItemId && w.itemId === savedHeldItem) ||
+          (w.heldByPlayerId === localPlayerId && w.itemId === savedHeldItem),
+      );
+      if (!claimed) {
+        claimed = hydratedWorldItems.find(
+          (w) => w.itemId === savedHeldItem && w.heldByPlayerId === null,
+        );
+      }
+      if (claimed) {
+        claimed.heldByPlayerId = localPlayerId;
+        resolvedHeldWorldItemId = claimed.id;
+      } else {
+        resolvedHeldWorldItemId = null;
+      }
+    } else {
+      resolvedHeldWorldItemId = null;
+      hydratedWorldItems.forEach((w) => {
+        if (w.heldByPlayerId === localPlayerId) w.heldByPlayerId = null;
+      });
+    }
+
+    st.worldItems = hydratedWorldItems;
+    st.players = {
+      ...(parsed?.players && typeof parsed.players === 'object' ? parsed.players : {}),
+      [localPlayerId]: {
+        playerId: localPlayerId,
+        displayName,
+        heldItem: st.heldItem,
+        heldWorldItemId: resolvedHeldWorldItemId,
+        avatarAppearance: st.equippedLoadout,
+        currentZone: st.currentZone,
+        x: st.playerX,
+        y: st.playerY,
+        ridingVehicle: st.ridingVehicle,
+      },
+    };
+
     return st;
   } catch {
     return defaultState();

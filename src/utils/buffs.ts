@@ -15,19 +15,28 @@ export function computeActiveBuffs(
   equippedLoadout: EquippedLoadout,
   rankIndex: number,
 ): ActiveBuffs {
-  const hat = getShopItem(equippedLoadout.hat);
-  const outfit = getShopItem(equippedLoadout.outfit);
-  const shoes = getShopItem(equippedLoadout.shoes);
-  const accessory = getShopItem(equippedLoadout.accessory);
+  const equippedItems = [
+    getShopItem(equippedLoadout.face),
+    getShopItem(equippedLoadout.body),
+    getShopItem(equippedLoadout.hair),
+    getShopItem(equippedLoadout.hat),
+    getShopItem(equippedLoadout.outfit),
+    getShopItem(equippedLoadout.pants),
+    getShopItem(equippedLoadout.shoes),
+    getShopItem(equippedLoadout.accessory),
+    getShopItem(equippedLoadout.backVfx),
+    getShopItem(equippedLoadout.auraVfx),
+  ].filter((item): item is ShopItem => Boolean(item));
 
-  const hatCoinBonusPct = hat?.coinBonusPct ?? 0;
+  const gearCoinBonusPct = equippedItems.reduce((sum, item) => sum + (item.coinBonusPct ?? 0), 0);
   const untilCoinBonusPct = rankIndex >= 3 ? 25 : 0;
-  const coinBonusPct = hatCoinBonusPct + untilCoinBonusPct;
+  const coinBonusPct = gearCoinBonusPct + untilCoinBonusPct;
 
-  const extraHearts = outfit?.extraHearts ?? 0;
-  const maxHearts = 3 + extraHearts;
-  const speedBonusPct = shoes?.speedBonusPct ?? 0;
-  const hasMistakeShield = (accessory?.mistakeShield ?? 0) > 0;
+  const extraHearts = equippedItems.reduce((sum, item) => sum + (item.extraHearts ?? 0), 0);
+  const maxHearts = Math.min(7, 3 + extraHearts);
+  const rawSpeedBonusPct = equippedItems.reduce((sum, item) => sum + (item.speedBonusPct ?? 0), 0);
+  const speedBonusPct = Math.min(75, rawSpeedBonusPct);
+  const hasMistakeShield = equippedItems.some((item) => (item.mistakeShield ?? 0) > 0);
 
   // Until Passive Skills across 4 stages
   const untilEmergencyOnly = rankIndex === 0;
@@ -37,7 +46,7 @@ export function computeActiveBuffs(
 
   return {
     coinBonusPct,
-    hatCoinBonusPct,
+    hatCoinBonusPct: gearCoinBonusPct,
     untilCoinBonusPct,
     maxHearts,
     extraHearts,

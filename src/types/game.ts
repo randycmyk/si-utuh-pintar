@@ -32,36 +32,100 @@ export type WorldQuestId =
 
 export type InputMode = 'blocks' | 'typing' | 'speech';
 
-export type ShopCategory = 'hat' | 'outfit' | 'shoes' | 'accessory';
+export type ShopCategory =
+  | 'face'
+  | 'body'
+  | 'hair'
+  | 'hat'
+  | 'outfit'
+  | 'pants'
+  | 'shoes'
+  | 'accessory'
+  | 'backVfx'
+  | 'auraVfx';
+
+export type ShopTabId = 'all' | 'face' | 'body' | 'hair' | 'costume' | 'accessory';
+
+export type ClothingSubTabId = 'all' | 'outfit' | 'pants' | 'shoes';
+
+export type ShopItemTier = 'default' | 'murah' | 'menengah' | 'tinggi' | 'sultan';
 
 export type ShopItemId =
+  // Faces / Classic Roblox Heads
+  | 'face_chibi'
+  | 'face_goofy'
+  | 'face_handsome'
+  | 'face_pretty'
+  | 'face_horror'
+  // Body Proportions
+  | 'body_standard'
+  | 'body_mini'
+  | 'body_slim'
+  | 'body_chubby'
+  | 'body_giant'
+  // 3D Blocky Hairstyles
+  | 'hair_spiky'
+  | 'hair_ponytail'
+  | 'hair_afro'
+  | 'hair_twintails'
+  | 'hair_cyber_neon'
+  // Hats & Crowns
   | 'cap'
+  | 'hat_propeller'
   | 'hat_ranger'
   | 'hat_crown'
+  | 'vfx_sparkle_crown'
+  // Shirts / Tops (5 items)
+  | 'outfit_classic'
+  | 'outfit_hoodie'
   | 'outfit_scout'
-  | 'cape'
   | 'outfit_cyber'
+  | 'outfit_champion'
+  // Pants (4 items)
+  | 'pants_navy'
+  | 'pants_cargo'
+  | 'pants_denim'
+  | 'pants_cyber'
+  // Shoes (4 items)
+  | 'shoes_classic'
   | 'shoes_sprint'
   | 'shoes_turbo'
   | 'shoes_rocket'
+  // Normal Accessories
+  | 'acc_shades'
   | 'visor'
+  | 'acc_mini_backpack'
   | 'acc_pack'
-  | 'sword';
+  | 'sword'
+  // Special VFX Accessories
+  | 'vfx_cyber_wings'
+  | 'vfx_step_aura';
 
 export interface EquippedLoadout {
+  face: ShopItemId | null;
+  body: ShopItemId | null;
+  hair: ShopItemId | null;
   hat: ShopItemId | null;
   outfit: ShopItemId | null;
+  pants: ShopItemId | null;
   shoes: ShopItemId | null;
   accessory: ShopItemId | null;
+  backVfx: ShopItemId | null;
+  auraVfx: ShopItemId | null;
 }
 
 export interface ShopItem {
   id: ShopItemId;
   category: ShopCategory;
+  shopTab: Exclude<ShopTabId, 'all'>;
+  tier: ShopItemTier;
+  swatchColors: [string, string];
   name: string;
   price: number;
   desc: string;
   buffLabel: string;
+  isDefaultFree?: boolean;
+  hasVfx?: boolean;
   coinBonusPct?: number;
   extraHearts?: number;
   speedBonusPct?: number;
@@ -74,7 +138,34 @@ export interface VehiclePositions {
   scooter: { x: number; y: number };
 }
 
+export type PlayerId = string;
+
+export interface PlayerRecord {
+  playerId: PlayerId;
+  displayName: string;
+  heldItem: CarryItemId | null;
+  heldWorldItemId: string | null;
+  avatarAppearance: EquippedLoadout;
+  currentZone: ZoneId;
+  x: number;
+  y: number;
+  ridingVehicle: VehicleId | null;
+}
+
+export interface WorldItemInstance {
+  id: string;
+  itemId: CarryItemId;
+  originZone: ZoneId;
+  originPosition: { x: number; y: number };
+  heldByPlayerId: PlayerId | null;
+}
+
 export interface PersistedGameState {
+  // Generic multiplayer-ready player & world-item state
+  localPlayerId: PlayerId;
+  players: Record<PlayerId, PlayerRecord>;
+  worldItems: WorldItemInstance[];
+
   rankIndex: number;
   star: number;
   missionsInStar: number;
@@ -106,6 +197,9 @@ export interface PersistedGameState {
   completedWorldQuests: WorldQuestId[];
   currentRegion: WorldRegionId;
   unlockedRegions: WorldRegionId[];
+  npcTalkCounts: Record<string, number>;
+  lastNpcChatBonusDate: string | null;
+  worldScaleVersion?: number;
   bgmVol: number;
   sfxVol: number;
 }
@@ -147,10 +241,17 @@ export type InteractTarget =
   | { type: 'enter_building'; zone: Exclude<ZoneId, 'outside'>; label: string; isMissionAction?: boolean }
   | { type: 'exit_building'; label: string; isMissionAction?: boolean }
   | { type: 'furniture'; furnitureId: string; label: string; isMissionAction?: boolean }
-  | { type: 'pickup_item'; itemId: CarryItemId; label: string; isMissionAction?: boolean }
+  | {
+      type: 'pickup_item';
+      itemId: CarryItemId;
+      worldItemId?: string;
+      label: string;
+      isMissionAction?: boolean;
+    }
   | { type: 'ride_vehicle'; vehicleId: VehicleId; label: string; isMissionAction?: boolean }
   | { type: 'animal'; animalId: AnimalId; label: string; isMissionAction?: boolean }
-  | { type: 'interior_npc'; npcId: 'teacher' | 'shopkeeper'; label: string; isMissionAction?: boolean };
+  | { type: 'interior_npc'; npcId: 'teacher' | 'shopkeeper'; label: string; isMissionAction?: boolean }
+  | { type: 'roaming_npc'; npcId: string; npcName: string; label: string; isMissionAction?: boolean };
 
 export interface LearningCardData {
   category: 'Furniture' | 'Animal' | 'Item' | 'Vehicle' | 'NPC';
@@ -159,6 +260,7 @@ export interface LearningCardData {
   sentenceEn: string;
   sentenceId: string;
   badge?: string;
+  voiceProfile?: 'female' | 'adult_male' | 'robot' | 'kenzo' | 'default';
 }
 
 export interface NPCEntity {
@@ -255,28 +357,419 @@ export const UNTIL_META = [
 ] as const;
 
 export const SHOP_CATEGORY_LABELS: Record<ShopCategory, string> = {
+  face: 'Wajah/Kepala',
+  body: 'Bentuk Tubuh',
+  hair: 'Rambut',
   hat: 'Topi',
   outfit: 'Baju',
+  pants: 'Celana',
   shoes: 'Sepatu',
   accessory: 'Aksesori',
+  backVfx: 'Sayap VFX',
+  auraVfx: 'Aura VFX',
+};
+
+export const SHOP_TAB_LABELS: Record<ShopTabId, string> = {
+  all: 'Semua',
+  face: 'Wajah/Kepala',
+  body: 'Bentuk Tubuh',
+  hair: 'Rambut',
+  costume: 'Pakaian & Sepatu',
+  accessory: 'Aksesori & Efek',
+};
+
+export const CLOTHING_SUBTAB_LABELS: Record<ClothingSubTabId, string> = {
+  all: 'Semua',
+  outfit: 'Baju',
+  pants: 'Celana',
+  shoes: 'Sepatu',
+};
+
+export const SHOP_TIER_LABELS: Record<ShopItemTier, string> = {
+  default: 'Bawaan',
+  murah: 'Starter',
+  menengah: 'Menengah',
+  tinggi: 'Langka',
+  sultan: 'Sultan VFX',
 };
 
 export const SHOP_CATALOG: ShopItem[] = [
-  // TOPI (Caps/Hats): +10% to +30% LexBux
+  /* ==================== WAJAH / KEPALA (CLASSIC ROBLOX ROUNDED HEAD) ==================== */
+  {
+    id: 'face_chibi',
+    category: 'face',
+    shopTab: 'face',
+    tier: 'murah',
+    swatchColors: ['#FFCC99', '#F472B6'],
+    name: 'Cute Chibi Face',
+    price: 60,
+    desc: 'Ekspresi Roblox imut dengan mata bulat berbinar & pipi merona gemes',
+    buffLabel: '+5% Koin LexBux',
+    coinBonusPct: 5,
+  },
+  {
+    id: 'face_goofy',
+    category: 'face',
+    shopTab: 'face',
+    tier: 'murah',
+    swatchColors: ['#FFCC99', '#FACC15'],
+    name: 'Funny Goofy Face',
+    price: 75,
+    desc: 'Ekspresi kocak ramah anak dengan mata jenaka & senyum lebar lucu',
+    buffLabel: '+5% Kecepatan Gerak',
+    speedBonusPct: 5,
+  },
+  {
+    id: 'face_handsome',
+    category: 'face',
+    shopTab: 'face',
+    tier: 'menengah',
+    swatchColors: ['#FDBA74', '#1E3A8A'],
+    name: 'Handsome Cool Face',
+    price: 220,
+    desc: 'Ekspresi ganteng keren bergaya Roblox dengan alis tegas & senyum percaya diri',
+    buffLabel: '+10% Koin LexBux',
+    coinBonusPct: 10,
+  },
+  {
+    id: 'face_pretty',
+    category: 'face',
+    shopTab: 'face',
+    tier: 'menengah',
+    swatchColors: ['#FFE0BD', '#EC4899'],
+    name: 'Pretty Sweet Face',
+    price: 240,
+    desc: 'Ekspresi manis bergaya Roblox dengan mata berkilau & senyum ramah',
+    buffLabel: '+10% Koin LexBux',
+    coinBonusPct: 10,
+  },
+  {
+    id: 'face_horror',
+    category: 'face',
+    shopTab: 'face',
+    tier: 'tinggi',
+    swatchColors: ['#1E293B', '#38BDF8'],
+    name: 'Cool Ninja Face',
+    price: 850,
+    desc: 'Wajah ninja keren ramah anak dengan ikat kepala biru, masker kain & mata fokus menyala',
+    buffLabel: '+15% Koin LexBux · Mata Ninja',
+    hasVfx: true,
+    coinBonusPct: 15,
+  },
+
+  /* ==================== BENTUK TUBUH AVATAR (BODY PROPORTIONS) ==================== */
+  {
+    id: 'body_standard',
+    category: 'body',
+    shopTab: 'body',
+    tier: 'default',
+    swatchColors: ['#2563EB', '#1E293B'],
+    name: 'Standard Hero',
+    price: 0,
+    desc: 'Postur pahlawan standar yang seimbang dan lincah (Default)',
+    buffLabel: 'Proporsi Seimbang (Default)',
+    isDefaultFree: true,
+  },
+  {
+    id: 'body_mini',
+    category: 'body',
+    shopTab: 'body',
+    tier: 'murah',
+    swatchColors: ['#34D399', '#38BDF8'],
+    name: 'Mini / Pendek Gemes',
+    price: 90,
+    desc: 'Tubuh mungil pendek menggemaskan yang sangat lincah berlari',
+    buffLabel: '+10% Kecepatan Gerak',
+    speedBonusPct: 10,
+  },
+  {
+    id: 'body_slim',
+    category: 'body',
+    shopTab: 'body',
+    tier: 'menengah',
+    swatchColors: ['#60A5FA', '#0F172A'],
+    name: 'Slim & Tall',
+    price: 260,
+    desc: 'Postur tinggi ramping bergaya atletis dan elegan di peta 3D',
+    buffLabel: '+8% Kecepatan Gerak',
+    speedBonusPct: 8,
+  },
+  {
+    id: 'body_chubby',
+    category: 'body',
+    shopTab: 'body',
+    tier: 'menengah',
+    swatchColors: ['#F59E0B', '#FB923C'],
+    name: 'Chubby / Gemuk Lucu',
+    price: 320,
+    desc: 'Badan lebar membulat menggemaskan dengan daya tahan hati ekstra',
+    buffLabel: '+1 Maksimal Hati',
+    extraHearts: 1,
+  },
+  {
+    id: 'body_giant',
+    category: 'body',
+    shopTab: 'body',
+    tier: 'tinggi',
+    swatchColors: ['#FACC15', '#1D4ED8'],
+    name: 'Giant Hero / Tinggi Gagah',
+    price: 980,
+    desc: 'Postur sangat tinggi, bahu tegap & karismatik bagai raksasa pahlawan',
+    buffLabel: '+15% Koin LexBux',
+    coinBonusPct: 15,
+  },
+
+  /* ==================== GAYA RAMBUT 3D BERVOLUME (HAIRSTYLES) ==================== */
+  {
+    id: 'hair_spiky',
+    category: 'hair',
+    shopTab: 'hair',
+    tier: 'murah',
+    swatchColors: ['#3E2723', '#1E293B'],
+    name: 'Spiky Hair (Runcing)',
+    price: 80,
+    desc: 'Rambut 3D runcing bervolume gaya pahlawan anime yang keren',
+    buffLabel: '+5% Kecepatan Gerak',
+    speedBonusPct: 5,
+  },
+  {
+    id: 'hair_ponytail',
+    category: 'hair',
+    shopTab: 'hair',
+    tier: 'murah',
+    swatchColors: ['#78350F', '#FACC15'],
+    name: 'Long Ponytail',
+    price: 160,
+    desc: 'Kuncir panjang 3D dengan pita emas yang bergoyang saat berjalan',
+    buffLabel: '+8% Kecepatan Gerak',
+    speedBonusPct: 8,
+  },
+  {
+    id: 'hair_afro',
+    category: 'hair',
+    shopTab: 'hair',
+    tier: 'menengah',
+    swatchColors: ['#27272A', '#52525B'],
+    name: 'Curly Afro (Kribo Lucu)',
+    price: 240,
+    desc: 'Rambut kribo 3D bundar tebal super lucu dan mencuri perhatian',
+    buffLabel: '+10% Koin LexBux',
+    coinBonusPct: 10,
+  },
+  {
+    id: 'hair_twintails',
+    category: 'hair',
+    shopTab: 'hair',
+    tier: 'menengah',
+    swatchColors: ['#EC4899', '#F472B6'],
+    name: 'Cute Twin-Tails',
+    price: 310,
+    desc: 'Rambut kuncir dua 3D manis dengan pita warna-warni yang memantul',
+    buffLabel: '+10% Koin LexBux',
+    coinBonusPct: 10,
+  },
+  {
+    id: 'hair_cyber_neon',
+    category: 'hair',
+    shopTab: 'hair',
+    tier: 'tinggi',
+    swatchColors: ['#22D3EE', '#A855F7'],
+    name: 'Cyber Neon Hair',
+    price: 1150,
+    desc: 'Rambut 3D futuristik bercahaya gradasi cyan-ungu yang menyala di 3D',
+    buffLabel: '+20% Koin LexBux · Glow Neon',
+    hasVfx: true,
+    coinBonusPct: 20,
+  },
+
+  /* ==================== PAKAIAN & SEPATU: BAJU (5 ITEM) ==================== */
+  {
+    id: 'outfit_classic',
+    category: 'outfit',
+    shopTab: 'costume',
+    tier: 'default',
+    swatchColors: ['#2563EB', '#FFFFFF'],
+    name: "Classic Blue 'K' Tee",
+    price: 0,
+    desc: "Kaos biru klasik ikonik Kenzo dengan emblem huruf 'K' putih di dada (Default)",
+    buffLabel: 'Baju Bawaan (Default)',
+    isDefaultFree: true,
+  },
+  {
+    id: 'outfit_hoodie',
+    category: 'outfit',
+    shopTab: 'costume',
+    tier: 'murah',
+    swatchColors: ['#DC2626', '#F8FAFC'],
+    name: 'Red Explorer Hoodie',
+    price: 70,
+    desc: 'Jaket hoodie merah cerah bertali putih dengan kantong depan & tudung 3D keren',
+    buffLabel: '+1 Maksimal Hati',
+    extraHearts: 1,
+  },
+  {
+    id: 'outfit_scout',
+    category: 'outfit',
+    shopTab: 'costume',
+    tier: 'menengah',
+    swatchColors: ['#4D7C0F', '#D97706'],
+    name: 'Green Scout Jacket',
+    price: 180,
+    desc: 'Rompi petualang hijau zaitun bersaku lengkap dengan kerah & sabuk emas',
+    buffLabel: '+1 Maksimal Hati',
+    extraHearts: 1,
+  },
+  {
+    id: 'outfit_cyber',
+    category: 'outfit',
+    shopTab: 'costume',
+    tier: 'tinggi',
+    swatchColors: ['#0F172A', '#22D3EE'],
+    name: 'Cyber Tech Armor',
+    price: 450,
+    desc: 'Baju zirah biru gelap futuristik dengan garis energi neon cyan menyala',
+    buffLabel: '+2 Maksimal Hati · Neon Glow',
+    hasVfx: true,
+    extraHearts: 2,
+  },
+  {
+    id: 'outfit_champion',
+    category: 'outfit',
+    shopTab: 'costume',
+    tier: 'sultan',
+    swatchColors: ['#F59E0B', '#FEF08A'],
+    name: 'Golden Champion Suit',
+    price: 950,
+    desc: 'Jas emas juara mewah berkerah tuxedo dengan emblem bintang emas berkilau di dada',
+    buffLabel: '+2 Maksimal Hati · +10% LexBux',
+    hasVfx: true,
+    extraHearts: 2,
+    coinBonusPct: 10,
+  },
+
+  /* ==================== PAKAIAN & SEPATU: CELANA (4 ITEM) ==================== */
+  {
+    id: 'pants_navy',
+    category: 'pants',
+    shopTab: 'costume',
+    tier: 'default',
+    swatchColors: ['#1E293B', '#334155'],
+    name: 'Dark Navy Pants',
+    price: 0,
+    desc: 'Celana biru dongker klasik yang rapi dan cocok untuk semua baju (Default)',
+    buffLabel: 'Celana Bawaan (Default)',
+    isDefaultFree: true,
+  },
+  {
+    id: 'pants_cargo',
+    category: 'pants',
+    shopTab: 'costume',
+    tier: 'murah',
+    swatchColors: ['#A16207', '#D97706'],
+    name: 'Adventure Cargo Shorts',
+    price: 65,
+    desc: 'Celana kargo pendek cokelat khaki berkantong samping 3D untuk jelajah lincah',
+    buffLabel: '+5% Kecepatan Gerak',
+    speedBonusPct: 5,
+  },
+  {
+    id: 'pants_denim',
+    category: 'pants',
+    shopTab: 'costume',
+    tier: 'menengah',
+    swatchColors: ['#1D4ED8', '#93C5FD'],
+    name: 'Denim Explorer Jeans',
+    price: 160,
+    desc: 'Celana jins biru klasik bergaya petualang dengan lipatan manset bawah 3D',
+    buffLabel: '+10% Koin LexBux',
+    coinBonusPct: 10,
+  },
+  {
+    id: 'pants_cyber',
+    category: 'pants',
+    shopTab: 'costume',
+    tier: 'tinggi',
+    swatchColors: ['#0F172A', '#38BDF8'],
+    name: 'Cyber Neon Trousers',
+    price: 420,
+    desc: 'Celana hitam futuristik dengan strip lampu neon cyan menyala di sisi kaki',
+    buffLabel: '+15% Kecepatan Gerak · Neon',
+    hasVfx: true,
+    speedBonusPct: 15,
+  },
+
+  /* ==================== PAKAIAN & SEPATU: SEPATU (4 ITEM) ==================== */
+  {
+    id: 'shoes_classic',
+    category: 'shoes',
+    shopTab: 'costume',
+    tier: 'default',
+    swatchColors: ['#EF4444', '#FFFFFF'],
+    name: 'Red Classic Sneakers',
+    price: 0,
+    desc: 'Sneakers merah klasik bersol putih yang nyaman dipakai sehari-hari (Default)',
+    buffLabel: 'Sepatu Bawaan (Default)',
+    isDefaultFree: true,
+  },
+  {
+    id: 'shoes_sprint',
+    category: 'shoes',
+    shopTab: 'costume',
+    tier: 'murah',
+    swatchColors: ['#2563EB', '#FACC15'],
+    name: 'Sporty Runner Shoes',
+    price: 80,
+    desc: 'Sepatu lari biru elektrik bersol tebal & strip kecepatan untuk berlari kencang',
+    buffLabel: '+15% Kecepatan Gerak',
+    speedBonusPct: 15,
+  },
+  {
+    id: 'shoes_turbo',
+    category: 'shoes',
+    shopTab: 'costume',
+    tier: 'menengah',
+    swatchColors: ['#78350F', '#F59E0B'],
+    name: 'Jungle Trekker Boots',
+    price: 200,
+    desc: 'Sepatu bot petualang cokelat tua bertali emas tangguh untuk segala medan',
+    buffLabel: '+22% Kecepatan Gerak',
+    speedBonusPct: 22,
+  },
+  {
+    id: 'shoes_rocket',
+    category: 'shoes',
+    shopTab: 'costume',
+    tier: 'tinggi',
+    swatchColors: ['#F8FAFC', '#38BDF8'],
+    name: 'Rocket Hover Boots',
+    price: 500,
+    desc: 'Sepatu futuristik putih-emas dengan cahaya thruster biru menyala di tumit',
+    buffLabel: '+30% Kecepatan Gerak · Thruster',
+    hasVfx: true,
+    speedBonusPct: 30,
+  },
+
+  /* ==================== TOPI & MAHKOTA (AKSESORI KEPALA) ==================== */
   {
     id: 'cap',
     category: 'hat',
+    shopTab: 'accessory',
+    tier: 'murah',
+    swatchColors: ['#EF4444', '#FACC15'],
     name: 'Red Explorer Cap',
     price: 50,
-    desc: 'Topi petualang merah cerah dengan emblem emas',
+    desc: 'Topi petualang merah cerah dengan emblem emas ikonik',
     buffLabel: '+10% Koin LexBux',
     coinBonusPct: 10,
   },
   {
     id: 'hat_ranger',
     category: 'hat',
+    shopTab: 'accessory',
+    tier: 'menengah',
+    swatchColors: ['#10B981', '#F59E0B'],
     name: 'Emerald Ranger Hat',
-    price: 110,
+    price: 180,
     desc: 'Topi rimba hijau zamrud beraksen pita amber',
     buffLabel: '+20% Koin LexBux',
     coinBonusPct: 20,
@@ -284,121 +777,181 @@ export const SHOP_CATALOG: ShopItem[] = [
   {
     id: 'hat_crown',
     category: 'hat',
+    shopTab: 'accessory',
+    tier: 'tinggi',
+    swatchColors: ['#FACC15', '#EF4444'],
     name: 'Royal Gold Crown',
-    price: 220,
-    desc: 'Mahkota emas berkilau dengan permata rubi',
-    buffLabel: '+30% Koin LexBux',
-    coinBonusPct: 30,
+    price: 450,
+    desc: 'Mahkota emas kerajaan dengan permata rubi mewah',
+    buffLabel: '+25% Koin LexBux',
+    coinBonusPct: 25,
   },
 
-  // BAJU (Outfits): +1 to +2 Max Hearts
+  /* ==================== AKSESORI BIASA & EFEK VISUAL (VFX) ==================== */
   {
-    id: 'outfit_scout',
-    category: 'outfit',
-    name: 'Scout Vest Jacket',
-    price: 70,
-    desc: 'Jaket rompi petualang hijau yang tangguh',
-    buffLabel: '+1 Maks Hati (4♥)',
-    extraHearts: 1,
+    id: 'acc_shades',
+    category: 'accessory',
+    shopTab: 'accessory',
+    tier: 'murah',
+    swatchColors: ['#0F172A', '#94A3B8'],
+    name: 'Cool Shades',
+    price: 65,
+    desc: 'Kacamata hitam bergaya keren yang melindungi dari silau matahari',
+    buffLabel: '1x Perisai Kesalahan / Misi',
+    mistakeShield: 1,
   },
-  {
-    id: 'cape',
-    category: 'outfit',
-    name: 'Hero Cape Suit',
-    price: 130,
-    desc: 'Kostum pahlawan biru dengan jubah merah berkibar',
-    buffLabel: '+1 Maks Hati (4♥)',
-    extraHearts: 1,
-  },
-  {
-    id: 'outfit_cyber',
-    category: 'outfit',
-    name: 'Cyber Knight Armor',
-    price: 240,
-    desc: 'Baju zirah titanium modern berpelindung emas',
-    buffLabel: '+2 Maks Hati (5♥)',
-    extraHearts: 2,
-  },
-
-  // SEPATU (Shoes): +15% to +30% Movement Speed
-  {
-    id: 'shoes_sprint',
-    category: 'shoes',
-    name: 'Crimson Sprint Shoes',
-    price: 60,
-    desc: 'Sepatu lari merah ringan untuk keliling pulau',
-    buffLabel: '+15% Kecepatan Gerak',
-    speedBonusPct: 15,
-  },
-  {
-    id: 'shoes_turbo',
-    category: 'shoes',
-    name: 'Turbo Sky Boots',
-    price: 135,
-    desc: 'Sepatu bot biru langit dengan sayap kecepatan',
-    buffLabel: '+22% Kecepatan Gerak',
-    speedBonusPct: 22,
-  },
-  {
-    id: 'shoes_rocket',
-    category: 'shoes',
-    name: 'Hyper Gold Jet-Boots',
-    price: 230,
-    desc: 'Sepatu jet emas dengan dorongan energi cepat',
-    buffLabel: '+30% Kecepatan Gerak',
-    speedBonusPct: 30,
-  },
-
-  // AKSESORI (Backpacks/Glasses): 1x Free Mistake Shield per Mission
   {
     id: 'visor',
     category: 'accessory',
+    shopTab: 'accessory',
+    tier: 'murah',
+    swatchColors: ['#0F172A', '#22D3EE'],
     name: 'Cyber Visor',
-    price: 80,
-    desc: 'Kacamata visor cyan bercahaya futuristik',
+    price: 110,
+    desc: 'Kacamata visor cyan bercahaya futuristik untuk fokus misi',
+    buffLabel: '1x Perisai Kesalahan / Misi',
+    mistakeShield: 1,
+  },
+  {
+    id: 'hat_propeller',
+    category: 'hat',
+    shopTab: 'accessory',
+    tier: 'murah',
+    swatchColors: ['#EF4444', '#38BDF8'],
+    name: 'Propeller Hat',
+    price: 120,
+    desc: 'Topi warna-warni dengan baling-baling 3D yang terus berputar cepat',
+    buffLabel: '+10% Kecepatan · Baling Berputar',
+    hasVfx: true,
+    speedBonusPct: 10,
+  },
+  {
+    id: 'acc_mini_backpack',
+    category: 'accessory',
+    shopTab: 'accessory',
+    tier: 'menengah',
+    swatchColors: ['#3B82F6', '#FACC15'],
+    name: 'Mini Backpack',
+    price: 140,
+    desc: 'Ransel sekolah 3D mungil biru-kuning untuk membawa buku petualangan',
     buffLabel: '1x Perisai Kesalahan / Misi',
     mistakeShield: 1,
   },
   {
     id: 'acc_pack',
     category: 'accessory',
+    shopTab: 'accessory',
+    tier: 'menengah',
+    swatchColors: ['#D97706', '#38BDF8'],
     name: 'Explorer Backpack',
-    price: 145,
-    desc: 'Tas ransel petualang lengkap dengan radar pelindung',
+    price: 260,
+    desc: 'Tas ransel penjelajah lengkap dengan antena radar pelindung',
     buffLabel: '1x Perisai Kesalahan / Misi',
     mistakeShield: 1,
   },
   {
     id: 'sword',
     category: 'accessory',
+    shopTab: 'accessory',
+    tier: 'menengah',
+    swatchColors: ['#FACC15', '#78350F'],
     name: 'Golden Hero Blade',
-    price: 190,
-    desc: 'Pedang emas ikonik dengan aura pelindung misi',
+    price: 390,
+    desc: 'Pedang emas ikonik dengan aura pelindung di setiap misi',
     buffLabel: '1x Perisai Kesalahan / Misi',
     mistakeShield: 1,
   },
+  {
+    id: 'vfx_sparkle_crown',
+    category: 'hat',
+    shopTab: 'accessory',
+    tier: 'sultan',
+    swatchColors: ['#FDE047', '#F59E0B'],
+    name: 'Golden Sparkle Crown',
+    price: 1500,
+    desc: 'Mahkota emas Sultan dengan partikel kilau bintang melayang di atas kepala',
+    buffLabel: '+30% Koin LexBux · VFX Bintang',
+    hasVfx: true,
+    coinBonusPct: 30,
+  },
+  {
+    id: 'vfx_cyber_wings',
+    category: 'backVfx',
+    shopTab: 'accessory',
+    tier: 'sultan',
+    swatchColors: ['#38BDF8', '#FACC15'],
+    name: 'Cyber Hero Wings',
+    price: 1650,
+    desc: 'Sayap energi 3D di punggung yang mengepak halus saat Kenzo berjalan',
+    buffLabel: '+20% Kecepatan · 1x Perisai · VFX Sayap',
+    hasVfx: true,
+    speedBonusPct: 20,
+    mistakeShield: 1,
+  },
+  {
+    id: 'vfx_step_aura',
+    category: 'auraVfx',
+    shopTab: 'accessory',
+    tier: 'sultan',
+    swatchColors: ['#38BDF8', '#F97316'],
+    name: 'Lightning & Fire Step Aura',
+    price: 1850,
+    desc: 'Cincin cahaya petir & api di sekitar kaki + jejak partikel energi saat berlari',
+    buffLabel: '+30% Koin LexBux · +12% Speed · VFX Aura',
+    hasVfx: true,
+    coinBonusPct: 30,
+    speedBonusPct: 12,
+  },
 ];
 
-export const WORLD_W = 1400;
-export const WORLD_H = 1100;
+export const WORLD_W = 3200;
+export const WORLD_H = 3200;
+export const WORLD_SCALE_VERSION = 2;
 
-export const SHOP_BUILDING = { x: 260, y: 310, w: 170, h: 115, doorX: 345, doorY: 440 };
-export const RIVER = { x: 930, w: 120 };
-export const BRIDGE = { x: 915, y: 495, w: 150, h: 115 };
-export const CHEST = { x: 495, y: 270 };
+export const SHOP_BUILDING = { x: 1730, y: 660, w: 180, h: 120, doorX: 1820, doorY: 796 };
+export const RIVER = { x: 2130, w: 180 };
+export const BRIDGE = { x: 2110, y: 1380, w: 220, h: 120 };
+export const BRIDGE_SOUTH = { x: 2110, y: 2180, w: 220, h: 115 };
+export const CHEST = { x: 1600, y: 800 };
+export const RANK_GATE = { x: 1900, y: 2670 };
 
 export const TREES = [
-  { x: 125, y: 200 },
-  { x: 455, y: 155 },
-  { x: 845, y: 205 },
-  { x: 135, y: 495 },
-  { x: 110, y: 940 },
-  { x: 525, y: 935 },
-  { x: 785, y: 915 },
-  { x: 1180, y: 235 },
-  { x: 1265, y: 590 },
-  { x: 1175, y: 845 },
-  { x: 815, y: 395 },
+  // Southwest District (around Kenzo's House & Garden)
+  { x: 470, y: 2140 },
+  { x: 520, y: 2510 },
+  { x: 960, y: 2490 },
+  { x: 640, y: 1920 },
+  { x: 840, y: 1760 },
+  // West-Central Highway & Groves
+  { x: 1160, y: 1960 },
+  { x: 1080, y: 1560 },
+  { x: 1360, y: 1680 },
+  { x: 1380, y: 1210 },
+  { x: 1150, y: 1140 },
+  // North-Center District (Smart School & Town Market perimeter)
+  { x: 1120, y: 740 },
+  { x: 1250, y: 500 },
+  { x: 1610, y: 520 },
+  { x: 1980, y: 580 },
+  { x: 1960, y: 920 },
+  { x: 1420, y: 1010 },
+  // West Riverbank Groves
+  { x: 1960, y: 1230 },
+  { x: 1970, y: 1580 },
+  { x: 1960, y: 1990 },
+  // East Island District (Officer Bob & East Overlook)
+  { x: 2440, y: 1180 },
+  { x: 2640, y: 1320 },
+  { x: 2790, y: 1640 },
+  { x: 2770, y: 1990 },
+  { x: 2450, y: 2050 },
+  { x: 2590, y: 2380 },
+  // South Adventure Hills District
+  { x: 1210, y: 2520 },
+  { x: 1480, y: 2430 },
+  { x: 1640, y: 2760 },
+  { x: 2150, y: 2640 },
+  { x: 1540, y: 2110 },
 ];
 
 export const DEV_PRESETS = [

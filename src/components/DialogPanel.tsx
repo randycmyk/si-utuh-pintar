@@ -4,6 +4,7 @@ import { ActiveBuffs, InputMode, MissionSet } from '../types/game';
 import { AudioMgr, VoiceMgr } from '../utils/audio';
 import { applyCoinMultiplier } from '../utils/buffs';
 import {
+  formatPlayerText,
   getInputMode,
   normalizeSentence,
   sentenceMatchScore,
@@ -49,6 +50,7 @@ interface DialogPanelProps {
   rankIndex: number;
   star: number;
   buffs: ActiveBuffs;
+  playerDisplayName?: string;
   missionShieldUsed: boolean;
   missionHintsUsed: number;
   onUseMistakeShield: () => void;
@@ -66,6 +68,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
   rankIndex,
   star,
   buffs,
+  playerDisplayName = 'Kenzo',
   missionShieldUsed,
   missionHintsUsed,
   onUseMistakeShield,
@@ -77,6 +80,8 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
   onClose,
 }) => {
   const lesson = mission.lessons[lessonIdx];
+  const npcLine = formatPlayerText(lesson.npc, playerDisplayName);
+  const indoHelpLine = formatPlayerText(lesson.indoHelp, playerDisplayName);
   const mode: InputMode = getInputMode(rankIndex, star);
 
   const [hearts, setHearts] = useState(buffs.maxHearts);
@@ -170,13 +175,13 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
     }
 
     // Never cancel ongoing speech when a new question appears
-    VoiceMgr.speak(lesson.npc, 'en-US', { interrupt: false });
+    VoiceMgr.speak(npcLine, 'en-US', { interrupt: false, voiceProfile: 'adult_male' });
 
     return () => {
       stopSpeechRecognition();
       clearPendingVoiceCallback();
     };
-  }, [lessonIdx, mission, rankIndex, star, mode, lesson, buffs.maxHearts]);
+  }, [lessonIdx, mission, rankIndex, star, mode, lesson, npcLine, buffs.maxHearts]);
 
   const hintsRemaining = Math.max(0, buffs.untilHintQuota - missionHintsUsed);
   const canUseUntilHint = !locked && (
@@ -204,7 +209,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
 
       const praises = [
         `Awesome! You earned ${awarded} LexBux!`,
-        `Great job, Kenzo! Plus ${awarded} LexBux!`,
+        `Great job, ${playerDisplayName}! Plus ${awarded} LexBux!`,
         'Fantastic answer! Keep going!',
       ];
 
@@ -213,6 +218,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
         'en-US',
         {
           interrupt: false,
+          voiceProfile: 'robot',
           postEndDelayMs: 400,
           fallbackTimeoutMs: 4500,
           onComplete: () => {
@@ -238,10 +244,11 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
         });
         clearPendingVoiceCallback();
         cancelPendingVoiceRef.current = VoiceMgr.speak(
-          'Mistake shield activated! No heart lost. Try again, Kenzo!',
+          `Mistake shield activated! No heart lost. Try again, ${playerDisplayName}!`,
           'en-US',
           {
             interrupt: false,
+            voiceProfile: 'robot',
             postEndDelayMs: 400,
             fallbackTimeoutMs: 4500,
             onComplete: () => {
@@ -270,6 +277,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
           'en-US',
           {
             interrupt: false,
+            voiceProfile: 'robot',
             postEndDelayMs: 400,
             fallbackTimeoutMs: 4500,
             onComplete: () => {
@@ -286,10 +294,11 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
         });
         clearPendingVoiceCallback();
         cancelPendingVoiceRef.current = VoiceMgr.speak(
-          'Careful, Kenzo! Only one heart left! You can do it! Tap Until if you need help.',
+          `Careful, ${playerDisplayName}! Only one heart left! You can do it! Tap Until if you need help.`,
           'en-US',
           {
             interrupt: false,
+            voiceProfile: 'robot',
             postEndDelayMs: 400,
             fallbackTimeoutMs: 4500,
             onComplete: () => {
@@ -311,6 +320,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
           'en-US',
           {
             interrupt: false,
+            voiceProfile: 'robot',
             postEndDelayMs: 400,
             fallbackTimeoutMs: 4500,
             onComplete: () => {
@@ -323,7 +333,10 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
               setSelectedIndices([]);
               setTypedValue('');
               setSelectedSimIdx(-1);
-              VoiceMgr.speak(lesson.npc, 'en-US', { interrupt: false });
+              VoiceMgr.speak(npcLine, 'en-US', {
+                interrupt: false,
+                voiceProfile: 'adult_male',
+              });
             },
           },
         );
@@ -336,7 +349,10 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
     const userWords = selectedIndices.map((idx) => shuffledWords[idx]);
     if (userWords.length === 0) {
       setFeedback({ ok: false, text: 'Please select word blocks first!' });
-      VoiceMgr.speak('Please pick some word blocks first!', 'en-US', { interrupt: false });
+      VoiceMgr.speak('Please pick some word blocks first!', 'en-US', {
+        interrupt: false,
+        voiceProfile: 'robot',
+      });
       return;
     }
     const ok = normalizeSentence(userWords.join(' ')) === normalizeSentence(lesson.answer.join(' '));
@@ -349,7 +365,10 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
     const typed = normalizeSentence(typedValue);
     if (!typed) {
       setFeedback({ ok: false, text: 'Please type your English answer first!' });
-      VoiceMgr.speak('Please type your English sentence first!', 'en-US', { interrupt: false });
+      VoiceMgr.speak('Please type your English sentence first!', 'en-US', {
+        interrupt: false,
+        voiceProfile: 'robot',
+      });
       return;
     }
     const expected = normalizeSentence(lesson.answer.join(' '));
@@ -396,6 +415,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
       VoiceMgr.speak(
         'Microphone is not supported here. Select an option and tap simulate mic to test!',
         'en-US',
+        { voiceProfile: 'robot' },
       );
       return;
     }
@@ -461,7 +481,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
       onUseUntilHint();
     }
     setShowIndoHelp(true);
-    VoiceMgr.speak(lesson.indoHelp, 'id-ID', { interrupt: false });
+    VoiceMgr.speak(lesson.indoHelp, 'id-ID', { interrupt: false, voiceProfile: 'robot' });
   };
 
   const blocksHint =
@@ -572,7 +592,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
         <div>
           <div className="text-[11px] font-extrabold text-sky-400">{mission.npcName}</div>
           <p className="mt-0.5 text-sm leading-snug font-bold text-white sm:text-base">
-            {lesson.npc}
+            {npcLine}
           </p>
         </div>
         <button
@@ -583,7 +603,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
             AudioMgr.playSFX('click');
             clearPendingVoiceCallback();
             setFeedbackSpeaking(false);
-            VoiceMgr.speak(lesson.npc, 'en-US', { interrupt: true });
+            VoiceMgr.speak(npcLine, 'en-US', { interrupt: true, voiceProfile: 'adult_male' });
           }}
           className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-extrabold text-white shadow-[0_2px_0_#1e40af] transition-transform ${
             locked
@@ -610,7 +630,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
       {/* Bahasa Indonesia Help Box */}
       {showIndoHelp && (
         <div className="rounded-xl border border-amber-400/70 bg-gradient-to-br from-[#4E342E] to-slate-900 px-3.5 py-2 text-xs leading-relaxed text-amber-100">
-          <strong className="text-amber-300">Bantuan Until:</strong> {lesson.indoHelp}
+          <strong className="text-amber-300">Bantuan Until:</strong> {indoHelpLine}
         </div>
       )}
 
@@ -633,7 +653,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
       {mode === 'blocks' && (
         <div className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between text-xs font-bold text-slate-400">
-            <span>Build Kenzo&apos;s English reply:</span>
+            <span>Build {playerDisplayName}&apos;s English reply:</span>
             <span className="text-sky-400">{blocksHint}</span>
           </div>
 
@@ -725,7 +745,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
       {mode === 'typing' && (
         <form onSubmit={handleSubmitTyping} className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between text-xs font-bold text-slate-400">
-            <span>Type Kenzo&apos;s English reply:</span>
+            <span>Type {playerDisplayName}&apos;s English reply:</span>
             <span className="text-emerald-400">Case &amp; punctuation tolerant</span>
           </div>
           <div className="rounded-xl border border-sky-400/35 bg-sky-500/10 px-3 py-2 text-xs font-bold text-sky-200">

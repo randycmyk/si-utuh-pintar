@@ -2,36 +2,56 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
+  CheckCircle2,
   Coins,
   Compass,
+  Eye,
   Flame,
   Heart,
   Home,
+  MessageCircle,
   Play,
   RotateCcw,
+  RotateCw,
   Save,
   Shield,
   Sparkles,
+  User,
   Volume2,
   X,
   Zap,
 } from 'lucide-react';
 import { drawUntil } from '../canvas/renderers';
-import { WORLD_QUESTS } from '../data/world';
 import {
+  NpcReplyOption,
+  RoamingNpcConversation,
+  RoamingNpcProfile,
+  WORLD_QUESTS,
+} from '../data/world';
+import {
+  CLOTHING_SUBTAB_LABELS,
   CelebrationData,
+  ClothingSubTabId,
   DEV_PRESETS,
+  EquippedLoadout,
   LearningCardData,
   PersistedGameState,
   RANKS,
   SHOP_CATALOG,
   SHOP_CATEGORY_LABELS,
+  SHOP_TAB_LABELS,
+  SHOP_TIER_LABELS,
   ShopCategory,
+  ShopItem,
   ShopItemId,
+  ShopItemTier,
+  ShopTabId,
   UNTIL_META,
 } from '../types/game';
-import { AudioMgr } from '../utils/audio';
+import { AudioMgr, VoiceMgr, VoiceProfileId } from '../utils/audio';
 import { computeActiveBuffs } from '../utils/buffs';
+import { getLocalPlayer } from '../utils/storage';
+import { LobbyAvatar3D } from './LobbyAvatar3D';
 import { ShopItemIcon } from './ShopItemIcon';
 
 /* ==================== PAUSE MODAL ==================== */
@@ -41,6 +61,7 @@ interface PauseModalProps {
   onClose: () => void;
   onBgmChange: (val: number) => void;
   onSfxChange: (val: number) => void;
+  onChangeDisplayName?: (name: string) => void;
   onSwitchRank: (rank: number, star: number) => void;
   onOpenEvolutions: () => void;
   onSaveExit: () => void;
@@ -52,11 +73,29 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onClose,
   onBgmChange,
   onSfxChange,
+  onChangeDisplayName,
   onSwitchRank,
   onOpenEvolutions,
   onSaveExit,
 }) => {
+  const localPlayer = getLocalPlayer(state);
+  const [nameDraft, setNameDraft] = useState(localPlayer.displayName);
+
+  useEffect(() => {
+    if (open) {
+      setNameDraft(localPlayer.displayName);
+    }
+  }, [open, localPlayer.displayName]);
+
   if (!open) return null;
+
+  const handleSaveName = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = nameDraft.trim().slice(0, 20);
+    if (!trimmed || !onChangeDisplayName) return;
+    AudioMgr.playSFX('click');
+    onChangeDisplayName(trimmed);
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
@@ -73,8 +112,42 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           </button>
         </div>
 
-        {/* Audio Sliders */}
+        {/* Player Profile & Audio Sliders */}
         <div className="space-y-3">
+          {onChangeDisplayName && (
+            <form
+              onSubmit={handleSaveName}
+              className="rounded-xl border border-slate-800 bg-slate-950/80 p-3"
+            >
+              <div className="mb-1.5 flex items-center justify-between text-xs font-bold text-slate-200">
+                <span className="inline-flex items-center gap-1.5">
+                  <User className="h-3.5 w-3.5 text-amber-400" />
+                  Nama Avatar Pemain
+                </span>
+                <span className="font-[var(--font-mono)] text-[10px] text-slate-400">
+                  ID: {localPlayer.playerId}
+                </span>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  maxLength={20}
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  placeholder="Nama karakter..."
+                  className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-bold text-white outline-none focus:border-sky-400"
+                />
+                <button
+                  type="submit"
+                  disabled={!nameDraft.trim() || nameDraft.trim() === localPlayer.displayName}
+                  className="cursor-pointer rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-extrabold text-slate-950 transition-colors hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  Simpan
+                </button>
+              </div>
+            </form>
+          )}
+
           <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
             <div className="mb-1.5 flex items-center justify-between text-xs font-bold text-slate-200">
               <span className="inline-flex items-center gap-1.5">
@@ -251,7 +324,7 @@ export const EvoGalleryModal: React.FC<EvoGalleryModalProps> = ({
         </div>
 
         <p className="mb-4 text-xs leading-relaxed text-sky-200">
-          Until berevolusi otomatis seiring kenaikan Rank Kenzo dan membuka Passive Skill baru yang
+          Until berevolusi otomatis seiring kenaikan Rank pemain dan membuka Passive Skill baru yang
           membantu menyelesaikan misi Bahasa Inggris lebih mudah!
         </p>
 
@@ -320,60 +393,237 @@ export const EvoGalleryModal: React.FC<EvoGalleryModalProps> = ({
   );
 };
 
-/* ==================== LEXBUX SHOP MODAL ==================== */
+/* ==================== LEXBUX SHOP MODAL (WITH LIVE AVATAR TRY-ON PREVIEW) ==================== */
 interface ShopModalProps {
   open: boolean;
   state: PersistedGameState;
+  closeLabel?: string;
   onClose: () => void;
   onBuyItem: (id: ShopItemId) => void;
   onToggleEquip: (id: ShopItemId) => void;
 }
 
+const SHOP_TAB_ORDER: ShopTabId[] = ['all', 'face', 'body', 'hair', 'costume', 'accessory'];
+const CLOTHING_SUBTAB_ORDER: ClothingSubTabId[] = ['all', 'outfit', 'pants', 'shoes'];
+
+const TIER_TEXT_CLASS: Record<ShopItemTier, string> = {
+  default: 'text-slate-400',
+  murah: 'text-emerald-300',
+  menengah: 'text-sky-300',
+  tinggi: 'text-violet-300',
+  sultan: 'text-amber-300',
+};
+
+const BACK_FOCUS_ITEMS = new Set<ShopItemId>([
+  'vfx_cyber_wings',
+  'acc_pack',
+  'acc_mini_backpack',
+]);
+
+const FRONT_FOCUS_CATEGORIES = new Set<ShopCategory>([
+  'face',
+  'body',
+  'hair',
+  'hat',
+  'outfit',
+  'pants',
+  'shoes',
+]);
+const FRONT_FOCUS_ITEMS = new Set<ShopItemId>(['acc_shades', 'visor']);
+
 export const ShopModal: React.FC<ShopModalProps> = ({
   open,
   state,
+  closeLabel = 'Kembali ke Pulau',
   onClose,
   onBuyItem,
   onToggleEquip,
 }) => {
-  const [selectedCategory, setSelectedCategory] = useState<'all' | ShopCategory>('all');
+  const [selectedTab, setSelectedTab] = useState<ShopTabId>('all');
+  const [clothingSubTab, setClothingSubTab] = useState<ClothingSubTabId>('all');
+  // Temporary Ruang Pas (Try-On) overrides — NEVER persisted to gameState/localStorage
+  const [previewOverrides, setPreviewOverrides] = useState<Partial<EquippedLoadout>>({});
+  const [viewSide, setViewSide] = useState<'front' | 'back'>('front');
+  const [rotateNonce, setRotateNonce] = useState(0);
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
+
+  // Automatically clear temporary try-on state whenever the shop closes
+  useEffect(() => {
+    if (!open) {
+      setPreviewOverrides({});
+      setViewSide('front');
+      setClothingSubTab('all');
+      setConfirmCloseOpen(false);
+    }
+  }, [open]);
 
   if (!open) return null;
 
-  const buffs = computeActiveBuffs(state.equippedLoadout, state.rankIndex);
-  const visibleItems =
-    selectedCategory === 'all'
-      ? SHOP_CATALOG
-      : SHOP_CATALOG.filter((item) => item.category === selectedCategory);
+  const localPlayer = getLocalPlayer(state);
+  const currentAppearance = localPlayer.avatarAppearance;
 
-  const categoryTabs: Array<{ key: 'all' | ShopCategory; label: string }> = [
-    { key: 'all', label: `Semua (${SHOP_CATALOG.length})` },
-    { key: 'hat', label: SHOP_CATEGORY_LABELS.hat },
-    { key: 'outfit', label: SHOP_CATEGORY_LABELS.outfit },
-    { key: 'shoes', label: SHOP_CATEGORY_LABELS.shoes },
-    { key: 'accessory', label: SHOP_CATEGORY_LABELS.accessory },
-  ];
+  // Build effective Try-On preview loadout (official equipped gear + active temporary try-on items)
+  const previewLoadout: EquippedLoadout = {
+    ...currentAppearance,
+    ...previewOverrides,
+  };
+
+  // Determine which slots currently differ from the local player's official equipped gear
+  const activePreviewItems: ShopItem[] = [];
+  const slots = Object.keys(previewOverrides) as ShopCategory[];
+  for (const slot of slots) {
+    const ovId = previewOverrides[slot];
+    if (ovId !== undefined && ovId !== currentAppearance[slot]) {
+      const found = SHOP_CATALOG.find((i) => i.id === ovId);
+      if (found) activePreviewItems.push(found);
+    }
+  }
+  const hasPreviewChanges = activePreviewItems.length > 0;
+  const unownedPreviewItems = activePreviewItems.filter(
+    (item) => !item.isDefaultFree && !state.ownedItems.includes(item.id),
+  );
+
+  const displayBuffs = computeActiveBuffs(previewLoadout, state.rankIndex);
+
+  const filteredItems =
+    selectedTab === 'all'
+      ? SHOP_CATALOG
+      : selectedTab === 'costume'
+        ? SHOP_CATALOG.filter(
+            (item) =>
+              item.shopTab === 'costume' &&
+              (clothingSubTab === 'all' || item.category === clothingSubTab),
+          )
+        : SHOP_CATALOG.filter((item) => item.shopTab === selectedTab);
+
+  // Strictly sorted ascending from cheapest to most expensive
+  const visibleItems = [...filteredItems].sort((a, b) => a.price - b.price);
+
+  const handleToggleTryOn = (item: ShopItem) => {
+    AudioMgr.playSFX('click');
+    setConfirmCloseOpen(false);
+
+    const slot = item.category;
+    const isCurrentlyPreviewed =
+      previewOverrides[slot] === item.id && currentAppearance[slot] !== item.id;
+
+    if (isCurrentlyPreviewed) {
+      setPreviewOverrides((prev) => {
+        const next = { ...prev };
+        delete next[slot];
+        return next;
+      });
+      return;
+    }
+
+    if (currentAppearance[slot] === item.id) {
+      // Already worn officially; remove any competing preview override on this slot
+      setPreviewOverrides((prev) => {
+        if (!(slot in prev)) return prev;
+        const next = { ...prev };
+        delete next[slot];
+        return next;
+      });
+    } else {
+      setPreviewOverrides((prev) => ({
+        ...prev,
+        [slot]: item.id,
+      }));
+    }
+
+    // Auto-orient 3D camera toward back for wings/backpacks/capes or front for faces/hats/eyewear
+    if (BACK_FOCUS_ITEMS.has(item.id)) {
+      setViewSide('back');
+      setRotateNonce((n) => n + 1);
+    } else if (FRONT_FOCUS_CATEGORIES.has(item.category) || FRONT_FOCUS_ITEMS.has(item.id)) {
+      setViewSide('front');
+      setRotateNonce((n) => n + 1);
+    }
+  };
+
+  const handleResetPreview = () => {
+    AudioMgr.playSFX('click');
+    setPreviewOverrides({});
+    setViewSide('front');
+    setRotateNonce((n) => n + 1);
+    setConfirmCloseOpen(false);
+  };
+
+  const handleFlipView = () => {
+    AudioMgr.playSFX('click');
+    setViewSide((prev) => (prev === 'front' ? 'back' : 'front'));
+    setRotateNonce((n) => n + 1);
+  };
+
+  const handleBuyItemClick = (item: ShopItem) => {
+    setConfirmCloseOpen(false);
+    if (state.coins >= item.price) {
+      setPreviewOverrides((prev) => {
+        if (!(item.category in prev)) return prev;
+        const next = { ...prev };
+        delete next[item.category];
+        return next;
+      });
+    }
+    onBuyItem(item.id);
+  };
+
+  const handleEquipOwnedClick = (item: ShopItem) => {
+    AudioMgr.playSFX('click');
+    setConfirmCloseOpen(false);
+    setPreviewOverrides((prev) => {
+      if (!(item.category in prev)) return prev;
+      const next = { ...prev };
+      delete next[item.category];
+      return next;
+    });
+    onToggleEquip(item.id);
+  };
+
+  const handleRequestClose = () => {
+    if (unownedPreviewItems.length > 0 && !confirmCloseOpen) {
+      AudioMgr.playSFX('click');
+      setConfirmCloseOpen(true);
+      return;
+    }
+    setPreviewOverrides({});
+    setConfirmCloseOpen(false);
+    onClose();
+  };
+
+  const equippedFaceName =
+    SHOP_CATALOG.find((i) => i.id === previewLoadout.face)?.name ?? 'Wajah Standar';
+  const equippedHairName =
+    SHOP_CATALOG.find((i) => i.id === previewLoadout.hair)?.name ?? 'Rambut Standar';
+  const equippedOutfitName =
+    SHOP_CATALOG.find((i) => i.id === previewLoadout.outfit)?.name ?? "Classic Blue 'K' Tee";
+  const equippedPantsName =
+    SHOP_CATALOG.find((i) => i.id === previewLoadout.pants)?.name ?? 'Dark Navy Pants';
+  const equippedShoesName =
+    SHOP_CATALOG.find((i) => i.id === previewLoadout.shoes)?.name ?? 'Red Classic Sneakers';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-sm sm:p-4">
-      <div className="flex max-h-[92dvh] w-full max-w-xl flex-col rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-2xl sm:p-5">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/82 p-2 sm:p-4">
+      <div className="flex max-h-[95dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 p-3 shadow-2xl sm:p-5">
         {/* Header */}
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <div>
-            <h2 className="font-[var(--font-display)] text-xl font-bold text-white">LexBux Shop</h2>
-            <p className="text-xs text-slate-400">
-              12 Item Berkategori dengan Buff Nyata untuk Kenzo
+        <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="font-[var(--font-display)] text-lg font-bold text-white sm:text-xl">
+              LexBux Shop · Ruang Pas 3D
+            </h2>
+            <p className="truncate text-[11px] text-slate-400 sm:text-xs">
+              Ketuk &ldquo;Coba&rdquo; pada item mana saja untuk pratinjau langsung tanpa batas koin
             </p>
           </div>
-          <div className="flex items-center gap-2.5">
-            <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/60 bg-amber-500/15 px-3 py-1.5 font-[var(--font-mono)] text-xs font-extrabold text-amber-200 tabular-nums">
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/60 bg-amber-500/15 px-2.5 py-1.5 font-[var(--font-mono)] text-xs font-extrabold text-amber-200 tabular-nums sm:px-3">
               <Coins className="h-3.5 w-3.5 text-amber-400" />
-              <span>{state.coins}</span>
+              <span>{state.coins.toLocaleString('id-ID')}</span>
             </div>
             <button
               type="button"
-              onClick={onClose}
-              aria-label="Close Shop"
+              onClick={handleRequestClose}
+              aria-label="Tutup Shop"
               className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl bg-slate-800 text-slate-200 hover:bg-slate-700"
             >
               <X className="h-4 w-4" />
@@ -381,123 +631,414 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           </div>
         </div>
 
-        {/* Active Buffs Summary Bar */}
-        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-[11px] font-bold">
+        {/* Active / Preview Buffs Summary Bar */}
+        <div className="mb-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-800 bg-slate-950 px-3 py-1.5 text-[11px] font-bold">
+          <span className={hasPreviewChanges ? 'text-sky-300' : 'text-slate-400'}>
+            {hasPreviewChanges ? 'Simulasi Buff:' : 'Buff Aktif:'}
+          </span>
           <span className="inline-flex items-center gap-1 text-amber-300">
-            <Coins className="h-3.5 w-3.5" />+{buffs.coinBonusPct}% LexBux
+            <Coins className="h-3.5 w-3.5" />+{displayBuffs.coinBonusPct}% LexBux
           </span>
           <span className="inline-flex items-center gap-1 text-rose-300">
             <Heart className="h-3.5 w-3.5" />
-            {buffs.maxHearts} Maks Hati
+            {displayBuffs.maxHearts} Hati
           </span>
           <span className="inline-flex items-center gap-1 text-emerald-300">
-            <Zap className="h-3.5 w-3.5" />+{buffs.speedBonusPct}% Kecepatan
+            <Zap className="h-3.5 w-3.5" />+{displayBuffs.speedBonusPct}% Lari
           </span>
           <span className="inline-flex items-center gap-1 text-sky-300">
             <Shield className="h-3.5 w-3.5" />
-            {buffs.hasMistakeShield ? 'Perisai Aktif (1x)' : 'Belum Ada Perisai'}
+            {displayBuffs.hasMistakeShield ? 'Perisai 1x' : 'Tanpa Perisai'}
           </span>
         </div>
 
-        {/* Category Filter Tabs */}
-        <div className="mb-3 flex items-center gap-1 overflow-x-auto rounded-xl bg-slate-950 p-1">
-          {categoryTabs.map((tab) => {
-            const active = selectedCategory === tab.key;
-            return (
+        {/* Main Content: Live 3D Avatar Try-On Panel (Top on Mobile, Left on Desktop) + Catalog */}
+        <div className="flex min-h-0 flex-1 flex-col gap-2.5 md:grid md:grid-cols-12 md:gap-4">
+          {/* Avatar Preview Panel */}
+          <div
+            className={`flex shrink-0 flex-col gap-2 rounded-2xl border p-2.5 transition-colors md:col-span-4 md:justify-between md:p-3 ${
+              hasPreviewChanges
+                ? 'border-sky-400/60 bg-slate-950/95 shadow-[0_0_16px_rgba(56,189,248,0.14)]'
+                : 'border-slate-800 bg-slate-950/90'
+            }`}
+          >
+            {/* Preview Header & Mode Indicator */}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-white">Avatar Preview</span>
+              {hasPreviewChanges ? (
+                <span className="inline-flex items-center gap-1 text-[10.5px] font-extrabold text-sky-300">
+                  <Eye className="h-3.5 w-3.5 shrink-0" />
+                  <span>Sedang Dicoba ({activePreviewItems.length})</span>
+                </span>
+              ) : (
+                <span className="text-[10.5px] font-semibold text-slate-400">Tampilan Resmi</span>
+              )}
+            </div>
+
+            {/* Viewport + Side Metadata on Mobile Portrait / Stacked on Desktop */}
+            <div className="flex flex-row items-stretch gap-2.5 md:flex-1 md:flex-col">
+              {/* 3D Canvas Box */}
+              <div className="relative h-[126px] w-[128px] shrink-0 overflow-hidden rounded-xl bg-slate-900/75 sm:h-[140px] sm:w-[144px] md:h-[262px] md:w-full">
+                <LobbyAvatar3D
+                  loadout={previewLoadout}
+                  rankIndex={state.rankIndex}
+                  showUntil={false}
+                  viewSide={viewSide}
+                  rotateNonce={rotateNonce}
+                  disableAutoTurntable
+                  hideHint
+                  className="h-full w-full"
+                />
+
+                {/* Top-left subtle Preview Mode caption */}
+                {hasPreviewChanges && (
+                  <div className="pointer-events-none absolute top-1.5 left-1.5 rounded-md bg-slate-950/85 px-1.5 py-0.5 text-[9.5px] font-extrabold text-sky-200 ring-1 ring-sky-400/50">
+                    Preview Mode
+                  </div>
+                )}
+
+                {/* Bottom-right Putar Front/Back Button */}
+                <button
+                  type="button"
+                  onClick={handleFlipView}
+                  aria-label="Putar karakter depan atau belakang"
+                  className="absolute right-1.5 bottom-1.5 inline-flex cursor-pointer items-center gap-1 rounded-lg border border-sky-400/50 bg-slate-950/90 px-2 py-1 text-[10px] font-extrabold whitespace-nowrap text-sky-100 shadow-md transition-colors hover:bg-sky-600/80 active:scale-95"
+                >
+                  <RotateCw className="h-3 w-3 shrink-0" />
+                  <span>{viewSide === 'front' ? 'Putar' : 'Depan'}</span>
+                </button>
+              </div>
+
+              {/* Active Outfit Details + Reset Button */}
+              <div className="flex min-w-0 flex-1 flex-col justify-between gap-1.5 text-[11px] md:flex-none md:border-t md:border-slate-800/80 md:pt-2.5">
+                <div className="space-y-0.5">
+                  <div className="truncate text-slate-300">
+                    Wajah:{' '}
+                    <strong className={previewOverrides.face ? 'text-sky-300' : 'text-white'}>
+                      {equippedFaceName}
+                    </strong>
+                  </div>
+                  <div className="truncate text-slate-300">
+                    Rambut:{' '}
+                    <strong className={previewOverrides.hair ? 'text-sky-300' : 'text-white'}>
+                      {equippedHairName}
+                    </strong>
+                  </div>
+                  <div className="truncate text-slate-300">
+                    Baju:{' '}
+                    <strong className={previewOverrides.outfit ? 'text-sky-300' : 'text-white'}>
+                      {equippedOutfitName}
+                    </strong>
+                  </div>
+                  <div className="truncate text-slate-300">
+                    Celana:{' '}
+                    <strong className={previewOverrides.pants ? 'text-sky-300' : 'text-white'}>
+                      {equippedPantsName}
+                    </strong>
+                  </div>
+                  <div className="truncate text-slate-300">
+                    Sepatu:{' '}
+                    <strong className={previewOverrides.shoes ? 'text-sky-300' : 'text-white'}>
+                      {equippedShoesName}
+                    </strong>
+                  </div>
+                  <div className="truncate text-amber-300/95">
+                    Efek:{' '}
+                    <strong>
+                      {[
+                        previewLoadout.hat === 'vfx_sparkle_crown' ? 'Crown' : null,
+                        previewLoadout.backVfx ? 'Wings' : null,
+                        previewLoadout.auraVfx ? 'Aura' : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' + ') || 'Belum Aktif'}
+                    </strong>
+                  </div>
+                  {hasPreviewChanges && (
+                    <p className="truncate pt-0.5 text-[10px] font-semibold text-sky-300/90">
+                      Dicoba: {activePreviewItems.map((i) => i.name).join(', ')}
+                    </p>
+                  )}
+                </div>
+
+                {/* Reset Tampilan & Putar Actions */}
+                <div className="flex items-center gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleResetPreview}
+                    disabled={!hasPreviewChanges}
+                    className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-extrabold whitespace-nowrap transition-colors ${
+                      hasPreviewChanges
+                        ? 'border-rose-400/55 bg-rose-500/18 text-rose-200 hover:bg-rose-500/28 active:scale-[0.98]'
+                        : 'cursor-not-allowed border-slate-800 bg-slate-900/60 text-slate-500'
+                    }`}
+                  >
+                    <RotateCcw className="h-3 w-3 shrink-0" />
+                    <span>Reset Tampilan</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Panel: Scrollable Category Tabs + Sorted Item Grid */}
+          <div className="flex min-h-0 flex-1 flex-col md:col-span-8">
+            {/* Scrollable Category Filter Tabs */}
+            <div
+              role="tablist"
+              aria-label="Kategori LexBux Shop"
+              className="mb-2 flex shrink-0 items-center gap-1 overflow-x-auto rounded-xl bg-slate-950 p-1"
+            >
+              {SHOP_TAB_ORDER.map((tabKey) => {
+                const active = selectedTab === tabKey;
+                const count =
+                  tabKey === 'all'
+                    ? SHOP_CATALOG.length
+                    : SHOP_CATALOG.filter((i) => i.shopTab === tabKey).length;
+                return (
+                  <button
+                    key={tabKey}
+                    role="tab"
+                    aria-selected={active}
+                    type="button"
+                    onClick={() => {
+                      AudioMgr.playSFX('click');
+                      setSelectedTab(tabKey);
+                      if (tabKey !== 'costume') {
+                        setClothingSubTab('all');
+                      }
+                    }}
+                    className={`shrink-0 cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-extrabold whitespace-nowrap transition-colors ${
+                      active
+                        ? 'bg-blue-600 text-white shadow-sm'
+                        : 'text-slate-400 hover:text-slate-100'
+                    }`}
+                  >
+                    {SHOP_TAB_LABELS[tabKey]} ({count})
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Sub-Category Filter Row for "Pakaian & Sepatu" (Semua | Baju | Celana | Sepatu) */}
+            {selectedTab === 'costume' && (
+              <div
+                role="tablist"
+                aria-label="Sub-kategori Pakaian dan Sepatu"
+                className="mb-2 flex shrink-0 items-center gap-1.5 overflow-x-auto px-0.5"
+              >
+                {CLOTHING_SUBTAB_ORDER.map((subKey) => {
+                  const subActive = clothingSubTab === subKey;
+                  const subCount =
+                    subKey === 'all'
+                      ? SHOP_CATALOG.filter((i) => i.shopTab === 'costume').length
+                      : SHOP_CATALOG.filter((i) => i.shopTab === 'costume' && i.category === subKey)
+                          .length;
+                  return (
+                    <button
+                      key={subKey}
+                      role="tab"
+                      aria-selected={subActive}
+                      type="button"
+                      onClick={() => {
+                        AudioMgr.playSFX('click');
+                        setClothingSubTab(subKey);
+                      }}
+                      className={`shrink-0 cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-extrabold whitespace-nowrap transition-colors ${
+                        subActive
+                          ? 'border-sky-400/75 bg-sky-500/20 text-sky-200'
+                          : 'border-slate-800 bg-slate-950/90 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                      }`}
+                    >
+                      {CLOTHING_SUBTAB_LABELS[subKey]} ({subCount})
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Scrollable Item Grid (Sorted Cheapest -> Most Expensive) */}
+            <div className="grid min-h-0 flex-1 grid-cols-2 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-3">
+              {visibleItems.map((item) => {
+                const owned = Boolean(item.isDefaultFree) || state.ownedItems.includes(item.id);
+                const equippedOfficially = state.equippedLoadout[item.category] === item.id;
+                const isPreviewing =
+                  previewOverrides[item.category] === item.id && !equippedOfficially;
+                const canAfford = state.coins >= item.price;
+
+                return (
+                  <div
+                    key={item.id}
+                    className={`flex flex-col justify-between rounded-2xl border p-2.5 text-center transition-colors ${
+                      isPreviewing
+                        ? 'border-sky-400 bg-slate-950 shadow-[0_0_12px_rgba(56,189,248,0.24)]'
+                        : equippedOfficially
+                          ? 'border-emerald-500 bg-slate-950 shadow-[0_0_12px_rgba(16,185,129,0.2)]'
+                          : item.hasVfx
+                            ? 'border-amber-500/40 bg-slate-950/90'
+                            : 'border-slate-800 bg-slate-950/85'
+                    }`}
+                  >
+                    {/* Clickable Preview Trigger on Card Body */}
+                    <button
+                      type="button"
+                      onClick={() => handleToggleTryOn(item)}
+                      className="flex w-full cursor-pointer flex-col items-center text-center focus-visible:outline-2 focus-visible:outline-sky-400"
+                    >
+                      {/* Unboxed Metadata Row + Color Swatches */}
+                      <div className="mb-1 flex w-full items-center justify-between gap-1 text-[9.5px] font-bold">
+                        <span className="truncate tracking-wide text-slate-400 uppercase">
+                          {SHOP_CATEGORY_LABELS[item.category]}
+                          <span aria-hidden="true" className="mx-1 text-slate-600">
+                            ·
+                          </span>
+                          <span className={TIER_TEXT_CLASS[item.tier]}>
+                            {SHOP_TIER_LABELS[item.tier]}
+                          </span>
+                        </span>
+                        <span
+                          className="inline-flex shrink-0 items-center gap-0.5"
+                          aria-hidden="true"
+                        >
+                          <span
+                            className="h-2.5 w-2.5 rounded-full border border-white/25"
+                            style={{ backgroundColor: item.swatchColors[0] }}
+                          />
+                          <span
+                            className="h-2.5 w-2.5 rounded-full border border-white/25"
+                            style={{ backgroundColor: item.swatchColors[1] }}
+                          />
+                        </span>
+                      </div>
+
+                      {/* Item Icon Preview */}
+                      <div
+                        className={`relative flex h-12 w-12 items-center justify-center rounded-xl p-1 ${
+                          item.hasVfx
+                            ? 'bg-gradient-to-br from-amber-500/20 via-slate-900 to-sky-500/20 ring-1 ring-amber-400/40'
+                            : 'bg-slate-900/90'
+                        }`}
+                      >
+                        <ShopItemIcon id={item.id} className="h-10 w-10" />
+                      </div>
+
+                      <div className="mt-1.5 text-xs leading-tight font-extrabold text-white">
+                        {item.name}
+                      </div>
+                      <div className="mt-0.5 text-[10.5px] font-extrabold text-emerald-300">
+                        {item.buffLabel}
+                      </div>
+                      <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-slate-400">
+                        {item.desc}
+                      </p>
+
+                      {isPreviewing && (
+                        <div className="mt-1 text-[10px] font-extrabold text-sky-300">
+                          Sedang Dicoba · Preview
+                        </div>
+                      )}
+                    </button>
+
+                    {/* Dual Action Row: Try On (Always Active) + Buy / Equip */}
+                    <div className="mt-2.5 flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleTryOn(item)}
+                        aria-pressed={isPreviewing}
+                        className={`inline-flex shrink-0 cursor-pointer items-center justify-center gap-1 rounded-xl border px-2 py-2 text-[11px] font-extrabold whitespace-nowrap transition-colors active:scale-95 ${
+                          isPreviewing
+                            ? 'border-sky-400 bg-sky-500/25 text-sky-100 hover:bg-sky-500/35'
+                            : 'border-slate-700 bg-slate-900 text-sky-200 hover:border-sky-400/70 hover:bg-slate-800'
+                        }`}
+                      >
+                        <Eye className="h-3 w-3 shrink-0" />
+                        <span>{isPreviewing ? 'Dicoba' : 'Coba'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!owned) {
+                            handleBuyItemClick(item);
+                          } else {
+                            handleEquipOwnedClick(item);
+                          }
+                        }}
+                        className={`inline-flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-extrabold whitespace-nowrap transition-transform active:translate-y-0.5 ${
+                          !owned
+                            ? canAfford
+                              ? 'bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 hover:brightness-105'
+                              : 'border border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                            : equippedOfficially
+                              ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                              : 'bg-blue-600 text-white hover:bg-blue-500'
+                        }`}
+                      >
+                        {!owned ? (
+                          <>
+                            <Coins className="h-3 w-3 shrink-0" />
+                            <span className="truncate font-[var(--font-mono)] tabular-nums">
+                              {item.price.toLocaleString('id-ID')}
+                            </span>
+                          </>
+                        ) : equippedOfficially ? (
+                          <>
+                            <Check className="h-3 w-3 shrink-0" />
+                            <span>{item.isDefaultFree ? 'Default' : 'Dipakai'}</span>
+                          </>
+                        ) : (
+                          <span>Pakai</span>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Inline Close Confirmation when closing with unowned preview items */}
+        {confirmCloseOpen ? (
+          <div className="mt-2.5 flex shrink-0 flex-col gap-2 rounded-xl border border-amber-400/50 bg-amber-950/40 p-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs leading-snug font-semibold text-amber-100">
+              Kamu sedang mencoba <strong>{unownedPreviewItems.length} item</strong> yang belum
+              dibeli. Saat Shop ditutup, tampilan {localPlayer.displayName} kembali ke item resmi
+              milikmu.
+            </p>
+            <div className="flex shrink-0 items-center gap-2">
               <button
-                key={tab.key}
                 type="button"
                 onClick={() => {
                   AudioMgr.playSFX('click');
-                  setSelectedCategory(tab.key);
+                  setConfirmCloseOpen(false);
                 }}
-                className={`shrink-0 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-extrabold whitespace-nowrap transition-colors ${
-                  active
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-slate-100'
-                }`}
+                className="flex-1 cursor-pointer rounded-xl bg-slate-800 px-3 py-2 text-xs font-extrabold whitespace-nowrap text-white hover:bg-slate-700 sm:flex-none"
               >
-                {tab.label}
+                Lanjut Coba
               </button>
-            );
-          })}
-        </div>
-
-        {/* Scrollable Item Grid */}
-        <div className="grid flex-1 grid-cols-2 gap-2.5 overflow-y-auto pr-0.5 sm:grid-cols-3">
-          {visibleItems.map((item) => {
-            const owned = state.ownedItems.includes(item.id);
-            const equipped = state.equippedLoadout[item.category] === item.id;
-
-            return (
-              <div
-                key={item.id}
-                className={`flex flex-col justify-between rounded-2xl border p-3 text-center transition-colors ${
-                  equipped
-                    ? 'border-emerald-500 bg-slate-950 shadow-[0_0_12px_rgba(16,185,129,0.2)]'
-                    : 'border-slate-800 bg-slate-950/85'
-                }`}
+              <button
+                type="button"
+                onClick={() => {
+                  setPreviewOverrides({});
+                  setConfirmCloseOpen(false);
+                  onClose();
+                }}
+                className="flex-1 cursor-pointer rounded-xl bg-amber-500 px-3 py-2 text-xs font-extrabold whitespace-nowrap text-slate-950 hover:bg-amber-400 sm:flex-none"
               >
-                <div className="flex flex-col items-center">
-                  <div className="mb-1 text-[10px] font-bold tracking-wide text-slate-400 uppercase">
-                    {SHOP_CATEGORY_LABELS[item.category]}
-                  </div>
-                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-900/90 p-1">
-                    <ShopItemIcon id={item.id} className="h-10 w-10" />
-                  </div>
-                  <div className="mt-2 text-xs leading-tight font-extrabold text-white">
-                    {item.name}
-                  </div>
-                  <div className="mt-1 text-[11px] font-extrabold text-emerald-300">
-                    {item.buffLabel}
-                  </div>
-                  <p className="mt-1 text-[10px] leading-snug text-slate-400">{item.desc}</p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!owned) {
-                      onBuyItem(item.id);
-                    } else {
-                      AudioMgr.playSFX('click');
-                      onToggleEquip(item.id);
-                    }
-                  }}
-                  className={`mt-3 inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded-xl px-2.5 py-2 text-xs font-extrabold transition-transform active:translate-y-0.5 ${
-                    !owned
-                      ? 'bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 hover:brightness-105'
-                      : equipped
-                        ? 'bg-emerald-600 text-white hover:bg-emerald-500'
-                        : 'bg-blue-600 text-white hover:bg-blue-500'
-                  }`}
-                >
-                  {!owned ? (
-                    <>
-                      <Coins className="h-3.5 w-3.5" />
-                      <span>Buy {item.price}</span>
-                    </>
-                  ) : equipped ? (
-                    <>
-                      <Check className="h-3.5 w-3.5" />
-                      <span>Dipakai</span>
-                    </>
-                  ) : (
-                    <span>Pakai</span>
-                  )}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="mt-3 w-full shrink-0 cursor-pointer rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-extrabold text-white hover:bg-slate-700"
-        >
-          Back to Island
-        </button>
+                Tutup &amp; Kembalikan
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={handleRequestClose}
+            className="mt-2.5 w-full shrink-0 cursor-pointer rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-extrabold text-white hover:bg-slate-700"
+          >
+            {closeLabel}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -509,6 +1050,7 @@ interface ExitSummaryModalProps {
   sessionCoinsEarned: number;
   state: PersistedGameState;
   unfinishedLessonNumber: number | null;
+  hasUnfinishedGoal: boolean;
   onConfirmExit: () => void;
   onCancel: () => void;
 }
@@ -518,22 +1060,47 @@ export const ExitSummaryModal: React.FC<ExitSummaryModalProps> = ({
   sessionCoinsEarned,
   state,
   unfinishedLessonNumber,
+  hasUnfinishedGoal,
   onConfirmExit,
   onCancel,
 }) => {
   if (!open) return null;
 
   const remaining = Math.max(0, 10 - state.dailyCount);
+  const playerDisplayName = getLocalPlayer(state).displayName;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
       <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-5 text-center shadow-2xl">
-        <h2 className="font-[var(--font-display)] text-xl font-bold text-white">Session Summary</h2>
-        <p className="mt-1 text-xs font-semibold text-sky-300">Your progress is safely saved!</p>
+        {hasUnfinishedGoal ? (
+          <>
+            <div className="mx-auto mb-2 flex h-11 w-11 items-center justify-center rounded-full border border-amber-400/50 bg-amber-500/15 text-amber-300">
+              <AlertTriangle className="h-6 w-6" />
+            </div>
+            <h2 className="font-[var(--font-display)] text-xl font-bold text-white">
+              Tunggu Sebentar, {playerDisplayName}!
+            </h2>
+            <p className="mt-1.5 rounded-xl border border-amber-400/35 bg-amber-500/12 px-3 py-2 text-xs leading-relaxed font-semibold text-amber-200">
+              Kamu belum menyelesaikan misi hari ini. Sebaiknya selesaikan misi untuk kemajuanmu!
+            </p>
+          </>
+        ) : (
+          <>
+            <div className="mx-auto mb-2 flex h-11 w-11 items-center justify-center rounded-full border border-emerald-400/50 bg-emerald-500/15 text-emerald-300">
+              <CheckCircle2 className="h-6 w-6" />
+            </div>
+            <h2 className="font-[var(--font-display)] text-xl font-bold text-white">
+              Hebat Sekali Hari Ini, {playerDisplayName}!
+            </h2>
+            <p className="mt-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/12 px-3 py-2 text-xs leading-relaxed font-semibold text-emerald-200">
+              Awesome job today! Seluruh progresmu sudah tersimpan aman. Sampai jumpa lagi!
+            </p>
+          </>
+        )}
 
         <div className="my-4 space-y-2 text-left text-sm">
           <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2.5">
-            <span className="font-semibold text-slate-300">LexBux This Session</span>
+            <span className="font-semibold text-slate-300">LexBux Sesi Ini</span>
             <span className="font-[var(--font-mono)] font-bold text-emerald-400 tabular-nums">
               +{sessionCoinsEarned} LexBux
             </span>
@@ -545,47 +1112,64 @@ export const ExitSummaryModal: React.FC<ExitSummaryModalProps> = ({
             </span>
           </div>
           <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2.5">
-            <span className="font-semibold text-slate-300">Daily Mission Progress</span>
+            <span className="font-semibold text-slate-300">Progres Misi Harian</span>
             <span className="font-[var(--font-mono)] font-bold text-white tabular-nums">
-              {state.dailyCount}/10 Today
+              {state.dailyCount}/10 Hari Ini
             </span>
           </div>
           <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2.5">
-            <span className="font-semibold text-slate-300">Remaining Daily Target</span>
+            <span className="font-semibold text-slate-300">Sisa Target Harian</span>
             <span className="font-bold text-sky-300">
-              {remaining === 0
-                ? 'Completed!'
-                : `${remaining} Mission${remaining > 1 ? 's' : ''} Left`}
+              {remaining === 0 ? 'Selesai!' : `${remaining} Misi Lagi`}
             </span>
           </div>
         </div>
 
         {unfinishedLessonNumber !== null && (
-          <div className="mb-4 rounded-xl border border-sky-400/40 bg-sky-500/12 px-3.5 py-2.5 text-left text-xs leading-relaxed text-sky-200">
-            <strong>Note:</strong> You are currently on{' '}
-            <strong>Lesson {unfinishedLessonNumber}/10</strong> of an unfinished mission. Your
-            lesson progress, LexBux coins, and completed missions remain{' '}
-            <strong>100% safely saved</strong>.
+          <div className="mb-4 rounded-xl border border-sky-400/40 bg-sky-500/12 px-3.5 py-2 text-left text-xs leading-relaxed text-sky-200">
+            <strong>Catatan:</strong> Kamu sedang di <strong>Lesson {unfinishedLessonNumber}/10</strong>{' '}
+            misi aktif. Progres pelajaran &amp; koin LexBux tetap <strong>tersimpan aman</strong>.
           </div>
         )}
 
-        <div className="flex flex-col gap-2">
-          <button
-            type="button"
-            onClick={onConfirmExit}
-            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-orange-500 to-red-600 px-4 py-3 text-sm font-extrabold text-white shadow-[0_3px_0_#9a3412] transition-transform active:translate-y-0.5"
-          >
-            <Home className="h-4 w-4" />
-            <span>Confirm &amp; Back to Title</span>
-          </button>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="w-full cursor-pointer rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-extrabold text-white hover:bg-slate-700"
-          >
-            Keep Playing
-          </button>
-        </div>
+        {hasUnfinishedGoal ? (
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-emerald-400 to-green-600 px-4 py-3 text-sm font-extrabold text-white shadow-[0_3px_0_#15803d] transition-transform active:translate-y-0.5"
+            >
+              <Play className="h-4 w-4 fill-current" />
+              <span>Lanjut Bermain</span>
+            </button>
+            <button
+              type="button"
+              onClick={onConfirmExit}
+              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-sm font-bold text-slate-200 hover:bg-slate-700"
+            >
+              <Home className="h-4 w-4" />
+              <span>Tetap Keluar</span>
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={onConfirmExit}
+              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-emerald-400 to-green-600 px-4 py-3 text-sm font-extrabold text-white shadow-[0_3px_0_#15803d] transition-transform active:translate-y-0.5"
+            >
+              <Home className="h-4 w-4" />
+              <span>Simpan &amp; Kembali ke Lobi</span>
+            </button>
+            <button
+              type="button"
+              onClick={onCancel}
+              className="w-full cursor-pointer rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-extrabold text-white hover:bg-slate-700"
+            >
+              Lanjut Bermain
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -736,7 +1320,7 @@ export const BackExitConfirmModal: React.FC<BackExitConfirmModalProps> = ({
 /* ==================== BILINGUAL LEARNING CARD MODAL (FURNITURE / ANIMALS / NPCS) ==================== */
 interface LearningCardModalProps {
   card: LearningCardData | null;
-  onSpeak: (text: string) => void;
+  onSpeak: (text: string, voiceProfile?: VoiceProfileId) => void;
   onClose: () => void;
 }
 
@@ -776,7 +1360,7 @@ export const LearningCardModal: React.FC<LearningCardModalProps> = ({
         <div className="flex gap-2">
           <button
             type="button"
-            onClick={() => onSpeak(`${card.titleEn}. ${card.sentenceEn}`)}
+            onClick={() => onSpeak(`${card.titleEn}. ${card.sentenceEn}`, card.voiceProfile)}
             className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-sky-400 to-blue-600 px-3 py-2.5 text-xs font-extrabold text-white shadow-[0_3px_0_#1e40af] transition-transform active:translate-y-0.5 sm:text-sm"
           >
             <Volume2 className="h-4 w-4" />
@@ -789,6 +1373,323 @@ export const LearningCardModal: React.FC<LearningCardModalProps> = ({
           >
             Lanjut Jelajah
           </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ==================== INTERACTIVE 2-WAY NPC CHAT MODAL ==================== */
+export interface NpcChatSession {
+  npcId: string;
+  profile: RoamingNpcProfile;
+  conversation: RoamingNpcConversation;
+  meetingNumber: number;
+  regionTag: string;
+}
+
+interface NpcChatModalProps {
+  session: NpcChatSession | null;
+  playerDisplayName?: string;
+  onCompleteExchange: () => number;
+  onClose: () => void;
+}
+
+export const NpcChatModal: React.FC<NpcChatModalProps> = ({
+  session,
+  playerDisplayName = 'Kenzo',
+  onCompleteExchange,
+  onClose,
+}) => {
+  const [selectedOption, setSelectedOption] = useState<NpcReplyOption | null>(null);
+  const [phase, setPhase] = useState<'awaiting_reply' | 'kenzo_speaking' | 'npc_replied'>(
+    'awaiting_reply',
+  );
+  const [bonusEarned, setBonusEarned] = useState(0);
+  const cancelVoiceRef = useRef<(() => void) | null>(null);
+  const scrollEndRef = useRef<HTMLDivElement | null>(null);
+
+  const clearPendingVoice = () => {
+    if (cancelVoiceRef.current) {
+      cancelVoiceRef.current();
+      cancelVoiceRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    clearPendingVoice();
+    if (!session) {
+      setSelectedOption(null);
+      setPhase('awaiting_reply');
+      setBonusEarned(0);
+      return;
+    }
+
+    setSelectedOption(null);
+    setPhase('awaiting_reply');
+    setBonusEarned(0);
+
+    VoiceMgr.speak(session.conversation.npcPromptEn, 'en-US', {
+      interrupt: true,
+      voiceProfile: session.profile.voiceProfile,
+    });
+
+    return () => {
+      clearPendingVoice();
+      VoiceMgr.stop();
+    };
+  }, [session]);
+
+  useEffect(() => {
+    if (!session) return;
+    const timer = window.setTimeout(() => {
+      scrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [session, phase, selectedOption]);
+
+  if (!session) return null;
+
+  const { profile, conversation, meetingNumber, regionTag } = session;
+
+  const handleSelectReply = (option: NpcReplyOption) => {
+    if (phase !== 'awaiting_reply') return;
+    AudioMgr.playSFX('click');
+    clearPendingVoice();
+
+    setSelectedOption(option);
+    setPhase('kenzo_speaking');
+
+    cancelVoiceRef.current = VoiceMgr.speak(option.kenzoEn, 'en-US', {
+      interrupt: true,
+      voiceProfile: 'kenzo',
+      postEndDelayMs: 320,
+      fallbackTimeoutMs: 4200,
+      onComplete: () => {
+        cancelVoiceRef.current = null;
+        setPhase('npc_replied');
+        const bonus = onCompleteExchange();
+        setBonusEarned(bonus);
+        VoiceMgr.speak(option.npcReplyEn, 'en-US', {
+          interrupt: false,
+          voiceProfile: profile.voiceProfile,
+        });
+      },
+    });
+  };
+
+  const handleReplayLine = (text: string, voiceProfile: VoiceProfileId) => {
+    AudioMgr.playSFX('click');
+    VoiceMgr.speak(text, 'en-US', {
+      interrupt: true,
+      voiceProfile,
+    });
+  };
+
+  const handleCloseClick = () => {
+    clearPendingVoice();
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/65 p-2.5 backdrop-blur-[2px] sm:items-center sm:p-4">
+      <div className="flex max-h-[86dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-sky-400/60 bg-slate-900 shadow-2xl">
+        {/* Header */}
+        <div className="flex shrink-0 items-center justify-between gap-2.5 border-b border-slate-800 bg-slate-950/90 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-black text-white shadow-inner"
+              style={{ backgroundColor: profile.accentColor }}
+            >
+              <MessageCircle className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <h2 className="truncate font-[var(--font-display)] text-base font-bold text-white sm:text-lg">
+                  {profile.name}
+                </h2>
+                <span className="shrink-0 text-[10px] font-extrabold text-amber-300">
+                  · Pertemuan #{meetingNumber}
+                </span>
+              </div>
+              <p className="truncate text-[11px] font-semibold text-slate-400">
+                {profile.roleLabel} · {regionTag} · {conversation.topicId}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleCloseClick}
+            aria-label="Tutup Obrolan"
+            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-slate-800 text-slate-200 hover:bg-slate-700"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Conversation Thread */}
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3.5">
+          {/* Step 1: NPC Greeting / Question Bubble */}
+          <div className="flex flex-col items-start">
+            <div className="w-[92%] rounded-2xl rounded-tl-sm border border-slate-700/80 bg-slate-950/95 p-3.5 shadow-sm">
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <span
+                  className="text-[11px] font-extrabold tracking-wide uppercase"
+                  style={{ color: profile.accentColor }}
+                >
+                  {profile.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleReplayLine(conversation.npcPromptEn, profile.voiceProfile)}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-[10px] font-extrabold text-sky-200 transition-colors hover:bg-slate-700"
+                >
+                  <Volume2 className="h-3 w-3" />
+                  <span>Ulangi</span>
+                </button>
+              </div>
+              <p className="text-sm leading-snug font-bold text-white sm:text-[15px]">
+                &ldquo;{conversation.npcPromptEn}&rdquo;
+              </p>
+              <p className="mt-1 text-xs leading-snug text-slate-400">
+                {conversation.npcPromptId}
+              </p>
+            </div>
+          </div>
+
+          {/* Step 2: Reply Choices for Local Player */}
+          {phase === 'awaiting_reply' && (
+            <div className="space-y-2 pt-1">
+              <div className="flex items-center justify-between px-0.5">
+                <span className="text-[11px] font-extrabold tracking-wide text-sky-300 uppercase">
+                  {playerDisplayName} (You) — Pilih Balasanmu:
+                </span>
+                <span className="text-[10px] font-semibold text-slate-400">Tap untuk menjawab</span>
+              </div>
+
+              <div className="space-y-2">
+                {conversation.options.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handleSelectReply(opt)}
+                    className="group flex w-full cursor-pointer flex-col items-start rounded-xl border border-sky-500/45 bg-gradient-to-br from-sky-950/80 to-slate-950 px-3.5 py-2.5 text-left transition-all hover:border-sky-400 hover:bg-sky-900/40 active:scale-[0.99]"
+                  >
+                    <span className="text-sm leading-snug font-extrabold text-white group-hover:text-sky-200">
+                      &ldquo;{opt.kenzoEn}&rdquo;
+                    </span>
+                    <span className="mt-0.5 text-[11px] font-medium text-amber-200/90">
+                      Arti: {opt.kenzoId}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Step 3A: Kenzo (You) Selected Reply Bubble */}
+          {selectedOption && (
+            <div className="flex flex-col items-end">
+              <div className="w-[92%] rounded-2xl rounded-tr-sm border border-sky-400/60 bg-gradient-to-br from-blue-600/30 to-sky-950/90 p-3.5 shadow-sm">
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold tracking-wide text-sky-300 uppercase">
+                    <span>{playerDisplayName} (You)</span>
+                    {phase === 'kenzo_speaking' && (
+                      <span className="animate-pulse text-[10px] font-bold text-amber-300 normal-case">
+                        · Sedang berbicara...
+                      </span>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={phase === 'kenzo_speaking'}
+                    onClick={() => handleReplayLine(selectedOption.kenzoEn, 'kenzo')}
+                    className={`inline-flex items-center gap-1 rounded-lg bg-sky-500/20 px-2 py-1 text-[10px] font-extrabold text-sky-100 transition-colors ${
+                      phase === 'kenzo_speaking'
+                        ? 'cursor-not-allowed opacity-50'
+                        : 'cursor-pointer hover:bg-sky-500/35'
+                    }`}
+                  >
+                    <Volume2 className="h-3 w-3" />
+                    <span>Suara {playerDisplayName}</span>
+                  </button>
+                </div>
+                <p className="text-sm leading-snug font-bold text-white sm:text-[15px]">
+                  &ldquo;{selectedOption.kenzoEn}&rdquo;
+                </p>
+                <p className="mt-1 text-xs leading-snug text-sky-100/80">
+                  {selectedOption.kenzoId}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Step 3B: NPC Warm Follow-up Bubble */}
+          {phase === 'npc_replied' && selectedOption && (
+            <div className="flex flex-col items-start">
+              <div className="w-[92%] rounded-2xl rounded-tl-sm border border-emerald-400/50 bg-slate-950/95 p-3.5 shadow-sm">
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <span
+                    className="text-[11px] font-extrabold tracking-wide uppercase"
+                    style={{ color: profile.accentColor }}
+                  >
+                    {profile.name}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleReplayLine(selectedOption.npcReplyEn, profile.voiceProfile)}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-[10px] font-extrabold text-emerald-200 transition-colors hover:bg-slate-700"
+                  >
+                    <Volume2 className="h-3 w-3" />
+                    <span>Ulangi</span>
+                  </button>
+                </div>
+                <p className="text-sm leading-snug font-bold text-white sm:text-[15px]">
+                  &ldquo;{selectedOption.npcReplyEn}&rdquo;
+                </p>
+                <p className="mt-1 text-xs leading-snug text-emerald-200/85">
+                  {selectedOption.npcReplyId}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* First Daily Chat Bonus Notification */}
+          {phase === 'npc_replied' && bonusEarned > 0 && (
+            <div className="flex items-center justify-center gap-2 rounded-xl border border-amber-400/60 bg-amber-500/15 px-3 py-2 text-xs font-extrabold text-amber-200">
+              <Sparkles className="h-4 w-4 shrink-0 text-amber-300" />
+              <Coins className="h-4 w-4 shrink-0 text-amber-400" />
+              <span>+{bonusEarned} LexBux · Bonus Obrolan Pertama Hari Ini!</span>
+            </div>
+          )}
+
+          <div ref={scrollEndRef} />
+        </div>
+
+        {/* Footer Action */}
+        <div className="shrink-0 border-t border-slate-800 bg-slate-950/90 px-4 py-3">
+          {phase === 'npc_replied' ? (
+            <button
+              type="button"
+              onClick={handleCloseClick}
+              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-600 px-4 py-3 text-sm font-extrabold text-white shadow-[0_3px_0_#047857] transition-transform hover:brightness-105 active:translate-y-0.5"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              <span>Selesai Bicara</span>
+            </button>
+          ) : phase === 'kenzo_speaking' ? (
+            <div className="flex items-center justify-center gap-2 py-1.5 text-xs font-bold text-sky-300">
+              <Volume2 className="h-4 w-4 animate-pulse" />
+              <span>
+                {playerDisplayName} (You) sedang menjawab {profile.name}...
+              </span>
+            </div>
+          ) : (
+            <p className="text-center text-[11px] font-semibold text-slate-400">
+              Pilih jawaban Bahasa Inggris di atas untuk berlatih percakapan 2 arah!
+            </p>
+          )}
         </div>
       </div>
     </div>

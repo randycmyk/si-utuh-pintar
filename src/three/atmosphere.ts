@@ -28,8 +28,8 @@ export const REGION_ATMOSPHERES: Record<WorldRegionId, RegionAtmospherePreset> =
     horizon: '#FDE68A',
     sunGlow: '#FDBA74',
     fogColor: '#C5E3F6',
-    fogNear: 68,
-    fogFar: 225,
+    fogNear: 90,
+    fogFar: 310,
     sunColor: '#FFE4B5',
     sunIntensity: 1.42,
     sunOffset: [26, 21, 18],
@@ -46,8 +46,8 @@ export const REGION_ATMOSPHERES: Record<WorldRegionId, RegionAtmospherePreset> =
     horizon: '#FEF3C7',
     sunGlow: '#FCD34D',
     fogColor: '#BDE9DF',
-    fogNear: 66,
-    fogFar: 220,
+    fogNear: 88,
+    fogFar: 300,
     sunColor: '#FDE68A',
     sunIntensity: 1.4,
     sunOffset: [28, 19, 15],
@@ -64,8 +64,8 @@ export const REGION_ATMOSPHERES: Record<WorldRegionId, RegionAtmospherePreset> =
     horizon: '#FED7AA',
     sunGlow: '#FDBA74',
     fogColor: '#CBD8EE',
-    fogNear: 70,
-    fogFar: 230,
+    fogNear: 92,
+    fogFar: 315,
     sunColor: '#FFEDD5',
     sunIntensity: 1.38,
     sunOffset: [24, 22, 20],
@@ -82,8 +82,8 @@ export const REGION_ATMOSPHERES: Record<WorldRegionId, RegionAtmospherePreset> =
     horizon: '#FB923C',
     sunGlow: '#FDE047',
     fogColor: '#F4B67B',
-    fogNear: 64,
-    fogFar: 215,
+    fogNear: 86,
+    fogFar: 295,
     sunColor: '#FBBF24',
     sunIntensity: 1.52,
     sunOffset: [34, 15, -10],
@@ -128,12 +128,12 @@ export function createGlobalAtmosphere(
   sunLight.castShadow = !isSoftwareGl;
   if (!isSoftwareGl) {
     sunLight.shadow.mapSize.set(1024, 1024);
-    sunLight.shadow.camera.left = -28;
-    sunLight.shadow.camera.right = 28;
-    sunLight.shadow.camera.top = 28;
-    sunLight.shadow.camera.bottom = -28;
+    sunLight.shadow.camera.left = -38;
+    sunLight.shadow.camera.right = 38;
+    sunLight.shadow.camera.top = 38;
+    sunLight.shadow.camera.bottom = -38;
     sunLight.shadow.camera.near = 2;
-    sunLight.shadow.camera.far = 96;
+    sunLight.shadow.camera.far = 120;
     sunLight.shadow.bias = -0.0004;
     sunLight.shadow.normalBias = 0.025;
     sunLight.shadow.radius = 3;
@@ -180,13 +180,13 @@ export function createGlobalAtmosphere(
     depthWrite: false,
     fog: false,
   });
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(250, 24, 16), skyMat);
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(420, 24, 16), skyMat);
   skyDome.renderOrder = -2;
   scene.add(skyDome);
 
   // Warm Glowing Afternoon Sun Disc in the sky
   const sunDisc = new THREE.Mesh(
-    new THREE.SphereGeometry(9.5, 16, 12),
+    new THREE.SphereGeometry(14, 16, 12),
     new THREE.MeshBasicMaterial({
       color: '#FEF3C7',
       fog: false,
@@ -195,9 +195,9 @@ export function createGlobalAtmosphere(
   sunDisc.renderOrder = -1;
   scene.add(sunDisc);
 
-  const outdoorFog = new THREE.Fog('#C5E3F6', 68, 225);
-  const indoorFog = new THREE.Fog('#0F172A', 30, 82);
-  const indoorBg = new THREE.Color('#0F172A');
+  const outdoorFog = new THREE.Fog('#C5E3F6', 90, 310);
+  const indoorFog = new THREE.Fog('#EFE8DC', 46, 110);
+  const indoorBg = new THREE.Color('#EFE8DC');
   const sunOffset = new THREE.Vector3(26, 21, 18);
 
   return {
@@ -260,15 +260,16 @@ export function applyRegionAtmosphere(
     scene.background = new THREE.Color(preset.fogColor);
     scene.fog = atmo.outdoorFog;
   } else {
-    // Cozy balanced indoor room lighting (non-glare)
-    atmo.sunLight.color.set('#FFF7ED');
-    atmo.sunLight.intensity = 1.15;
-    atmo.sunOffset.set(10, 22, 12);
-    atmo.hemiLight.color.set('#E0F2FE');
-    atmo.hemiLight.groundColor.set('#78350F');
-    atmo.hemiLight.intensity = 0.85;
-    atmo.rimLight.intensity = 0.25;
-    atmo.ambientLight.intensity = 0.32;
+    // Bright, warm, cozy indoor lighting with warm cream room backdrop
+    atmo.sunLight.color.set('#FFFBEB');
+    atmo.sunLight.intensity = 1.25;
+    atmo.sunOffset.set(9, 20, 11);
+    atmo.hemiLight.color.set('#FFF7ED');
+    atmo.hemiLight.groundColor.set('#D6B898');
+    atmo.hemiLight.intensity = 1.05;
+    atmo.rimLight.color.set('#E0F2FE');
+    atmo.rimLight.intensity = 0.36;
+    atmo.ambientLight.intensity = 0.45;
     atmo.skyDome.visible = false;
     atmo.sunDisc.visible = false;
     scene.background = atmo.indoorBg;
@@ -294,10 +295,10 @@ export function syncAtmosphereToPlayer(
     atmo.skyDome.position.set(playerWx, 0, playerWz);
     // Position glowing sun disc far in the sky along the afternoon sun vector
     const dirLen = Math.max(1, atmo.sunOffset.length());
-    const skyDist = 195;
+    const skyDist = 340;
     atmo.sunDisc.position.set(
       playerWx + (atmo.sunOffset.x / dirLen) * skyDist,
-      Math.max(24, (atmo.sunOffset.y / dirLen) * skyDist),
+      Math.max(36, (atmo.sunOffset.y / dirLen) * skyDist),
       playerWz + (atmo.sunOffset.z / dirLen) * skyDist,
     );
   }

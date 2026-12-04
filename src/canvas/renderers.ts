@@ -1,12 +1,14 @@
 import {
   AnimalEntity,
   BRIDGE,
+  BRIDGE_SOUTH,
   CarryItemId,
   CHEST,
   EquippedLoadout,
   FacingDirection,
   NPCEntity,
   Particle,
+  RANK_GATE,
   RIVER,
   TREES,
   UNTIL_META,
@@ -51,35 +53,37 @@ function drawKenzoShoe(
   sideProfile = false,
 ): void {
   if (loadout.shoes === 'shoes_rocket') {
-    ctx.fillStyle = '#FACC15';
+    ctx.fillStyle = '#F8FAFC';
     ctx.fillRect(x, y - 1, w, 6);
-    ctx.fillStyle = '#92400E';
-    ctx.fillRect(x, y + 3.5, w, 2);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(x, y - 1, w, 2);
     ctx.fillStyle = '#38BDF8';
+    ctx.fillRect(x, y + 3.8, w, 2);
     if (sideProfile) {
       ctx.fillRect(x - 3, y + 2, 3.5, 3);
     } else {
       ctx.fillRect(x + w * 0.25, y + 5, 4, 3);
     }
   } else if (loadout.shoes === 'shoes_turbo') {
-    ctx.fillStyle = '#0EA5E9';
-    ctx.fillRect(x, y - 1, w, 6);
-    ctx.fillStyle = '#E0F2FE';
-    ctx.fillRect(x, y + 3.5, w, 2);
-    ctx.fillStyle = '#FEF08A';
-    if (sideProfile) {
-      ctx.fillRect(x - 2, y, 3, 2.5);
-    } else {
-      ctx.fillRect(x - 1, y, 2, 2.5);
-    }
+    ctx.fillStyle = '#78350F';
+    ctx.fillRect(x, y - 1.5, w, 6.5);
+    ctx.fillStyle = '#292524';
+    ctx.fillRect(x, y + 3.8, w, 2);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(x + 2, y + 0.5, w - 4, 1.4);
   } else if (loadout.shoes === 'shoes_sprint') {
+    ctx.fillStyle = '#2563EB';
+    ctx.fillRect(x, y, w, 5.2);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x, y + 3.5, w, 2);
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillRect(x + 1.5, y + 1.4, w - 3, 1.3);
+  } else {
+    // Red Classic Sneakers (Default)
     ctx.fillStyle = '#EF4444';
     ctx.fillRect(x, y, w, 5);
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(x, y + 3.5, w, 1.8);
-  } else {
-    ctx.fillStyle = '#EF4444';
-    ctx.fillRect(x, y, w, 5);
+    ctx.fillRect(x, y + 3.6, w, 1.7);
   }
 }
 
@@ -163,13 +167,24 @@ export function drawKenzo(
   const armSwing = isRiding ? 0 : -Math.sin(walkPhase) * 5;
   const rideOffsetY = ridingVehicle === 'boat' ? -5 : isRiding ? -4 : 0;
 
-  const legColor = loadout.outfit === 'outfit_cyber' ? '#475569' : '#1E293B';
+  const legColor =
+    loadout.pants === 'pants_cargo'
+      ? '#A16207'
+      : loadout.pants === 'pants_denim'
+        ? '#1D4ED8'
+        : loadout.pants === 'pants_cyber'
+          ? '#0F172A'
+          : '#1E293B';
   const sleeveColor =
-    loadout.outfit === 'outfit_scout'
-      ? '#15803D'
-      : loadout.outfit === 'outfit_cyber'
-        ? '#CBD5E1'
-        : '#1D4ED8';
+    loadout.outfit === 'outfit_hoodie'
+      ? '#DC2626'
+      : loadout.outfit === 'outfit_scout'
+        ? '#3F6212'
+        : loadout.outfit === 'outfit_cyber'
+          ? '#1E293B'
+          : loadout.outfit === 'outfit_champion'
+            ? '#F59E0B'
+            : '#1D4ED8';
 
   if (ridingVehicle) {
     drawVehicleBackLayer(ctx, ridingVehicle, facing, walkPhase, timeSec);
@@ -190,21 +205,6 @@ export function drawKenzo(
     ctx.save();
     ctx.translate(0, rideOffsetY);
     ctx.scale(dir, 1);
-
-    // Flowing Hero Cape trailing behind (-X)
-    if (loadout.outfit === 'cape') {
-      ctx.fillStyle = '#DC2626';
-      ctx.beginPath();
-      ctx.moveTo(-5, -10 - bob);
-      ctx.lineTo(-18 - Math.abs(Math.sin(walkPhase)) * 4, 15 - bob);
-      ctx.lineTo(-7 - Math.sin(walkPhase) * 2, 16 - bob);
-      ctx.lineTo(-2, -6 - bob);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#991B1B';
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-    }
 
     // Explorer Backpack mounted on back (-X)
     if (loadout.accessory === 'acc_pack') {
@@ -252,25 +252,36 @@ export function drawKenzo(
     ctx.restore();
 
     // Side Torso
-    if (loadout.outfit === 'outfit_scout') {
-      ctx.fillStyle = '#15803D';
+    if (loadout.outfit === 'outfit_hoodie') {
+      ctx.fillStyle = '#DC2626';
       ctx.fillRect(-7, -12 - bob, 14, 20);
-      ctx.strokeStyle = '#14532D';
+      ctx.strokeStyle = '#991B1B';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(-7, -12 - bob, 14, 20);
+    } else if (loadout.outfit === 'outfit_scout') {
+      ctx.fillStyle = '#3F6212';
+      ctx.fillRect(-7, -12 - bob, 14, 20);
+      ctx.strokeStyle = '#365314';
       ctx.lineWidth = 1.4;
       ctx.strokeRect(-7, -12 - bob, 14, 20);
       ctx.fillStyle = '#F59E0B';
       ctx.fillRect(0, 1 - bob, 5, 4);
     } else if (loadout.outfit === 'outfit_cyber') {
-      ctx.fillStyle = '#CBD5E1';
+      ctx.fillStyle = '#0F172A';
       ctx.fillRect(-7.5, -12 - bob, 15, 20);
-      ctx.strokeStyle = '#475569';
+      ctx.strokeStyle = '#22D3EE';
       ctx.lineWidth = 1.4;
       ctx.strokeRect(-7.5, -12 - bob, 15, 20);
-      ctx.fillStyle = '#FACC15';
-      ctx.fillRect(-7, -11.5 - bob, 14, 3);
-      ctx.fillRect(-7, 4.5 - bob, 14, 2.5);
-      ctx.fillStyle = '#38BDF8';
+      ctx.fillStyle = '#22D3EE';
       ctx.fillRect(3.5, -5 - bob, 3, 5);
+    } else if (loadout.outfit === 'outfit_champion') {
+      ctx.fillStyle = '#F59E0B';
+      ctx.fillRect(-7.5, -12 - bob, 15, 20);
+      ctx.strokeStyle = '#92400E';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(-7.5, -12 - bob, 15, 20);
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillRect(-7, 4.5 - bob, 14, 2.5);
     } else {
       ctx.fillStyle = '#2563EB';
       ctx.fillRect(-7, -12 - bob, 14, 20);
@@ -434,25 +445,38 @@ export function drawKenzo(
     }
 
     // Back of Torso (no front 'K' or front pockets)
-    if (loadout.outfit === 'outfit_scout') {
-      ctx.fillStyle = '#15803D';
+    if (loadout.outfit === 'outfit_hoodie') {
+      ctx.fillStyle = '#DC2626';
       ctx.fillRect(-11, -12 - bob, 22, 20);
-      ctx.strokeStyle = '#14532D';
+      ctx.strokeStyle = '#991B1B';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-11, -12 - bob, 22, 20);
+      ctx.fillStyle = '#B91C1C';
+      ctx.fillRect(-8, -12 - bob, 16, 7);
+    } else if (loadout.outfit === 'outfit_scout') {
+      ctx.fillStyle = '#3F6212';
+      ctx.fillRect(-11, -12 - bob, 22, 20);
+      ctx.strokeStyle = '#365314';
       ctx.lineWidth = 1.5;
       ctx.strokeRect(-11, -12 - bob, 22, 20);
       ctx.fillStyle = '#166534';
       ctx.fillRect(-1.5, -11 - bob, 3, 18);
     } else if (loadout.outfit === 'outfit_cyber') {
-      ctx.fillStyle = '#CBD5E1';
+      ctx.fillStyle = '#0F172A';
       ctx.fillRect(-11.5, -12 - bob, 23, 20);
-      ctx.strokeStyle = '#475569';
+      ctx.strokeStyle = '#22D3EE';
       ctx.lineWidth = 1.5;
       ctx.strokeRect(-11.5, -12 - bob, 23, 20);
-      ctx.fillStyle = '#FACC15';
-      ctx.fillRect(-11, -11.5 - bob, 22, 3);
-      ctx.fillRect(-10, 4.5 - bob, 20, 2.5);
-      ctx.fillStyle = '#38BDF8';
-      ctx.fillRect(-2, -7 - bob, 4, 10);
+      ctx.fillStyle = '#22D3EE';
+      ctx.fillRect(-2, -7 - bob, 4, 12);
+    } else if (loadout.outfit === 'outfit_champion') {
+      ctx.fillStyle = '#F59E0B';
+      ctx.fillRect(-11.5, -12 - bob, 23, 20);
+      ctx.strokeStyle = '#92400E';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-11.5, -12 - bob, 23, 20);
+      ctx.fillStyle = '#92400E';
+      ctx.fillRect(-11, 4.5 - bob, 22, 3);
     } else {
       ctx.fillStyle = '#2563EB';
       ctx.fillRect(-11, -12 - bob, 22, 20);
@@ -461,23 +485,6 @@ export function drawKenzo(
       ctx.strokeRect(-11, -12 - bob, 22, 20);
       ctx.fillStyle = '#1D4ED8';
       ctx.fillRect(-8, -11 - bob, 16, 3);
-    }
-
-    // Hero Cape draped over back
-    if (loadout.outfit === 'cape') {
-      ctx.fillStyle = '#DC2626';
-      ctx.beginPath();
-      ctx.moveTo(-12, -11 - bob);
-      ctx.lineTo(12, -11 - bob);
-      ctx.lineTo(16 + Math.sin(walkPhase) * 2, 16 - bob);
-      ctx.lineTo(-16 + Math.sin(walkPhase) * 2, 16 - bob);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#991B1B';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.fillStyle = '#FACC15';
-      ctx.fillRect(-10, -11 - bob, 20, 2.5);
     }
 
     // Explorer Backpack prominently displayed on back
@@ -568,25 +575,28 @@ export function drawKenzo(
     ctx.fill();
   }
 
-  // OUTFIT: Hero Cape Suit (flowing red cape behind torso)
-  if (loadout.outfit === 'cape') {
-    ctx.fillStyle = '#DC2626';
-    ctx.beginPath();
-    ctx.moveTo(-12, -10 - bob);
-    ctx.lineTo(12, -10 - bob);
-    ctx.lineTo(17 + Math.sin(walkPhase) * 2, 16 - bob);
-    ctx.lineTo(-17 + Math.sin(walkPhase) * 2, 16 - bob);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#991B1B';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+  // Legs & Shoes (supports cargo shorts with exposed skin, denim cuffs, cyber neon strips)
+  if (loadout.pants === 'pants_cargo') {
+    ctx.fillStyle = legColor;
+    ctx.fillRect(-10, 6 - bob + legSwing * 0.4, 8, 7.5);
+    ctx.fillRect(2, 6 - bob - legSwing * 0.4, 8, 7.5);
+    ctx.fillStyle = '#FFCC99';
+    ctx.fillRect(-9.5, 13.5 - bob + legSwing * 0.4, 7, 5);
+    ctx.fillRect(2.5, 13.5 - bob - legSwing * 0.4, 7, 5);
+  } else {
+    ctx.fillStyle = legColor;
+    ctx.fillRect(-10, 6 - bob + legSwing * 0.4, 8, 13);
+    ctx.fillRect(2, 6 - bob - legSwing * 0.4, 8, 13);
+    if (loadout.pants === 'pants_denim') {
+      ctx.fillStyle = '#60A5FA';
+      ctx.fillRect(-10, 15.5 - bob + legSwing * 0.4, 8, 3);
+      ctx.fillRect(2, 15.5 - bob - legSwing * 0.4, 8, 3);
+    } else if (loadout.pants === 'pants_cyber') {
+      ctx.fillStyle = '#22D3EE';
+      ctx.fillRect(-10, 7 - bob + legSwing * 0.4, 1.8, 11);
+      ctx.fillRect(8.2, 7 - bob - legSwing * 0.4, 1.8, 11);
+    }
   }
-
-  // Legs & Shoes
-  ctx.fillStyle = legColor;
-  ctx.fillRect(-10, 6 - bob + legSwing * 0.4, 8, 13);
-  ctx.fillRect(2, 6 - bob - legSwing * 0.4, 8, 13);
   drawKenzoShoe(ctx, -11, 17 - bob + legSwing * 0.4, 9.5, loadout, false);
   drawKenzoShoe(ctx, 2, 17 - bob - legSwing * 0.4, 9.5, loadout, false);
 
@@ -633,36 +643,58 @@ export function drawKenzo(
   }
 
   // Torso / Outfit
-  if (loadout.outfit === 'outfit_scout') {
-    ctx.fillStyle = '#15803D';
+  if (loadout.outfit === 'outfit_hoodie') {
+    ctx.fillStyle = '#DC2626';
     ctx.fillRect(-11, -12 - bob, 22, 20);
-    ctx.strokeStyle = '#14532D';
+    ctx.strokeStyle = '#991B1B';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(-11, -12 - bob, 22, 20);
-    ctx.fillStyle = '#F59E0B';
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(-4, -10 - bob, 1.8, 8);
+    ctx.fillRect(2.2, -10 - bob, 1.8, 8);
+    ctx.fillStyle = '#B91C1C';
+    ctx.fillRect(-8, 1 - bob, 16, 5.5);
+  } else if (loadout.outfit === 'outfit_scout') {
+    ctx.fillStyle = '#3F6212';
+    ctx.fillRect(-11, -12 - bob, 22, 20);
+    ctx.strokeStyle = '#365314';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(-11, -12 - bob, 22, 20);
+    ctx.fillStyle = '#CA8A04';
     ctx.fillRect(-8, 1 - bob, 5, 4);
     ctx.fillRect(3, 1 - bob, 5, 4);
     ctx.fillStyle = '#FACC15';
-    ctx.font = '900 11px "Fredoka", Arial, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('K', 0, -5 - bob);
+    ctx.fillRect(-1, -11 - bob, 2, 18);
   } else if (loadout.outfit === 'outfit_cyber') {
-    ctx.fillStyle = '#CBD5E1';
+    ctx.fillStyle = '#0F172A';
     ctx.fillRect(-11.5, -12 - bob, 23, 20);
-    ctx.strokeStyle = '#475569';
+    ctx.strokeStyle = '#22D3EE';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(-11.5, -12 - bob, 23, 20);
-    ctx.fillStyle = '#FACC15';
-    ctx.fillRect(-11, -11.5 - bob, 22, 3);
-    ctx.fillRect(-10, 4.5 - bob, 20, 2.5);
-    ctx.fillStyle = '#38BDF8';
+    ctx.fillStyle = '#22D3EE';
     ctx.beginPath();
     ctx.moveTo(0, -7 - bob);
     ctx.lineTo(4.5, -2.5 - bob);
     ctx.lineTo(0, 2 - bob);
     ctx.lineTo(-4.5, -2.5 - bob);
     ctx.closePath();
+    ctx.fill();
+  } else if (loadout.outfit === 'outfit_champion') {
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillRect(-11.5, -12 - bob, 23, 20);
+    ctx.strokeStyle = '#92400E';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(-11.5, -12 - bob, 23, 20);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.beginPath();
+    ctx.moveTo(-4, -12 - bob);
+    ctx.lineTo(4, -12 - bob);
+    ctx.lineTo(0, -3 - bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(0, 1 - bob, 3.2, 0, Math.PI * 2);
     ctx.fill();
   } else {
     ctx.fillStyle = '#2563EB';
@@ -2071,10 +2103,52 @@ export function renderMinimapScene(
   roamingBots: NPCEntity[],
   bridgeRepaired: boolean,
   currentRegion: WorldRegionId = 'spawn_island',
+  activeMissionTarget: { x: number; y: number; zone: ZoneId } | null = null,
+  timeSec = 0,
 ): void {
   const mw = 96;
   const mh = 96;
   mCtx.clearRect(0, 0, mw, mh);
+
+  // Shared helper to draw a vivid pulsing red/gold concentric radar wave on the active mission target
+  const drawMissionRadar = (tx: number, ty: number) => {
+    const cx = Math.max(6, Math.min(mw - 6, tx));
+    const cy = Math.max(6, Math.min(mh - 6, ty));
+
+    // Two staggered expanding circular radar waves (red & gold)
+    for (let w = 0; w < 2; w++) {
+      const phase = (timeSec * 0.95 + w * 0.5) % 1;
+      const radius = 3.2 + phase * 12.5;
+      const alpha = Math.max(0, (1 - phase) * 0.92);
+      mCtx.save();
+      mCtx.strokeStyle =
+        w === 0
+          ? `rgba(239, 68, 68, ${alpha.toFixed(3)})`
+          : `rgba(250, 204, 21, ${alpha.toFixed(3)})`;
+      mCtx.lineWidth = 1.9 - phase * 0.9;
+      mCtx.beginPath();
+      mCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+      mCtx.stroke();
+      mCtx.restore();
+    }
+
+    // Pulsing core mission beacon dot (red ring + glowing gold core)
+    const corePulse = 2.6 + Math.sin(timeSec * 6.5) * 0.55;
+    mCtx.save();
+    mCtx.fillStyle = '#EF4444';
+    mCtx.beginPath();
+    mCtx.arc(cx, cy, corePulse + 1.1, 0, Math.PI * 2);
+    mCtx.fill();
+
+    mCtx.fillStyle = '#FDE047';
+    mCtx.strokeStyle = '#FFFFFF';
+    mCtx.lineWidth = 0.85;
+    mCtx.beginPath();
+    mCtx.arc(cx, cy, corePulse, 0, Math.PI * 2);
+    mCtx.fill();
+    mCtx.stroke();
+    mCtx.restore();
+  };
 
   if (currentZone !== 'outside') {
     const room = INTERIOR_ROOMS[currentZone];
@@ -2103,6 +2177,11 @@ export function renderMinimapScene(
       mCtx.fill();
     }
 
+    // Active Mission Radar Wave inside building (e.g., Wrench, Blue Book, Ms. Clara, Exit)
+    if (activeMissionTarget && activeMissionTarget.zone === currentZone) {
+      drawMissionRadar(activeMissionTarget.x * sx, activeMissionTarget.y * sy);
+    }
+
     // Player
     mCtx.fillStyle = '#38BDF8';
     mCtx.strokeStyle = '#FFFFFF';
@@ -2127,7 +2206,7 @@ export function renderMinimapScene(
   mCtx.fillStyle = pal.sea;
   mCtx.fillRect(0, 0, mw, mh);
 
-  // World-to-minimap projection covering the full 2.7x expanded organic island
+  // World-to-minimap projection covering the full 3200 x 3200 organic island
   const mapScaleX = (mw * 0.45) / (ISLAND_RX * 1.12);
   const mapScaleZ = (mh * 0.45) / (ISLAND_RZ * 1.12);
   const toMiniX = (gx: number) => mw / 2 + (gx - WORLD_W / 2) * WORLD_SCALE * mapScaleX;
@@ -2135,7 +2214,7 @@ export function renderMinimapScene(
 
   const traceOrganicIsland = (scale: number) => {
     mCtx.beginPath();
-    const steps = 40;
+    const steps = 44;
     for (let i = 0; i <= steps; i++) {
       const ang = (i / steps) * Math.PI * 2;
       const coast = getOrganicCoastFactor(ang) * scale;
@@ -2152,67 +2231,120 @@ export function renderMinimapScene(
   mCtx.fillStyle = pal.rim;
   mCtx.fill();
 
-  // Organic Landmass + Clipped River Channel
+  // Organic Landmass + Clipped Highways & River Channel
   mCtx.save();
   traceOrganicIsland(0.98);
   mCtx.fillStyle = pal.land;
   mCtx.fill();
   mCtx.clip();
 
-  // River running across the organic island
+  // Subtle connecting 4-district highway network on the minimap
+  mCtx.strokeStyle = currentRegion === 'metro_town' ? 'rgba(30, 41, 59, 0.72)' : 'rgba(226, 232, 240, 0.45)';
+  mCtx.lineWidth = 2;
+  mCtx.beginPath();
+  // Central N-S Boulevard
+  mCtx.moveTo(toMiniX(1600), toMiniY(830));
+  mCtx.lineTo(toMiniX(1600), toMiniY(2580));
+  // North Town Square Crossroad
+  mCtx.moveTo(toMiniX(1415), toMiniY(835));
+  mCtx.lineTo(toMiniX(1820), toMiniY(835));
+  // Southwest Highway to Kenzo's House
+  mCtx.moveTo(toMiniX(705), toMiniY(2340));
+  mCtx.lineTo(toMiniX(705), toMiniY(2170));
+  mCtx.lineTo(toMiniX(1600), toMiniY(2170));
+  // Bridge 1 & East Island Loop
+  mCtx.moveTo(toMiniX(1600), toMiniY(1440));
+  mCtx.lineTo(toMiniX(2550), toMiniY(1440));
+  mCtx.lineTo(toMiniX(2550), toMiniY(2235));
+  mCtx.lineTo(toMiniX(1600), toMiniY(2235));
+  // Boat Pier Spur
+  mCtx.moveTo(toMiniX(1600), toMiniY(1800));
+  mCtx.lineTo(toMiniX(2550), toMiniY(1800));
+  // South Adventure Hills Spur
+  mCtx.moveTo(toMiniX(1600), toMiniY(2580));
+  mCtx.lineTo(toMiniX(1900), toMiniY(2640));
+  mCtx.stroke();
+
+  // Wide River running across the organic island
   const rx = toMiniX(RIVER.x);
-  const rw = Math.max(3, RIVER.w * WORLD_SCALE * mapScaleX);
+  const rw = Math.max(3.5, RIVER.w * WORLD_SCALE * mapScaleX);
   mCtx.fillStyle = pal.water;
   mCtx.fillRect(rx, 0, rw, mh);
 
-  // Signal Bridge (and Sky Citadel Light Bridges)
+  // Bridge 1: Signal Bridge (Red when broken, Green when repaired)
   mCtx.fillStyle = bridgeRepaired ? '#4ADE80' : '#EF4444';
   mCtx.fillRect(
     toMiniX(BRIDGE.x),
     toMiniY(BRIDGE.y),
-    Math.max(4, BRIDGE.w * WORLD_SCALE * mapScaleX),
-    Math.max(3, BRIDGE.h * WORLD_SCALE * mapScaleZ),
+    Math.max(4.5, BRIDGE.w * WORLD_SCALE * mapScaleX),
+    Math.max(2.6, BRIDGE.h * WORLD_SCALE * mapScaleZ),
   );
+
+  // Bridge 2: Southern Connecting Bridge (Warm timber gold)
+  mCtx.fillStyle = '#F59E0B';
+  mCtx.fillRect(
+    toMiniX(BRIDGE_SOUTH.x),
+    toMiniY(BRIDGE_SOUTH.y),
+    Math.max(4.5, BRIDGE_SOUTH.w * WORLD_SCALE * mapScaleX),
+    Math.max(2.6, BRIDGE_SOUTH.h * WORLD_SCALE * mapScaleZ),
+  );
+
   if (currentRegion === 'sky_citadel') {
     mCtx.fillStyle = '#38BDF8';
-    mCtx.fillRect(rx - 1, toMiniY(230) - 1.5, rw + 2, 3);
-    mCtx.fillRect(rx - 1, toMiniY(910) - 1.5, rw + 2, 3);
+    mCtx.fillRect(rx - 1, toMiniY(1000) - 1.2, rw + 2, 2.4);
+    mCtx.fillRect(rx - 1, toMiniY(2560) - 1.2, rw + 2, 2.4);
   }
   mCtx.restore();
 
-  // Core Buildings
+  // Core Buildings across widely separated districts
   BUILDINGS.forEach((b) => {
     mCtx.fillStyle = b.roofColor;
     mCtx.fillRect(
       toMiniX(b.x),
       toMiniY(b.y),
-      Math.max(4, b.w * WORLD_SCALE * mapScaleX),
-      Math.max(3, b.h * WORLD_SCALE * mapScaleZ),
+      Math.max(3.6, b.w * WORLD_SCALE * mapScaleX),
+      Math.max(2.8, b.h * WORLD_SCALE * mapScaleZ),
     );
   });
+
+  // South Adventure Hills Rank Gate Marker
+  mCtx.fillStyle = '#A855F7';
+  mCtx.strokeStyle = '#FDE047';
+  mCtx.lineWidth = 0.9;
+  mCtx.beginPath();
+  mCtx.arc(toMiniX(RANK_GATE.x), toMiniY(RANK_GATE.y), 2.3, 0, Math.PI * 2);
+  mCtx.fill();
+  mCtx.stroke();
 
   // Roaming Bots
   mCtx.fillStyle = '#E2E8F0';
   roamingBots.forEach((b) => {
     mCtx.beginPath();
-    mCtx.arc(toMiniX(b.x), toMiniY(b.y), 1.6, 0, Math.PI * 2);
+    mCtx.arc(toMiniX(b.x), toMiniY(b.y), 1.3, 0, Math.PI * 2);
     mCtx.fill();
   });
 
-  // Officer Bob (Mission NPC)
+  // Officer Bob (Mission NPC on East Island)
   mCtx.fillStyle = '#FACC15';
   mCtx.beginPath();
-  mCtx.arc(toMiniX(missionNPC.x), toMiniY(missionNPC.y), 3.2, 0, Math.PI * 2);
+  mCtx.arc(toMiniX(missionNPC.x), toMiniY(missionNPC.y), 2.5, 0, Math.PI * 2);
   mCtx.fill();
 
-  // Player Marker (clamped gently inside canvas frame)
+  // Pulsing Red/Gold Radar Wave for Active Main Mission Target (across all 4 Rank Regions)
+  const radarTarget =
+    activeMissionTarget && activeMissionTarget.zone === 'outside'
+      ? activeMissionTarget
+      : { x: missionNPC.x, y: missionNPC.y };
+  drawMissionRadar(toMiniX(radarTarget.x), toMiniY(radarTarget.y));
+
+  // Player Marker (compact scale reflecting the vast 3200 x 3200 island)
   const px = Math.max(4, Math.min(mw - 4, toMiniX(player.x)));
   const py = Math.max(4, Math.min(mh - 4, toMiniY(player.y)));
   mCtx.fillStyle = '#38BDF8';
   mCtx.strokeStyle = '#FFFFFF';
-  mCtx.lineWidth = 1.5;
+  mCtx.lineWidth = 1.25;
   mCtx.beginPath();
-  mCtx.arc(px, py, 3.6, 0, Math.PI * 2);
+  mCtx.arc(px, py, 2.6, 0, Math.PI * 2);
   mCtx.fill();
   mCtx.stroke();
 }

@@ -229,48 +229,200 @@ export function createKenzoTorsoTexture(
   outfit: string | null,
 ): THREE.CanvasTexture {
   const [c, ctx] = createCanvas(128, 128);
-  if (outfit === 'outfit_scout') {
-    ctx.fillStyle = '#15803D';
+  if (outfit === 'outfit_hoodie') {
+    // Red Explorer Hoodie: bright crimson fleece, collar hem, crisp white drawstrings, kangaroo pocket
+    ctx.fillStyle = '#DC2626';
     ctx.fillRect(0, 0, 128, 128);
-    ctx.fillStyle = '#14532D';
-    ctx.fillRect(58, 0, 12, 128);
-    ctx.fillStyle = '#F59E0B';
-    ctx.fillRect(16, 76, 32, 26);
-    ctx.fillRect(80, 76, 32, 26);
+    // Collar hood rim & inner shadow
+    ctx.fillStyle = '#991B1B';
+    ctx.fillRect(0, 0, 128, 16);
+    ctx.fillStyle = '#B91C1C';
+    ctx.beginPath();
+    ctx.arc(64, 10, 28, 0, Math.PI);
+    ctx.fill();
+    // Crisp white hoodie drawstrings with silver aglets
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(46, 14, 6, 44);
+    ctx.fillRect(76, 14, 6, 44);
+    ctx.fillStyle = '#CBD5E1';
+    ctx.fillRect(45, 56, 8, 6);
+    ctx.fillRect(75, 56, 8, 6);
+    // Explorer chest patch
     ctx.fillStyle = '#FACC15';
-    ctx.font = '900 56px "Fredoka", Arial, sans-serif';
+    ctx.beginPath();
+    ctx.roundRect(86, 28, 24, 20, 5);
+    ctx.fill();
+    ctx.fillStyle = '#991B1B';
+    ctx.font = '900 14px "Fredoka", Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('K', 64, 44);
-  } else if (outfit === 'outfit_cyber') {
-    ctx.fillStyle = '#CBD5E1';
-    ctx.fillRect(0, 0, 128, 128);
-    ctx.fillStyle = '#FACC15';
-    ctx.fillRect(0, 0, 128, 18);
-    ctx.fillRect(0, 102, 128, 16);
-    ctx.fillStyle = '#38BDF8';
+    ctx.fillText('K', 98, 39);
+    // Front kangaroo hoodie pocket + lower ribbed hem
+    ctx.fillStyle = '#B91C1C';
     ctx.beginPath();
-    ctx.moveTo(64, 30);
-    ctx.lineTo(90, 62);
-    ctx.lineTo(64, 94);
-    ctx.lineTo(38, 62);
+    ctx.moveTo(22, 74);
+    ctx.lineTo(106, 74);
+    ctx.lineTo(116, 110);
+    ctx.lineTo(12, 110);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '900 32px "Fredoka", Arial, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('K', 64, 62);
+    ctx.strokeStyle = '#991B1B';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = '#7F1D1D';
+    ctx.fillRect(0, 114, 128, 14);
+  } else if (outfit === 'outfit_scout') {
+    // Green Scout Jacket: olive adventure jacket, lapels, khaki pockets, central zipper & scout badge
+    ctx.fillStyle = '#3F6212';
+    ctx.fillRect(0, 0, 128, 128);
+    // Collar & V-neck inner shirt
+    ctx.fillStyle = '#365314';
+    ctx.fillRect(0, 0, 128, 16);
+    ctx.fillStyle = '#FEF3C7';
+    ctx.beginPath();
+    ctx.moveTo(46, 0);
+    ctx.lineTo(82, 0);
+    ctx.lineTo(64, 28);
+    ctx.closePath();
+    ctx.fill();
+    // Khaki shoulder straps & central gold zipper
+    ctx.fillStyle = '#A16207';
+    ctx.fillRect(8, 14, 16, 114);
+    ctx.fillRect(104, 14, 16, 114);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(61, 24, 6, 104);
+    // Chest pockets with tan flaps & gold buttons
+    ctx.fillStyle = '#65A30D';
+    ctx.fillRect(18, 36, 34, 24);
+    ctx.fillRect(76, 36, 34, 24);
+    ctx.fillStyle = '#CA8A04';
+    ctx.fillRect(18, 36, 34, 8);
+    ctx.fillRect(76, 36, 34, 8);
+    ctx.fillRect(18, 76, 34, 26);
+    ctx.fillRect(76, 76, 34, 26);
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(35, 44, 3.5, 0, Math.PI * 2);
+    ctx.arc(93, 44, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (outfit === 'outfit_cyber') {
+    // Cyber Tech Armor: sleek dark navy plates with glowing neon cyan energy circuit lines
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(0, 0, 128, 128);
+    // Layered dark-slate chest armor plates
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(8, 14, 112, 98);
+    // Glowing neon cyan circuit seams
+    ctx.strokeStyle = '#22D3EE';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(10, 16, 108, 94);
+    ctx.beginPath();
+    ctx.moveTo(10, 36);
+    ctx.lineTo(44, 52);
+    ctx.moveTo(118, 36);
+    ctx.lineTo(84, 52);
+    ctx.moveTo(10, 90);
+    ctx.lineTo(44, 74);
+    ctx.moveTo(118, 90);
+    ctx.lineTo(84, 74);
+    ctx.stroke();
+    // Central glowing cyan reactor core
+    ctx.fillStyle = '#0284C7';
+    ctx.beginPath();
+    ctx.moveTo(64, 32);
+    ctx.lineTo(92, 62);
+    ctx.lineTo(64, 92);
+    ctx.lineTo(36, 62);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#67E8F9';
+    ctx.beginPath();
+    ctx.moveTo(64, 42);
+    ctx.lineTo(82, 62);
+    ctx.lineTo(64, 82);
+    ctx.lineTo(46, 62);
+    ctx.closePath();
+    ctx.fill();
+    // Collar & waist tech trim
+    ctx.fillStyle = '#22D3EE';
+    ctx.fillRect(24, 6, 80, 6);
+    ctx.fillRect(20, 114, 88, 6);
+  } else if (outfit === 'outfit_champion') {
+    // Golden Champion Suit: radiant gold blazer jacket, crisp white V-shirt, crimson tie, 5-point star emblem
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillRect(0, 0, 128, 128);
+    // Bright metallic gold sheen panels
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(8, 8, 112, 100);
+    // Inner white tuxedo shirt V + red champion tie
+    ctx.fillStyle = '#F8FAFC';
+    ctx.beginPath();
+    ctx.moveTo(40, 0);
+    ctx.lineTo(88, 0);
+    ctx.lineTo(64, 52);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#DC2626';
+    ctx.beginPath();
+    ctx.moveTo(58, 0);
+    ctx.lineTo(70, 0);
+    ctx.lineTo(68, 38);
+    ctx.lineTo(64, 48);
+    ctx.lineTo(60, 38);
+    ctx.closePath();
+    ctx.fill();
+    // Dark navy royal jacket lapels
+    ctx.fillStyle = '#1E293B';
+    ctx.beginPath();
+    ctx.moveTo(28, 0);
+    ctx.lineTo(42, 0);
+    ctx.lineTo(64, 54);
+    ctx.lineTo(48, 56);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(100, 0);
+    ctx.lineTo(86, 0);
+    ctx.lineTo(64, 54);
+    ctx.lineTo(80, 56);
+    ctx.closePath();
+    ctx.fill();
+    // Champion 5-point star badge on chest
+    ctx.fillStyle = '#FEF08A';
+    ctx.strokeStyle = '#92400E';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    const cx = 64;
+    const cy = 78;
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? 22 : 9.5;
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const px = cx + Math.cos(a) * r;
+      const py = cy + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Lower royal belt band
+    ctx.fillStyle = '#92400E';
+    ctx.fillRect(0, 110, 128, 18);
+    ctx.fillStyle = '#FEF08A';
+    ctx.fillRect(48, 111, 32, 16);
   } else {
+    // Classic Blue 'K' Tee (Default)
     ctx.fillStyle = '#2563EB';
     ctx.fillRect(0, 0, 128, 128);
     ctx.fillStyle = '#1D4ED8';
     ctx.fillRect(0, 0, 128, 14);
+    ctx.fillStyle = '#60A5FA';
+    ctx.fillRect(0, 14, 128, 5);
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '900 76px "Fredoka", Arial, sans-serif';
+    ctx.font = '900 74px "Fredoka", Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('K', 64, 66);
+    ctx.fillText('K', 64, 68);
   }
   return configureColorTexture(new THREE.CanvasTexture(c), maxAnisotropy);
 }
@@ -308,6 +460,364 @@ export function createKenzoFaceTexture(maxAnisotropy: number, skinColor = '#FFCC
   ctx.beginPath();
   ctx.arc(64, 76, 22, 0.18 * Math.PI, 0.82 * Math.PI);
   ctx.stroke();
+
+  return configureColorTexture(new THREE.CanvasTexture(c), maxAnisotropy);
+}
+
+/**
+ * Transparent 256x256 classic Roblox expressive face decal mapped cleanly onto the front
+ * vertical cylindrical face wall of Kenzo's and NPCs' classic rounded-cylinder Roblox heads.
+ * Positioned with generous upper-forehead margin so layered Roblox bangs never overlap brows/eyes.
+ */
+export function createExpressiveFaceOverlayTexture(
+  maxAnisotropy: number,
+  faceId: string | null,
+): THREE.CanvasTexture {
+  const [c, ctx] = createCanvas(256, 256);
+  ctx.clearRect(0, 0, 256, 256);
+
+  if (faceId === 'face_chibi') {
+    // Cute Chibi Face: symmetrical glossy anime eyes, sweet rosy cheeks, cute ":3" smile
+    ctx.strokeStyle = '#5D4037';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(82, 82, 18, Math.PI * 1.16, Math.PI * 1.84);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(174, 82, 18, Math.PI * 1.16, Math.PI * 1.84);
+    ctx.stroke();
+
+    for (const ex of [82, 174]) {
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.ellipse(ex, 124, 24, 29, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath();
+      ctx.ellipse(ex, 134, 15, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(ex - 8, 112, 8.5, 0, Math.PI * 2);
+      ctx.arc(ex + 8, 132, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = 'rgba(244, 114, 182, 0.56)';
+    ctx.beginPath();
+    ctx.ellipse(46, 158, 20, 11, 0, 0, Math.PI * 2);
+    ctx.ellipse(210, 158, 20, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#9A3412';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.arc(116, 170, 12, 0.1 * Math.PI, 0.9 * Math.PI);
+    ctx.arc(140, 170, 12, 0.1 * Math.PI, 0.9 * Math.PI);
+    ctx.stroke();
+  } else if (faceId === 'face_goofy') {
+    // Funny Goofy Face: playful cartoon mismatched eyes, cheerful big grin & cute tongue
+    ctx.strokeStyle = '#3E2723';
+    ctx.lineWidth = 6.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(56, 82);
+    ctx.quadraticCurveTo(82, 62, 106, 80);
+    ctx.moveTo(150, 88);
+    ctx.quadraticCurveTo(176, 72, 202, 82);
+    ctx.stroke();
+
+    // Left big cartoon eye
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 5.5;
+    ctx.beginPath();
+    ctx.arc(82, 120, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.arc(91, 124, 10.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(88, 120, 3.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Right comical smaller eye
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(176, 122, 18.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.arc(168, 118, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(165, 115, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Big cheerful goofy smile with buck teeth & tongue
+    ctx.fillStyle = '#7F1D1D';
+    ctx.beginPath();
+    ctx.arc(128, 160, 46, 0.05 * Math.PI, 0.95 * Math.PI);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(105, 160, 21, 16);
+    ctx.fillRect(130, 160, 21, 16);
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 3.5;
+    ctx.strokeRect(105, 160, 21, 16);
+    ctx.strokeRect(130, 160, 21, 16);
+
+    ctx.fillStyle = '#FB7185';
+    ctx.beginPath();
+    ctx.ellipse(152, 198, 17, 18, 0.18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#9F1239';
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+  } else if (faceId === 'face_handsome') {
+    // Handsome Cool Face: symmetrical bold brows, confident sapphire eyes, heroic smile
+    ctx.fillStyle = '#1E293B';
+    ctx.beginPath();
+    ctx.moveTo(52, 90);
+    ctx.lineTo(106, 98);
+    ctx.lineTo(103, 108);
+    ctx.lineTo(50, 100);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(204, 90);
+    ctx.lineTo(150, 98);
+    ctx.lineTo(153, 108);
+    ctx.lineTo(206, 100);
+    ctx.closePath();
+    ctx.fill();
+
+    for (const ex of [82, 174]) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.roundRect(ex - 22, 114, 44, 21, 8);
+      ctx.fill();
+      ctx.fillStyle = '#1D4ED8';
+      ctx.beginPath();
+      ctx.arc(ex, 124.5, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.arc(ex, 124.5, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(ex - 4, 120, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(ex - 23, 116);
+      ctx.lineTo(ex + 23, 116);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = '#7C2D12';
+    ctx.lineWidth = 7.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(96, 180);
+    ctx.quadraticCurveTo(132, 192, 164, 170);
+    ctx.stroke();
+  } else if (faceId === 'face_pretty') {
+    // Pretty Sweet Face: sparkling starry eyes with graceful lashes, warm blush, sweet smile
+    ctx.strokeStyle = '#6D28D9';
+    ctx.lineWidth = 4.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(82, 92, 22, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(174, 92, 22, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
+
+    for (const [idx, ex] of [82, 174].entries()) {
+      const side = idx === 0 ? -1 : 1;
+      ctx.fillStyle = '#1E1B4B';
+      ctx.beginPath();
+      ctx.ellipse(ex, 124, 22, 26, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const iris = ctx.createLinearGradient(ex, 102, ex, 148);
+      iris.addColorStop(0, '#6366F1');
+      iris.addColorStop(0.6, '#EC4899');
+      iris.addColorStop(1, '#FBCFE8');
+      ctx.fillStyle = iris;
+      ctx.beginPath();
+      ctx.ellipse(ex, 128, 16, 18.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#1E1B4B';
+      ctx.beginPath();
+      ctx.arc(ex, 126, 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(ex - 7, 114, 7, 0, Math.PI * 2);
+      ctx.arc(ex + 8, 134, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(ex + side * 18, 108);
+      ctx.lineTo(ex + side * 30, 100);
+      ctx.moveTo(ex + side * 20, 116);
+      ctx.lineTo(ex + side * 30, 113);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = 'rgba(244, 114, 182, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(48, 158, 19, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(208, 158, 19, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#F43F5E';
+    ctx.beginPath();
+    ctx.arc(128, 174, 20, 0.08 * Math.PI, 0.92 * Math.PI);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#9F1239';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+  } else if (faceId === 'face_horror') {
+    // Cool Ninja Face (Kid-Friendly Hero Ninja): blue forehead headband + focused glowing cyan eyes + navy cloth mask
+    // Forehead ninja headband
+    ctx.fillStyle = '#1D4ED8';
+    ctx.fillRect(0, 44, 256, 36);
+    ctx.fillStyle = '#1E3A8A';
+    ctx.fillRect(0, 74, 256, 6);
+
+    // Metallic forehead plate with hero bolt emblem
+    ctx.fillStyle = '#CBD5E1';
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(82, 48, 92, 28, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#0EA5E9';
+    ctx.lineWidth = 4.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(114, 62);
+    ctx.lineTo(128, 55);
+    ctx.lineTo(142, 62);
+    ctx.lineTo(128, 69);
+    ctx.closePath();
+    ctx.stroke();
+
+    // Focused heroic ninja brows & eyes
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.moveTo(54, 96);
+    ctx.lineTo(106, 106);
+    ctx.lineTo(103, 114);
+    ctx.lineTo(52, 104);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(202, 96);
+    ctx.lineTo(150, 106);
+    ctx.lineTo(153, 114);
+    ctx.lineTo(204, 104);
+    ctx.closePath();
+    ctx.fill();
+
+    for (const ex of [82, 174]) {
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.roundRect(ex - 23, 116, 46, 22, 8);
+      ctx.fill();
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath();
+      ctx.arc(ex, 127, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#E0F2FE';
+      ctx.beginPath();
+      ctx.arc(ex - 3, 124, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Lower cloth ninja mask with cyan tech trim
+    ctx.fillStyle = '#1E293B';
+    ctx.beginPath();
+    ctx.moveTo(0, 154);
+    ctx.quadraticCurveTo(128, 140, 256, 154);
+    ctx.lineTo(256, 256);
+    ctx.lineTo(0, 256);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(24, 168);
+    ctx.quadraticCurveTo(128, 156, 232, 168);
+    ctx.stroke();
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(76, 198);
+    ctx.lineTo(180, 198);
+    ctx.stroke();
+  } else {
+    // Classic Kid-Friendly Roblox Default Smile: clean symmetrical oval eyes + happy warm smile
+    ctx.strokeStyle = '#5D4037';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(64, 88);
+    ctx.quadraticCurveTo(82, 80, 100, 88);
+    ctx.moveTo(156, 88);
+    ctx.quadraticCurveTo(174, 80, 192, 88);
+    ctx.stroke();
+
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.roundRect(66, 102, 30, 42, 13);
+    ctx.roundRect(160, 102, 30, 42, 13);
+    ctx.fill();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(76, 114, 7.5, 0, Math.PI * 2);
+    ctx.arc(170, 114, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(244, 114, 182, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(50, 156, 16, 9.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(206, 156, 16, 9.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#7C2D12';
+    ctx.lineWidth = 9.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(128, 156, 38, 0.16 * Math.PI, 0.84 * Math.PI);
+    ctx.stroke();
+  }
 
   return configureColorTexture(new THREE.CanvasTexture(c), maxAnisotropy);
 }

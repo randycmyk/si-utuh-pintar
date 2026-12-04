@@ -50,6 +50,7 @@ import {
   KenzoRig,
   NPCRig,
   UntilRig,
+  updateKenzoVfxAnimations,
   VehicleRig,
 } from '../three/models';
 import { getWalkableGroundY, isInsideOrganicIsland } from '../three/terrain';
@@ -61,10 +62,12 @@ import {
   gameToWorld,
   InteriorWorldRefs,
   OutsideWorldRefs,
+  WORLD_SCALE,
 } from '../three/worldBuilder';
 import {
   AnimalEntity,
   BRIDGE,
+  BRIDGE_SOUTH,
   CHEST,
   FacingDirection,
   InteractTarget,
@@ -80,6 +83,7 @@ import {
 } from '../types/game';
 import { AudioMgr } from '../utils/audio';
 import { computeActiveBuffs } from '../utils/buffs';
+import { getLocalPlayer } from '../utils/storage';
 
 const CAM_MIN_DIST = 6.2;
 const CAM_MAX_DIST = 26.0;
@@ -100,6 +104,120 @@ interface Particle3D {
 // Module-scope reusable vectors (zero per-frame allocations)
 const _lookTarget = new THREE.Vector3();
 const _desiredCamPos = new THREE.Vector3();
+const _projVec = new THREE.Vector3();
+
+function getFloatingActionLabel(target: InteractTarget): string {
+  switch (target.type) {
+    case 'enter_building':
+      return target.isMissionAction ? 'Open (Misi)' : 'Open';
+    case 'exit_building':
+      return 'Exit';
+    case 'pickup_item':
+      return target.isMissionAction ? 'Take (Misi)' : 'Take';
+    case 'ride_vehicle':
+      return target.isMissionAction ? 'Ride (Misi)' : 'Ride';
+    case 'mission_npc':
+      return 'Talk (Misi)';
+    case 'roaming_npc':
+      return 'Talk';
+    case 'interior_npc':
+      if (target.isMissionAction) return 'Talk (Misi)';
+      return target.npcId === 'shopkeeper' ? 'Shop' : 'Talk';
+    case 'animal':
+      return target.isMissionAction ? 'Feed (Misi)' : 'Greet';
+    case 'furniture':
+      return 'Learn';
+    case 'chest':
+      return 'Open';
+    case 'bridge':
+      return 'Inspect';
+    default:
+      return target.label;
+  }
+}
+
+function resolveInteractAnchor3D(
+  target: InteractTarget,
+  st: PersistedGameState,
+  player: { x: number; y: number },
+  missionNPC: NPCEntity,
+  roamingBots: (NPCEntity & { yaw: number })[],
+  animals: AnimalEntity[],
+): { wx: number; wy: number; wz: number } {
+  if (target.type === 'enter_building') {
+    const b = BUILDINGS.find((item) => item.id === target.zone);
+    if (b) {
+      const p = gameToWorld(b.doorX, b.doorY, 'outside');
+      return { wx: p.x, wy: getWalkableGroundY(p.x, p.z, false) + 2.5, wz: p.z };
+    }
+  } else if (target.type === 'exit_building' && st.currentZone !== 'outside') {
+    const room = INTERIOR_ROOMS[st.currentZone];
+    const p = gameToWorld(room.exitX, room.exitY, st.currentZone);
+    return { wx: p.x, wy: 2.05, wz: p.z };
+  } else if (target.type === 'pickup_item') {
+    const worldItem = target.worldItemId
+      ? st.worldItems.find((w) => w.id === target.worldItemId)
+      : st.worldItems.find((w) => w.originZone === st.currentZone && w.itemId === target.itemId);
+    if (worldItem) {
+      const p = gameToWorld(worldItem.originPosition.x, worldItem.originPosition.y, st.currentZone);
+      const gy = st.currentZone === 'outside' ? getWalkableGroundY(p.x, p.z, false) : 0;
+      return { wx: p.x, wy: gy + 1.48, wz: p.z };
+    }
+    const spawn = WORLD_ITEM_SPAWNS.find(
+      (s) => s.zone === st.currentZone && s.itemId === target.itemId,
+    );
+    if (spawn) {
+      const p = gameToWorld(spawn.x, spawn.y, st.currentZone);
+      const gy = st.currentZone === 'outside' ? getWalkableGroundY(p.x, p.z, false) : 0;
+      return { wx: p.x, wy: gy + 1.48, wz: p.z };
+    }
+  } else if (target.type === 'ride_vehicle') {
+    const vp = st.vehiclePositions[target.vehicleId];
+    const p = gameToWorld(vp.x, vp.y, 'outside');
+    const gy = target.vehicleId === 'boat' ? 0.2 : getWalkableGroundY(p.x, p.z, false);
+    return { wx: p.x, wy: gy + 1.95, wz: p.z };
+  } else if (target.type === 'mission_npc') {
+    const p = gameToWorld(missionNPC.x, missionNPC.y, 'outside');
+    return { wx: p.x, wy: getWalkableGroundY(p.x, p.z, false) + 2.8, wz: p.z };
+  } else if (target.type === 'roaming_npc') {
+    const bot = roamingBots.find(
+      (b) => (b.id ?? b.name.toLowerCase().replace(/\s+/g, '_')) === target.npcId,
+    );
+    if (bot) {
+      const p = gameToWorld(bot.x, bot.y, 'outside');
+      return { wx: p.x, wy: getWalkableGroundY(p.x, p.z, false) + 2.65, wz: p.z };
+    }
+  } else if (target.type === 'interior_npc' && st.currentZone !== 'outside') {
+    const room = INTERIOR_ROOMS[st.currentZone];
+    if (room.npc) {
+      const p = gameToWorld(room.npc.x, room.npc.y, st.currentZone);
+      return { wx: p.x, wy: 2.75, wz: p.z };
+    }
+  } else if (target.type === 'animal') {
+    const animal = animals.find((a) => a.id === target.animalId);
+    if (animal) {
+      const p = gameToWorld(animal.x, animal.y, 'outside');
+      return { wx: p.x, wy: getWalkableGroundY(p.x, p.z, false) + 2.0, wz: p.z };
+    }
+  } else if (target.type === 'furniture' && st.currentZone !== 'outside') {
+    const room = INTERIOR_ROOMS[st.currentZone];
+    const furn = room.furniture.find((f) => f.id === target.furnitureId);
+    if (furn) {
+      const p = gameToWorld(furn.x + furn.w / 2, furn.y + furn.h / 2, st.currentZone);
+      return { wx: p.x, wy: 2.25, wz: p.z };
+    }
+  } else if (target.type === 'chest') {
+    const p = gameToWorld(CHEST.x, CHEST.y, 'outside');
+    return { wx: p.x, wy: getWalkableGroundY(p.x, p.z, false) + 1.75, wz: p.z };
+  } else if (target.type === 'bridge') {
+    const p = gameToWorld(BRIDGE.x + 20, BRIDGE.y + BRIDGE.h / 2, 'outside');
+    return { wx: p.x, wy: 1.95, wz: p.z };
+  }
+
+  const fallback = gameToWorld(player.x, player.y, st.currentZone);
+  const gy = st.currentZone === 'outside' ? getWalkableGroundY(fallback.x, fallback.z, false) : 0;
+  return { wx: fallback.x, wy: gy + 2.5, wz: fallback.z };
+}
 
 function detectSoftwareWebGL(): boolean {
   try {
@@ -206,6 +324,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
     const mountRef = useRef<HTMLDivElement | null>(null);
     const joyZoneRef = useRef<HTMLDivElement | null>(null);
     const joyKnobRef = useRef<HTMLDivElement | null>(null);
+    const floatingBtnRef = useRef<HTMLDivElement | null>(null);
 
     const [interactTarget, setInteractTarget] = useState<InteractTarget | null>(null);
 
@@ -283,8 +402,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
     const missionNPCRef = useRef<NPCEntity>({
       id: 'officer_bob',
       name: 'Officer Bob',
-      x: 865,
-      y: 550,
+      x: 2550,
+      y: 1800,
       shirtColor: '#2563EB',
       skinColor: '#FDBA74',
       hatColor: '#1E3A8A',
@@ -295,13 +414,14 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
     const roamingBotsRef = useRef<(NPCEntity & { yaw: number })[]>([
       {
-        name: 'Bot Maya',
-        x: 510,
-        y: 440,
-        homeX: 510,
-        homeY: 440,
-        tx: 560,
-        ty: 470,
+        id: 'bot_maya',
+        name: 'Maya',
+        x: 1565,
+        y: 905,
+        homeX: 1565,
+        homeY: 905,
+        tx: 1645,
+        ty: 875,
         shirtColor: '#EC4899',
         skinColor: '#FED7AA',
         hatColor: '#7C3AED',
@@ -312,13 +432,14 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         yaw: 0,
       },
       {
+        id: 'bot_rafi',
         name: 'Bot Rafi',
-        x: 410,
-        y: 740,
-        homeX: 410,
-        homeY: 740,
-        tx: 480,
-        ty: 710,
+        x: 1085,
+        y: 2110,
+        homeX: 1085,
+        homeY: 2110,
+        tx: 1185,
+        ty: 2145,
         shirtColor: '#10B981',
         skinColor: '#FDBA74',
         hatColor: '#0F172A',
@@ -329,16 +450,53 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         yaw: 0,
       },
       {
+        id: 'bot_leo',
         name: 'Bot Leo',
-        x: 690,
-        y: 740,
-        homeX: 690,
-        homeY: 740,
-        tx: 640,
-        ty: 690,
+        x: 1760,
+        y: 2460,
+        homeX: 1760,
+        homeY: 2460,
+        tx: 1840,
+        ty: 2520,
         shirtColor: '#F59E0B',
         skinColor: '#FFEDD5',
         hatColor: '#92400E',
+        isMissionNPC: false,
+        isMoving: true,
+        walkPhase: 0,
+        wait: 0,
+        yaw: 0,
+      },
+      {
+        id: 'bot_sara',
+        name: 'Farmer Sara',
+        x: 1905,
+        y: 1720,
+        homeX: 1905,
+        homeY: 1720,
+        tx: 1965,
+        ty: 1760,
+        shirtColor: '#14B8A6',
+        skinColor: '#FED7AA',
+        hatColor: '#CA8A04',
+        isMissionNPC: false,
+        isMoving: true,
+        walkPhase: 0,
+        wait: 0,
+        yaw: 0,
+      },
+      {
+        id: 'bot_nova',
+        name: 'Cyber Nova',
+        x: 2435,
+        y: 1705,
+        homeX: 2435,
+        homeY: 1705,
+        tx: 2505,
+        ty: 1665,
+        shirtColor: '#7C3AED',
+        skinColor: '#E2E8F0',
+        hatColor: '#06B6D4',
         isMissionNPC: false,
         isMoving: true,
         walkPhase: 0,
@@ -526,12 +684,12 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       scene.environmentIntensity = 0.48;
       pmremGenerator.dispose();
 
-      // Perspective Camera
+      // Perspective Camera (near=0.1 prevents close-range wall/furniture near-plane clipping)
       const camera = new THREE.PerspectiveCamera(
         52,
         Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
-        0.2,
-        360,
+        0.1,
+        560,
       );
 
       // Unified Global Lighting & Sky Atmosphere Engine (shared across all 4 Rank Regions)
@@ -553,14 +711,14 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       // Officer Bob & Roaming Bots inside Outside World
       const officerBobRig: NPCRig = createNPCModel(missionNPCRef.current, maxAnisotropy);
       const bobPos = gameToWorld(missionNPCRef.current.x, missionNPCRef.current.y, 'outside');
-      officerBobRig.root.position.set(bobPos.x, 0, bobPos.z);
+      officerBobRig.root.position.set(bobPos.x, getWalkableGroundY(bobPos.x, bobPos.z, false), bobPos.z);
       officerBobRig.root.rotation.y = -Math.PI / 2;
       outsideWorld.group.add(officerBobRig.root);
 
       const roamingBotRigs: NPCRig[] = roamingBotsRef.current.map((bot) => {
         const rig = createNPCModel(bot, maxAnisotropy);
         const p = gameToWorld(bot.x, bot.y, 'outside');
-        rig.root.position.set(p.x, 0, p.z);
+        rig.root.position.set(p.x, getWalkableGroundY(p.x, p.z, false), p.z);
         outsideWorld.group.add(rig.root);
         return rig;
       });
@@ -602,6 +760,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
       let kenzoRig: KenzoRig | null = null;
       let kenzoSig = '';
+      let stepAuraTimer = 0;
+      let stepAuraFlip = false;
       let mountedVehicleRig: VehicleRig | null = null;
       let mountedVehicleId: VehicleId | null = null;
 
@@ -656,24 +816,43 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
       const syncKenzoRig = () => {
         const st = stateRef.current;
-        const sig = `${st.equippedLoadout.hat ?? ''}|${st.equippedLoadout.outfit ?? ''}|${st.equippedLoadout.shoes ?? ''}|${st.equippedLoadout.accessory ?? ''}|${st.heldItem ?? ''}`;
+        const localPlayer = getLocalPlayer(st);
+        const eq = localPlayer.avatarAppearance;
+        const sig = `${localPlayer.displayName}|${eq.face ?? ''}|${eq.body ?? ''}|${eq.hair ?? ''}|${eq.hat ?? ''}|${eq.outfit ?? ''}|${eq.pants ?? ''}|${eq.shoes ?? ''}|${eq.accessory ?? ''}|${eq.backVfx ?? ''}|${eq.auraVfx ?? ''}|${localPlayer.heldItem ?? ''}`;
         if (sig !== kenzoSig || !kenzoRig) {
           if (kenzoRig) {
             kenzoHolder.remove(kenzoRig.root);
             disposeObject3D(kenzoRig.root);
           }
-          kenzoRig = createKenzoModel(st.equippedLoadout, st.heldItem, maxAnisotropy);
+          kenzoRig = createKenzoModel(
+            eq,
+            localPlayer.heldItem,
+            maxAnisotropy,
+            true,
+            localPlayer.displayName,
+          );
           kenzoHolder.add(kenzoRig.root);
+          const shadowScale =
+            eq.body === 'body_mini'
+              ? 0.78
+              : eq.body === 'body_slim'
+                ? 0.88
+                : eq.body === 'body_chubby'
+                  ? 1.24
+                  : eq.body === 'body_giant'
+                    ? 1.3
+                    : 1.0;
+          kenzoShadowDisc.scale.set(shadowScale, shadowScale, 1);
           kenzoSig = sig;
         }
 
-        if (st.ridingVehicle !== mountedVehicleId) {
+        if (localPlayer.ridingVehicle !== mountedVehicleId) {
           if (mountedVehicleRig) {
             kenzoHolder.remove(mountedVehicleRig.root);
             disposeObject3D(mountedVehicleRig.root);
             mountedVehicleRig = null;
           }
-          mountedVehicleId = st.ridingVehicle;
+          mountedVehicleId = localPlayer.ridingVehicle;
           if (mountedVehicleId) {
             mountedVehicleRig = createVehicleModel(mountedVehicleId, false);
             kenzoHolder.add(mountedVehicleRig.root);
@@ -714,10 +893,11 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
         if (st.currentZone !== 'outside') {
           const room = INTERIOR_ROOMS[st.currentZone];
-          if (nx < 38 || nx > INTERIOR_W - 38 || ny < 70 || ny > INTERIOR_H - 36) return true;
+          // >=0.6-unit collision padding from interior walls so Kenzo & camera never press into walls
+          if (nx < 48 || nx > INTERIOR_W - 48 || ny < 78 || ny > INTERIOR_H - 34) return true;
           for (const f of room.furniture) {
             if (!f.solid) continue;
-            if (nx > f.x - 14 && nx < f.x + f.w + 14 && ny > f.y - 10 && ny < f.y + f.h + 12) {
+            if (nx > f.x - 16 && nx < f.x + f.w + 16 && ny > f.y - 14 && ny < f.y + f.h + 15) {
               return true;
             }
           }
@@ -726,24 +906,27 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
         if (st.ridingVehicle === 'boat') {
           const inRiverX = nx >= RIVER.x + 14 && nx <= RIVER.x + RIVER.w - 14;
-          const inRiverY = ny >= -380 && ny <= WORLD_H + 380;
+          const inRiverY = ny >= 280 && ny <= WORLD_H - 280;
           return !(inRiverX && inRiverY);
         }
 
-        if (!isInsideOrganicIsland(nx, ny)) return true;
+        const worldCoord = gameToWorld(nx, ny, 'outside');
+        if (!isInsideOrganicIsland(worldCoord.x, worldCoord.z, 0.94)) return true;
 
+        // >=0.63-unit collision padding around all outdoor buildings while keeping door mat reachable
         for (const b of BUILDINGS) {
-          if (nx > b.x - 14 && nx < b.x + b.w + 14 && ny > b.y - 8 && ny < b.y + b.h + 4) {
+          if (nx > b.x - 20 && nx < b.x + b.w + 20 && ny > b.y - 18 && ny < b.y + b.h + 14) {
             return true;
           }
         }
 
         if (nx > RIVER.x - 10 && nx < RIVER.x + RIVER.w + 10) {
-          const onBridgeY = ny > BRIDGE.y + 12 && ny < BRIDGE.y + BRIDGE.h - 12;
+          const onMainBridgeY = ny > BRIDGE.y + 10 && ny < BRIDGE.y + BRIDGE.h - 10;
+          const onSouthBridgeY = ny > BRIDGE_SOUTH.y + 10 && ny < BRIDGE_SOUTH.y + BRIDGE_SOUTH.h - 10;
           const onCitadelLightBridge =
             st.currentRegion === 'sky_citadel' &&
-            (Math.abs(ny - 230) < 28 || Math.abs(ny - 910) < 28);
-          if (!onCitadelLightBridge && (!onBridgeY || !st.bridgeRepaired)) {
+            (Math.abs(ny - 1000) < 36 || Math.abs(ny - 2560) < 36);
+          if (!onSouthBridgeY && !onCitadelLightBridge && (!onMainBridgeY || !st.bridgeRepaired)) {
             return true;
           }
         }
@@ -806,6 +989,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         const roamingBots = roamingBotsRef.current;
         const animals = animalsRef.current;
         const st = stateRef.current;
+        const localPlayer = getLocalPlayer(st);
         const camCtrl = cameraCtrlRef.current;
 
         // Rebuild dynamic rigs if Shop loadout, Held item, Vehicle, or Evolution changed
@@ -813,7 +997,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         syncUntilRig();
 
         // Sync Global Lighting, Sky Atmosphere, 4-Biome Landmarks & Zone visibility
-        if (activeZoneRendered !== st.currentZone || activeRegionRendered !== st.currentRegion) {
+        const zoneChanged = activeZoneRendered !== st.currentZone;
+        if (zoneChanged || activeRegionRendered !== st.currentRegion) {
           activeZoneRendered = st.currentZone;
           activeRegionRendered = st.currentRegion;
           outsideWorld.group.visible = st.currentZone === 'outside';
@@ -822,6 +1007,18 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           interiorWorlds.market.group.visible = st.currentZone === 'market';
           applyRegionAtmosphere(scene, atmo, st.currentRegion, st.currentZone === 'outside');
           applyOutsideRegionTheme(outsideWorld, st.currentRegion);
+
+          if (zoneChanged && st.currentZone !== 'outside') {
+            // Clamp Kenzo strictly inside interior room with >=0.6-unit wall padding and snap cozy indoor framing
+            player.x = Math.max(50, Math.min(INTERIOR_W - 50, player.x));
+            player.y = Math.max(80, Math.min(INTERIOR_H - 36, player.y));
+            camCtrl.targetYaw = 0;
+            camCtrl.yaw = 0;
+            camCtrl.targetPitch = 0.62;
+            camCtrl.pitch = 0.62;
+            camCtrl.targetDist = 10.6;
+            camCtrl.dist = 10.6;
+          }
         }
 
         // Flush any queued 3D particle bursts from imperative API
@@ -836,12 +1033,19 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           if (keysRef.current['KeyE']) camCtrl.targetYaw -= 1.9 * dt;
         }
 
-        // Smooth camera damping
+        // Smooth camera damping (indoors stays in front hemisphere looking over permanent waist-high South wall)
+        if (st.currentZone !== 'outside') {
+          camCtrl.targetYaw = THREE.MathUtils.clamp(camCtrl.targetYaw, -0.95, 0.95);
+        }
         camCtrl.yaw = THREE.MathUtils.damp(camCtrl.yaw, camCtrl.targetYaw, 9, dt);
-        const goalPitch = dialogOpenRef.current ? 0.34 : camCtrl.targetPitch;
-        const maxZoneDist = st.currentZone === 'outside' ? CAM_MAX_DIST : 20;
+        const rawPitch = dialogOpenRef.current ? 0.34 : camCtrl.targetPitch;
+        const goalPitch =
+          st.currentZone === 'outside'
+            ? rawPitch
+            : THREE.MathUtils.clamp(rawPitch, 0.44, 0.86);
+        const maxZoneDist = st.currentZone === 'outside' ? CAM_MAX_DIST : 11.4;
         const clampedTargetDist = Math.max(CAM_MIN_DIST, Math.min(maxZoneDist, camCtrl.targetDist));
-        const goalDist = dialogOpenRef.current ? 10.2 : clampedTargetDist;
+        const goalDist = dialogOpenRef.current ? 9.4 : clampedTargetDist;
         camCtrl.pitch = THREE.MathUtils.damp(camCtrl.pitch, goalPitch, 8, dt);
         camCtrl.dist = THREE.MathUtils.damp(camCtrl.dist, goalDist, 8, dt);
 
@@ -991,6 +1195,13 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           // Outside AI updates (Roaming Bots & Animals)
           if (st.currentZone === 'outside') {
             for (const bot of roamingBots) {
+              const distToKenzo = Math.hypot(player.x - bot.x, player.y - bot.y);
+              if (distToKenzo < 92) {
+                bot.isMoving = false;
+                const faceKenzo = Math.atan2(player.x - bot.x, player.y - bot.y);
+                bot.yaw += shortestAngleDiff(bot.yaw, faceKenzo) * Math.min(1, dt * 8);
+                continue;
+              }
               if ((bot.wait ?? 0) > 0) {
                 bot.wait = (bot.wait ?? 0) - dt;
                 bot.isMoving = false;
@@ -1001,8 +1212,17 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               const dist = Math.hypot(dx, dy);
               if (dist < 6) {
                 bot.wait = 1.2 + Math.random() * 2.2;
-                bot.tx = (bot.homeX ?? bot.x) + (Math.random() - 0.5) * 160;
-                bot.ty = (bot.homeY ?? bot.y) + (Math.random() - 0.5) * 130;
+                const homeX = bot.homeX ?? bot.x;
+                const homeY = bot.homeY ?? bot.y;
+                let nextTx = homeX + (Math.random() - 0.5) * 150;
+                const nextTy = Math.max(420, Math.min(WORLD_H - 420, homeY + (Math.random() - 0.5) * 125));
+                if (homeX < RIVER.x) {
+                  nextTx = Math.min(RIVER.x - 55, Math.max(380, nextTx));
+                } else {
+                  nextTx = Math.max(RIVER.x + RIVER.w + 55, Math.min(WORLD_W - 380, nextTx));
+                }
+                bot.tx = nextTx;
+                bot.ty = nextTy;
               } else {
                 bot.isMoving = true;
                 bot.x += (dx / dist) * 42 * dt;
@@ -1027,11 +1247,16 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                 animal.tx = animal.homeX + (Math.random() * 2 - 1) * animal.roamRadiusX;
                 animal.ty = animal.homeY + (Math.random() * 2 - 1) * animal.roamRadiusY;
                 if (animal.homeX < RIVER.x) {
-                  animal.tx = Math.min(RIVER.x - 24, Math.max(55, animal.tx));
+                  animal.tx = Math.min(RIVER.x - 28, Math.max(240, animal.tx));
                 } else {
-                  animal.tx = Math.max(RIVER.x + RIVER.w + 26, Math.min(WORLD_W - 55, animal.tx));
+                  animal.tx = Math.max(RIVER.x + RIVER.w + 28, Math.min(WORLD_W - 240, animal.tx));
                 }
-                animal.ty = Math.max(65, Math.min(WORLD_H - 55, animal.ty));
+                animal.ty = Math.max(240, Math.min(WORLD_H - 240, animal.ty));
+                const awp = gameToWorld(animal.tx, animal.ty, 'outside');
+                if (!isInsideOrganicIsland(awp.x, awp.z, 0.88)) {
+                  animal.tx = animal.homeX;
+                  animal.ty = animal.homeY;
+                }
               } else {
                 const spd = animal.id === 'horse' ? 52 : animal.id === 'cat' ? 40 : 34;
                 animal.isMoving = true;
@@ -1056,15 +1281,21 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             }
 
             if (!nearest) {
-              const roomSpawns = WORLD_ITEM_SPAWNS.filter(
-                (s) => s.zone === st.currentZone && s.itemId !== st.heldItem,
+              const roomItems = st.worldItems.filter(
+                (w) => w.originZone === st.currentZone && w.heldByPlayerId === null,
               );
-              for (const spawn of roomSpawns) {
-                if (Math.hypot(player.x - spawn.x, player.y - spawn.y) < 56) {
+              for (const worldItem of roomItems) {
+                if (
+                  Math.hypot(
+                    player.x - worldItem.originPosition.x,
+                    player.y - worldItem.originPosition.y,
+                  ) < 56
+                ) {
                   nearest = {
                     type: 'pickup_item',
-                    itemId: spawn.itemId,
-                    label: `Take ${CARRY_ITEMS[spawn.itemId].nameEn}`,
+                    itemId: worldItem.itemId,
+                    worldItemId: worldItem.id,
+                    label: `Take ${CARRY_ITEMS[worldItem.itemId].nameEn}`,
                   };
                   break;
                 }
@@ -1075,13 +1306,13 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               let label = `Talk: ${room.npc.name}`;
               if (
                 room.npc.id === 'teacher' &&
-                st.heldItem === 'apple' &&
+                localPlayer.heldItem === 'apple' &&
                 !st.completedWorldQuests.includes('apple_to_teacher')
               ) {
                 label = 'Give Apple: Ms. Clara';
               } else if (
                 room.npc.id === 'shopkeeper' &&
-                st.heldItem === 'blue_book' &&
+                localPlayer.heldItem === 'blue_book' &&
                 !st.completedWorldQuests.includes('book_to_market')
               ) {
                 label = 'Give Blue Book: Luna';
@@ -1109,14 +1340,15 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           } else {
             if (Math.hypot(player.x - missionNPC.x, player.y - missionNPC.y) < 88) {
               const hasWrenchQuest =
-                st.heldItem === 'wrench' && !st.completedWorldQuests.includes('wrench_to_bob');
+                localPlayer.heldItem === 'wrench' &&
+                !st.completedWorldQuests.includes('wrench_to_bob');
               nearest = {
                 type: 'mission_npc',
                 label: hasWrenchQuest ? 'Give Wrench: Officer Bob' : 'Bicara: Officer Bob',
               };
             }
 
-            if (!nearest && st.ridingVehicle !== 'boat') {
+            if (!nearest && localPlayer.ridingVehicle !== 'boat') {
               for (const b of BUILDINGS) {
                 if (Math.hypot(player.x - b.doorX, player.y - b.doorY) < 68) {
                   nearest = {
@@ -1129,16 +1361,22 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               }
             }
 
-            if (!nearest && st.ridingVehicle !== 'boat') {
-              const outsideSpawns = WORLD_ITEM_SPAWNS.filter(
-                (s) => s.zone === 'outside' && s.itemId !== st.heldItem,
+            if (!nearest && localPlayer.ridingVehicle !== 'boat') {
+              const outsideItems = st.worldItems.filter(
+                (w) => w.originZone === 'outside' && w.heldByPlayerId === null,
               );
-              for (const spawn of outsideSpawns) {
-                if (Math.hypot(player.x - spawn.x, player.y - spawn.y) < 56) {
+              for (const worldItem of outsideItems) {
+                if (
+                  Math.hypot(
+                    player.x - worldItem.originPosition.x,
+                    player.y - worldItem.originPosition.y,
+                  ) < 56
+                ) {
                   nearest = {
                     type: 'pickup_item',
-                    itemId: spawn.itemId,
-                    label: `Take ${CARRY_ITEMS[spawn.itemId].nameEn}`,
+                    itemId: worldItem.itemId,
+                    worldItemId: worldItem.id,
+                    label: `Take ${CARRY_ITEMS[worldItem.itemId].nameEn}`,
                   };
                   break;
                 }
@@ -1179,17 +1417,31 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               }
             }
 
-            if (!nearest && st.ridingVehicle !== 'boat') {
+            if (!nearest && localPlayer.ridingVehicle !== 'boat') {
               for (const animal of animals) {
                 if (Math.hypot(player.x - animal.x, player.y - animal.y) < 68) {
                   const canFeedHorse =
                     animal.id === 'horse' &&
-                    st.heldItem === 'apple' &&
+                    localPlayer.heldItem === 'apple' &&
                     !st.completedWorldQuests.includes('feed_horse_apple');
                   nearest = {
                     type: 'animal',
                     animalId: animal.id,
                     label: canFeedHorse ? 'Feed Apple to Horse' : `Greet: ${animal.nameEn}`,
+                  };
+                  break;
+                }
+              }
+            }
+
+            if (!nearest && st.ridingVehicle !== 'boat') {
+              for (const bot of roamingBots) {
+                if (Math.hypot(player.x - bot.x, player.y - bot.y) < 76) {
+                  nearest = {
+                    type: 'roaming_npc',
+                    npcId: bot.id ?? bot.name.toLowerCase().replace(/\s+/g, '_'),
+                    npcName: bot.name,
+                    label: `Talk to ${bot.name}`,
                   };
                   break;
                 }
@@ -1275,11 +1527,24 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             kenzoRig.leftLegPivot.rotation.x = swing;
             kenzoRig.rightLegPivot.rotation.x = -swing;
             kenzoRig.leftArmPivot.rotation.x = -swing * 0.78;
-            kenzoRig.rightArmPivot.rotation.x = st.heldItem ? -0.62 + swing * 0.15 : swing * 0.78;
+            kenzoRig.rightArmPivot.rotation.x = localPlayer.heldItem ? -0.62 + swing * 0.15 : swing * 0.78;
           }
 
-          if (kenzoRig.capeMesh) {
-            kenzoRig.capeMesh.rotation.x = 0.15 + (isPlayerMoving ? 0.25 + Math.sin(timeSec * 10) * 0.08 : 0.04);
+          updateKenzoVfxAnimations(kenzoRig, timeSec, dt, isPlayerMoving);
+
+          // Lightning & Fire Step Aura running trail particles
+          if (st.equippedLoadout.auraVfx === 'vfx_step_aura' && isPlayerMoving && !st.ridingVehicle) {
+            stepAuraTimer += dt;
+            if (stepAuraTimer >= 0.08) {
+              stepAuraTimer = 0;
+              stepAuraFlip = !stepAuraFlip;
+              const trailColor = stepAuraFlip ? '#38BDF8' : '#F97316';
+              const sparkColor = stepAuraFlip ? '#E0F2FE' : '#FACC15';
+              const backX = playerWorldPos.x - Math.sin(player.yaw) * 0.35;
+              const backZ = playerWorldPos.z - Math.cos(player.yaw) * 0.35;
+              spawnParticles3D(backX, playerGroundY + 0.16, backZ, trailColor, 1);
+              spawnParticles3D(backX, playerGroundY + 0.24, backZ, sparkColor, 1);
+            }
           }
         }
 
@@ -1394,9 +1659,10 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             });
           });
 
-          // Outside Pickups bobbing & spinning
+          // Outside Pickups bobbing & spinning (driven by worldItems[id].heldByPlayerId === null)
           outsideWorld.pickups.forEach((pv) => {
-            pv.group.visible = pv.itemId !== st.heldItem;
+            const wItem = st.worldItems.find((w) => w.id === pv.worldItemId);
+            pv.group.visible = wItem ? wItem.heldByPlayerId === null : pv.itemId !== localPlayer.heldItem;
             if (pv.group.visible) {
               pv.mesh.position.y = pv.baseY + Math.sin(timeSec * 3.5) * 0.14;
               pv.mesh.rotation.y = timeSec * 1.6;
@@ -1447,7 +1713,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           }
           const iWorld = interiorWorlds[st.currentZone];
           iWorld.pickups.forEach((pv) => {
-            pv.group.visible = pv.itemId !== st.heldItem;
+            const wItem = st.worldItems.find((w) => w.id === pv.worldItemId);
+            pv.group.visible = wItem ? wItem.heldByPlayerId === null : pv.itemId !== localPlayer.heldItem;
             if (pv.group.visible) {
               pv.mesh.position.y = pv.baseY + Math.sin(timeSec * 3.5) * 0.14;
               pv.mesh.rotation.y = timeSec * 1.6;
@@ -1493,7 +1760,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         // Keep directional sun shadow frustum, sky dome & afternoon sun disc aligned with Kenzo
         syncAtmosphereToPlayer(atmo, playerWorldPos.x, playerWorldPos.z, st.currentZone === 'outside');
 
-        // Update 3D Third-Person Orbit Follow Camera (tracks Kenzo smoothly up/down organic hills)
+        // Update 3D Third-Person Orbit Follow Camera (strictly clamped inside rooms when indoors!)
         const targetY = dialogOpenRef.current ? 0.9 : 1.55;
         _lookTarget.set(playerWorldPos.x, playerGroundY + targetY, playerWorldPos.z);
         const horizDist = camCtrl.dist * Math.cos(camCtrl.pitch);
@@ -1503,9 +1770,101 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           Math.max(playerGroundY + 1.2, _lookTarget.y + vertDist),
           _lookTarget.z + Math.cos(camCtrl.yaw) * horizDist,
         );
-        camera.position.lerp(_desiredCamPos, Math.min(1, dt * 11));
+
+        if (st.currentZone !== 'outside') {
+          // Keep indoor camera strictly clear of the 3 full opaque walls (North/West/East) with >=1.4-unit margin
+          const halfRoomW = (INTERIOR_W * WORLD_SCALE) / 2 - 1.45;
+          const halfRoomD = (INTERIOR_H * WORLD_SCALE) / 2;
+          _desiredCamPos.x = THREE.MathUtils.clamp(_desiredCamPos.x, -halfRoomW, halfRoomW);
+          _desiredCamPos.z = THREE.MathUtils.clamp(_desiredCamPos.z, -halfRoomD + 1.85, halfRoomD + 1.15);
+          _desiredCamPos.y = THREE.MathUtils.clamp(_desiredCamPos.y, 3.8, 10.2);
+        } else {
+          // Keep outdoor camera from ever clipping inside any building mesh (prevents backface blank-white view)
+          for (const b of BUILDINGS) {
+            const pMin = gameToWorld(b.x, b.y, 'outside');
+            const pMax = gameToWorld(b.x + b.w, b.y + b.h, 'outside');
+            const minX = pMin.x - 0.85;
+            const maxX = pMax.x + 0.85;
+            const minZ = pMin.z - 0.85;
+            const maxZ = pMax.z + 0.95;
+            const roofTop = 7.4;
+            if (
+              _desiredCamPos.x > minX &&
+              _desiredCamPos.x < maxX &&
+              _desiredCamPos.z > minZ &&
+              _desiredCamPos.z < maxZ &&
+              _desiredCamPos.y < roofTop
+            ) {
+              // Push camera cleanly outside the nearest exterior face or above the roofline
+              const dLeft = _desiredCamPos.x - minX;
+              const dRight = maxX - _desiredCamPos.x;
+              const dBack = _desiredCamPos.z - minZ;
+              const dFront = maxZ - _desiredCamPos.z;
+              const dTop = roofTop - _desiredCamPos.y;
+              const best = Math.min(dLeft, dRight, dBack, dFront, dTop);
+              if (best === dTop) _desiredCamPos.y = roofTop;
+              else if (best === dFront) _desiredCamPos.z = maxZ;
+              else if (best === dBack) _desiredCamPos.z = minZ;
+              else if (best === dLeft) _desiredCamPos.x = minX;
+              else _desiredCamPos.x = maxX;
+            }
+          }
+        }
+
+        if (zoneChanged) {
+          camera.position.copy(_desiredCamPos);
+        } else {
+          camera.position.lerp(_desiredCamPos, Math.min(1, dt * 11));
+        }
         camera.lookAt(_lookTarget);
         camera.updateMatrixWorld();
+
+        // Project active InteractTarget 3D world position to screen for Contextual Floating Action Button
+        const btnEl = floatingBtnRef.current;
+        const activeInteract = currentTargetRef.current;
+        if (btnEl) {
+          if (activeInteract && !dialogOpenRef.current && !pausedRef.current) {
+            const anchor = resolveInteractAnchor3D(
+              activeInteract,
+              st,
+              player,
+              missionNPC,
+              roamingBots,
+              animals,
+            );
+            _projVec.set(anchor.wx, anchor.wy, anchor.wz);
+            _projVec.project(camera);
+
+            const cw = Math.max(1, container.clientWidth);
+            const ch = Math.max(1, container.clientHeight);
+            let sx = (_projVec.x * 0.5 + 0.5) * cw;
+            let sy = (-_projVec.y * 0.5 + 0.5) * ch;
+
+            if (_projVec.z > 1) {
+              sx = cw * 0.5;
+              sy = ch * 0.65;
+            }
+
+            const marginX = 82;
+            const topSafe = 92;
+            const bottomSafe = 74;
+            sx = THREE.MathUtils.clamp(sx, marginX, Math.max(marginX, cw - marginX));
+            sy = THREE.MathUtils.clamp(sy, topSafe, Math.max(topSafe, ch - bottomSafe));
+
+            // Keep clear of bottom-left joystick & top-right minimap/zoom column
+            if (sx < 168 && sy > ch - 168) {
+              sy = Math.max(topSafe, ch - 172);
+            }
+            if (sx > cw - 155 && sy < 325) {
+              sx = Math.max(marginX, cw - 165);
+            }
+
+            btnEl.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0) translate(-50%, -100%)`;
+            btnEl.style.opacity = '1';
+          } else {
+            btnEl.style.opacity = '0';
+          }
+        }
 
         // Update ALL 3D nameplates: zoom-locked compact screen scale, proximity fade, hide Until & deduplicate [MISI] target
         const activeMissionOwnerId =
@@ -1523,7 +1882,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
         renderer.render(scene, camera);
 
-        // Update Top-Right 2D Minimap (organic island + region palette)
+        // Update Top-Right 2D Minimap (organic island + pulsing red/gold mission radar wave)
         if (minimapRef.current) {
           const mCtx = minimapRef.current.getContext('2d');
           if (mCtx) {
@@ -1535,6 +1894,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               roamingBots,
               st.bridgeRepaired,
               st.currentRegion,
+              activeMissionTarget,
+              timeSec,
             );
           }
         }
@@ -1644,7 +2005,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       AudioMgr.playSFX('click');
       cameraCtrlRef.current.targetYaw = 0;
       cameraCtrlRef.current.targetPitch = stateRef.current.currentZone === 'outside' ? CAM_DEFAULT_PITCH : 0.62;
-      cameraCtrlRef.current.targetDist = stateRef.current.currentZone === 'outside' ? CAM_DEFAULT_DIST : 13.0;
+      cameraCtrlRef.current.targetDist = stateRef.current.currentZone === 'outside' ? CAM_DEFAULT_DIST : 10.6;
     };
 
     // ==================== VIRTUAL JOYSTICK HANDLERS ====================
@@ -1770,46 +2131,79 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           </div>
         )}
 
-        {/* Right-side Action Stack: Exit Vehicle + Proximity Interact */}
-        {!dialogOpen && (state.ridingVehicle || interactTarget) && (
-          <div className="absolute right-5 bottom-8 z-25 flex flex-col items-end gap-2.5">
-            {state.ridingVehicle && (
-              <button
-                type="button"
-                onClick={onExitVehicle}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-2xl border-2 border-rose-200 bg-gradient-to-b from-rose-500 to-red-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-[0_4px_0_#991b1b,0_8px_18px_rgba(225,29,72,0.4)] active:scale-95 sm:text-sm"
-              >
-                <LogOut className="h-4 w-4" />
-                <span>Exit {VEHICLES[state.ridingVehicle].nameEn}</span>
-              </button>
-            )}
-
-            {interactTarget &&
-              (interactTarget.isMissionAction ? (
+        {/* Contextual World-to-Screen Floating Action Button (Projected directly above the 3D Door / NPC / Item / Vehicle) */}
+        <div
+          ref={floatingBtnRef}
+          style={{ opacity: 0, transform: 'translate3d(-999px, -999px, 0)' }}
+          className="pointer-events-none absolute top-0 left-0 z-25 will-change-transform transition-opacity duration-150"
+        >
+          {!dialogOpen && interactTarget && (
+            <div className="pointer-events-auto relative flex flex-col items-center">
+              {interactTarget.isMissionAction ? (
                 <button
                   type="button"
                   onClick={() => onInteract(interactTarget)}
-                  className="animate-pulse-pop relative inline-flex cursor-pointer flex-col items-start gap-0.5 rounded-2xl border-2 border-yellow-100 bg-gradient-to-br from-amber-300 via-yellow-400 to-emerald-400 px-5 py-3 text-slate-950 shadow-[0_5px_0_#047857,0_0_26px_rgba(250,204,21,0.7)] transition-transform active:scale-95"
+                  className="animate-pulse-pop inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border-2 border-yellow-100 bg-gradient-to-br from-amber-300 via-yellow-400 to-emerald-400 px-4 py-2 text-sm font-black tracking-tight text-slate-950 shadow-[0_4px_0_#047857,0_0_24px_rgba(250,204,21,0.72)] transition-transform active:scale-95"
                 >
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-950/90 px-2 py-0.5 text-[9.5px] font-black tracking-wider text-amber-300 uppercase">
-                    <Sparkles className="h-2.5 w-2.5 text-amber-300" />
-                    MISI UTAMA
-                  </span>
-                  <span className="inline-flex items-center gap-2 text-sm font-black tracking-tight text-slate-950">
-                    {renderActionIcon(interactTarget)}
-                    <span>{interactTarget.label}</span>
-                  </span>
+                  <Sparkles className="h-4 w-4 text-emerald-950" />
+                  {renderActionIcon(interactTarget)}
+                  <span className="whitespace-nowrap">{getFloatingActionLabel(interactTarget)}</span>
+                </button>
+              ) : interactTarget.type === 'roaming_npc' ? (
+                <button
+                  type="button"
+                  onClick={() => onInteract(interactTarget)}
+                  className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border-2 border-sky-200 bg-gradient-to-b from-sky-500 to-blue-600 px-4 py-2 text-sm font-extrabold text-white shadow-[0_4px_0_#1e3a8a,0_8px_18px_rgba(37,99,235,0.45)] transition-transform hover:brightness-105 active:scale-95"
+                >
+                  <span className="text-sky-100">{renderActionIcon(interactTarget)}</span>
+                  <span className="whitespace-nowrap">{getFloatingActionLabel(interactTarget)}</span>
+                </button>
+              ) : interactTarget.type === 'exit_building' ? (
+                <button
+                  type="button"
+                  onClick={() => onInteract(interactTarget)}
+                  className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border-2 border-emerald-200 bg-gradient-to-b from-emerald-500 to-teal-600 px-4 py-2 text-sm font-black text-white shadow-[0_4px_0_#065f46,0_8px_18px_rgba(16,185,129,0.45)] transition-transform hover:brightness-105 active:scale-95"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span className="whitespace-nowrap">{getFloatingActionLabel(interactTarget)}</span>
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => onInteract(interactTarget)}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-slate-400/70 bg-slate-800/94 px-4 py-3 text-sm font-bold text-slate-100 shadow-[0_4px_0_#0f172a,0_8px_18px_rgba(15,23,42,0.45)] transition-colors hover:bg-slate-700/95 active:scale-95"
+                  className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border-2 border-white/80 bg-slate-900/95 px-4 py-2 text-sm font-extrabold text-white shadow-[0_4px_0_#0f172a,0_8px_18px_rgba(15,23,42,0.5)] transition-transform hover:bg-slate-800 active:scale-95"
                 >
                   <span className="text-sky-300">{renderActionIcon(interactTarget)}</span>
-                  <span>{interactTarget.label}</span>
+                  <span className="whitespace-nowrap">{getFloatingActionLabel(interactTarget)}</span>
                 </button>
-              ))}
+              )}
+              {/* Downward pointer caret anchoring the pill directly to the 3D object */}
+              <div
+                className={`-mt-1 h-2.5 w-2.5 rotate-45 ${
+                  interactTarget.isMissionAction
+                    ? 'bg-emerald-400'
+                    : interactTarget.type === 'roaming_npc'
+                      ? 'bg-blue-600'
+                      : interactTarget.type === 'exit_building'
+                        ? 'bg-teal-600'
+                        : 'bg-slate-900'
+                }`}
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Vehicle Dismount Control (Bottom-Center only while riding, leaving bottom-right completely clear) */}
+        {!dialogOpen && state.ridingVehicle && (
+          <div className="absolute bottom-6 left-1/2 z-25 -translate-x-1/2">
+            <button
+              type="button"
+              onClick={onExitVehicle}
+              className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border-2 border-rose-200 bg-gradient-to-b from-rose-500 to-red-600 px-4 py-2 text-xs font-extrabold text-white shadow-[0_4px_0_#991b1b,0_8px_18px_rgba(225,29,72,0.42)] active:scale-95 sm:text-sm"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Turun · {VEHICLES[state.ridingVehicle].nameEn}</span>
+            </button>
           </div>
         )}
       </div>

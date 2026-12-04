@@ -7,6 +7,7 @@ import {
   LogOut,
   Map as MapIcon,
   Pause,
+  RotateCcw,
   Shield,
   Ship,
   ShoppingBag,
@@ -20,7 +21,7 @@ import { CARRY_ITEMS, INTERIOR_ROOMS, VEHICLES, WORLD_QUESTS } from '../data/wor
 import { PersistedGameState, RANKS, UNTIL_META } from '../types/game';
 import { AudioMgr } from '../utils/audio';
 import { computeActiveBuffs } from '../utils/buffs';
-import { getInputMode, getInputModeLabel } from '../utils/storage';
+import { getInputMode, getInputModeLabel, getLocalPlayer } from '../utils/storage';
 
 const MISSION_AUTO_HIDE_MS = 4000;
 
@@ -32,6 +33,7 @@ interface TopHudProps {
   onOpenWorldQuests: () => void;
   onOpenSaveExit: () => void;
   onOpenPause: () => void;
+  onReleaseHeldItem: () => void;
 }
 
 export const TopHud: React.FC<TopHudProps> = ({
@@ -42,15 +44,17 @@ export const TopHud: React.FC<TopHudProps> = ({
   onOpenWorldQuests,
   onOpenSaveExit,
   onOpenPause,
+  onReleaseHeldItem,
 }) => {
+  const localPlayer = getLocalPlayer(state);
   const rankName = RANKS[Math.min(state.rankIndex, RANKS.length - 1)];
   const untilInfo = UNTIL_META[Math.min(state.rankIndex, UNTIL_META.length - 1)];
   const inputModeLabel = getInputModeLabel(getInputMode(state.rankIndex, state.star));
-  const buffs = computeActiveBuffs(state.equippedLoadout, state.rankIndex);
+  const buffs = computeActiveBuffs(localPlayer.avatarAppearance, state.rankIndex);
 
   const nextWorldQuest = WORLD_QUESTS.find((q) => !state.completedWorldQuests.includes(q.id));
-  const heldItemMeta = state.heldItem ? CARRY_ITEMS[state.heldItem] : null;
-  const ridingMeta = state.ridingVehicle ? VEHICLES[state.ridingVehicle] : null;
+  const heldItemMeta = localPlayer.heldItem ? CARRY_ITEMS[localPlayer.heldItem] : null;
+  const ridingMeta = localPlayer.ridingVehicle ? VEHICLES[localPlayer.ridingVehicle] : null;
 
   const activeRegion = getRegionById(state.currentRegion);
 
@@ -349,16 +353,27 @@ export const TopHud: React.FC<TopHudProps> = ({
           )}
         </div>
 
-        {/* 1-Slot Hand Carry & Active Vehicle Indicator (Right below the "!" icon) */}
+        {/* 1-Slot Hand Carry (players[localPlayerId].heldItem) & Active Vehicle Indicator */}
         {(heldItemMeta || ridingMeta) && (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
             {heldItemMeta && (
-              <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/60 bg-slate-950/95 px-3 py-1.5 text-[11px] font-extrabold text-amber-200 shadow-lg">
-                <Hand className="h-3.5 w-3.5 text-amber-400" />
-                <span>
-                  Holding: {heldItemMeta.nameEn}{' '}
-                  <span className="font-semibold text-slate-400">({heldItemMeta.nameId})</span>
+              <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-amber-400/60 bg-slate-950/95 px-3 py-1.5 text-[11px] font-extrabold text-amber-200 shadow-lg">
+                <span className="inline-flex items-center gap-1.5">
+                  <Hand className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  <span>
+                    Holding: {heldItemMeta.nameEn}{' '}
+                    <span className="font-semibold text-slate-400">({heldItemMeta.nameId})</span>
+                  </span>
                 </span>
+                <button
+                  type="button"
+                  onClick={onReleaseHeldItem}
+                  aria-label={`Lepas dan kembalikan ${heldItemMeta.nameEn}`}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-400/50 bg-rose-500/20 px-2 py-0.5 text-[10px] font-extrabold text-rose-200 transition-colors hover:bg-rose-500/35 active:scale-95 focus-visible:outline-2 focus-visible:outline-rose-300"
+                >
+                  <RotateCcw className="h-2.5 w-2.5" />
+                  <span>Lepas / Kembalikan</span>
+                </button>
               </div>
             )}
             {ridingMeta && (

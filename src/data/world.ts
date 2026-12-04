@@ -6,6 +6,7 @@ import {
   VehicleId,
   VehiclePositions,
   WorldQuestId,
+  WorldRegionId,
   ZoneId,
 } from '../types/game';
 
@@ -53,14 +54,14 @@ export const BUILDINGS: BuildingDef[] = [
     nameEn: "Kenzo's House",
     nameId: 'Rumah Kenzo',
     signText: "KENZO'S HOUSE",
-    x: 115,
-    y: 650,
-    w: 175,
-    h: 118,
-    doorX: 202,
-    doorY: 782,
-    spawnOutsideX: 202,
-    spawnOutsideY: 806,
+    x: 615,
+    y: 2220,
+    w: 180,
+    h: 120,
+    doorX: 705,
+    doorY: 2356,
+    spawnOutsideX: 705,
+    spawnOutsideY: 2394,
     roofColor: '#DC2626',
     trimColor: '#FACC15',
     wallColor: '#FEF3C7',
@@ -70,14 +71,14 @@ export const BUILDINGS: BuildingDef[] = [
     nameEn: 'Smart School',
     nameId: 'Sekolah Pintar',
     signText: 'SMART SCHOOL',
-    x: 575,
-    y: 125,
-    w: 205,
-    h: 122,
-    doorX: 678,
-    doorY: 262,
-    spawnOutsideX: 678,
-    spawnOutsideY: 288,
+    x: 1310,
+    y: 650,
+    w: 210,
+    h: 125,
+    doorX: 1415,
+    doorY: 792,
+    spawnOutsideX: 1415,
+    spawnOutsideY: 828,
     roofColor: '#0284C7',
     trimColor: '#34D399',
     wallColor: '#EFF6FF',
@@ -88,8 +89,8 @@ export function getBuildingById(id: Exclude<ZoneId, 'outside'>): BuildingDef {
   return BUILDINGS.find((b) => b.id === id) ?? BUILDINGS[0];
 }
 
-export const WEST_PIER = { x: 878, y: 742, w: 58, h: 48 };
-export const EAST_PIER = { x: 1044, y: 742, w: 58, h: 48 };
+export const WEST_PIER = { x: 2068, y: 1775, w: 66, h: 56 };
+export const EAST_PIER = { x: 2306, y: 1775, w: 66, h: 56 };
 
 export interface InteriorFurniture {
   id: string;
@@ -504,8 +505,8 @@ export const WORLD_ITEM_SPAWNS: WorldItemSpawn[] = [
   { id: 'spawn_book_school', itemId: 'blue_book', zone: 'school', x: 112, y: 158 },
   { id: 'spawn_apple_market', itemId: 'apple', zone: 'market', x: 340, y: 176 },
   { id: 'spawn_medicine_market', itemId: 'medicine', zone: 'market', x: 516, y: 176 },
-  { id: 'spawn_watering_outside', itemId: 'watering_can', zone: 'outside', x: 325, y: 842 },
-  { id: 'spawn_apple_outside', itemId: 'apple', zone: 'outside', x: 785, y: 855 },
+  { id: 'spawn_watering_outside', itemId: 'watering_can', zone: 'outside', x: 880, y: 2410 },
+  { id: 'spawn_apple_outside', itemId: 'apple', zone: 'outside', x: 1740, y: 2595 },
 ];
 
 export interface VehicleMeta {
@@ -550,9 +551,9 @@ export const VEHICLES: Record<VehicleId, VehicleMeta> = {
 
 export function defaultVehiclePositions(): VehiclePositions {
   return {
-    bicycle: { x: 306, y: 782 },
-    boat: { x: 960, y: 766 },
-    scooter: { x: 472, y: 468 },
+    bicycle: { x: 845, y: 2320 },
+    boat: { x: 2220, y: 1804 },
+    scooter: { x: 1610, y: 945 },
   };
 }
 
@@ -612,14 +613,14 @@ export function createInitialAnimals(): AnimalEntity[] {
       nameEn: 'Chicken',
       nameId: 'Ayam',
       soundEn: 'Cluck, cluck!',
-      x: 270,
-      y: 660,
-      homeX: 270,
-      homeY: 660,
-      roamRadiusX: 75,
-      roamRadiusY: 55,
-      tx: 300,
-      ty: 685,
+      x: 555,
+      y: 2385,
+      homeX: 555,
+      homeY: 2385,
+      roamRadiusX: 90,
+      roamRadiusY: 65,
+      tx: 590,
+      ty: 2410,
       facing: 'right',
       walkPhase: 0,
       wait: 0.4,
@@ -630,14 +631,14 @@ export function createInitialAnimals(): AnimalEntity[] {
       nameEn: 'Cat',
       nameId: 'Kucing',
       soundEn: 'Meow!',
-      x: 170,
-      y: 855,
-      homeX: 170,
-      homeY: 855,
-      roamRadiusX: 85,
-      roamRadiusY: 50,
-      tx: 220,
-      ty: 860,
+      x: 765,
+      y: 2445,
+      homeX: 765,
+      homeY: 2445,
+      roamRadiusX: 95,
+      roamRadiusY: 65,
+      tx: 805,
+      ty: 2450,
       facing: 'down',
       walkPhase: 0,
       wait: 0.9,
@@ -648,14 +649,14 @@ export function createInitialAnimals(): AnimalEntity[] {
       nameEn: 'Duck',
       nameId: 'Bebek',
       soundEn: 'Quack, quack!',
-      x: 882,
-      y: 695,
-      homeX: 882,
-      homeY: 695,
-      roamRadiusX: 35,
-      roamRadiusY: 75,
-      tx: 878,
-      ty: 650,
+      x: 2040,
+      y: 1710,
+      homeX: 2040,
+      homeY: 1710,
+      roamRadiusX: 48,
+      roamRadiusY: 95,
+      tx: 2035,
+      ty: 1660,
       facing: 'up',
       walkPhase: 0,
       wait: 0.6,
@@ -666,14 +667,14 @@ export function createInitialAnimals(): AnimalEntity[] {
       nameEn: 'Horse',
       nameId: 'Kuda',
       soundEn: 'Neigh!',
-      x: 1205,
-      y: 410,
-      homeX: 1205,
-      homeY: 410,
-      roamRadiusX: 105,
-      roamRadiusY: 100,
-      tx: 1165,
-      ty: 455,
+      x: 1830,
+      y: 2520,
+      homeX: 1830,
+      homeY: 2520,
+      roamRadiusX: 150,
+      roamRadiusY: 95,
+      tx: 1785,
+      ty: 2555,
       facing: 'left',
       walkPhase: 0,
       wait: 0.5,
@@ -727,8 +728,8 @@ export const WORLD_QUESTS: WorldQuestDef[] = [
   {
     id: 'feed_horse_apple',
     titleEn: 'Feed an Apple to the Horse',
-    descEn: 'Hold an Apple and greet the Horse on East Island to feed it!',
-    descId: 'Pegang Apple lalu dekati Horse di East Island untuk memberinya makan!',
+    descEn: 'Hold an Apple and greet the Horse at South Adventure Hills to feed it!',
+    descId: 'Pegang Apple lalu dekati Horse di Bukit Petualangan Selatan untuk memberinya makan!',
     rewardCoins: 30,
     category: 'Animal',
   },
@@ -741,3 +742,964 @@ export const WORLD_QUESTS: WorldQuestDef[] = [
     category: 'Item',
   },
 ];
+
+export interface NpcReplyOption {
+  id: string;
+  kenzoEn: string;
+  kenzoId: string;
+  npcReplyEn: string;
+  npcReplyId: string;
+}
+
+export interface RoamingNpcConversation {
+  topicEn: string;
+  topicId: string;
+  npcPromptEn: string;
+  npcPromptId: string;
+  options: NpcReplyOption[];
+}
+
+export interface RoamingNpcProfile {
+  id: string;
+  name: string;
+  roleLabel: string;
+  voiceProfile: 'female' | 'adult_male' | 'robot';
+  accentColor: string;
+  conversations: RoamingNpcConversation[];
+}
+
+export const ROAMING_NPC_PROFILES: Record<string, RoamingNpcProfile> = {
+  bot_maya: {
+    id: 'bot_maya',
+    name: 'Maya',
+    roleLabel: 'Warga Pulau · Suara Ceria',
+    voiceProfile: 'female',
+    accentColor: '#EC4899',
+    conversations: [
+      {
+        topicEn: 'Greeting & Name',
+        topicId: 'Sapaan & Nama',
+        npcPromptEn: 'Hi there! I am Maya. What is your name?',
+        npcPromptId: 'Hai! Aku Maya. Siapa namamu?',
+        options: [
+          {
+            id: 'maya_1a',
+            kenzoEn: 'Hi Maya! My name is Kenzo.',
+            kenzoId: 'Hai Maya! Namaku Kenzo.',
+            npcReplyEn: 'Nice to meet you, Kenzo! Welcome to our sunny island!',
+            npcReplyId: 'Senang bertemu denganmu, Kenzo! Selamat datang di pulau cerah kita!',
+          },
+          {
+            id: 'maya_1b',
+            kenzoEn: 'Hello! I am Kenzo, nice to meet you!',
+            kenzoId: 'Halo! Aku Kenzo, senang bertemu denganmu!',
+            npcReplyEn: 'So nice to meet you too, Kenzo! You are very polite!',
+            npcReplyId: 'Senang sekali bertemu denganmu juga, Kenzo! Kamu sangat sopan!',
+          },
+          {
+            id: 'maya_1c',
+            kenzoEn: 'Hi! I am Kenzo, and this is my robot cat Until!',
+            kenzoId: 'Hai! Aku Kenzo, dan ini kucing robotku Until!',
+            npcReplyEn: 'Wow, Until is so cute! Have a wonderful adventure together, Kenzo!',
+            npcReplyId: 'Wah, Until lucu sekali! Selamat berpetualang bersama, Kenzo!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Feelings & Mood',
+        topicId: 'Kabar & Perasaan',
+        npcPromptEn: 'Hello again, Kenzo! How are you feeling today?',
+        npcPromptId: 'Halo lagi, Kenzo! Bagaimana perasaanmu hari ini?',
+        options: [
+          {
+            id: 'maya_2a',
+            kenzoEn: 'I am very happy today!',
+            kenzoId: 'Aku sangat senang hari ini!',
+            npcReplyEn: 'Yay! Seeing your big smile makes me happy too, Kenzo!',
+            npcReplyId: 'Hore! Melihat senyum lebar kamu membuatku ikut senang, Kenzo!',
+          },
+          {
+            id: 'maya_2b',
+            kenzoEn: 'I am great, thank you! How about you?',
+            kenzoId: 'Aku baik sekali, terima kasih! Bagaimana denganmu?',
+            npcReplyEn: 'I am feeling wonderful! Thank you for asking so kindly!',
+            npcReplyId: 'Aku merasa luar biasa! Terima kasih sudah bertanya dengan ramah!',
+          },
+          {
+            id: 'maya_2c',
+            kenzoEn: 'I am excited to learn English!',
+            kenzoId: 'Aku bersemangat belajar Bahasa Inggris!',
+            npcReplyEn: 'That is the spirit! You are going to learn so many cool words today!',
+            npcReplyId: 'Itu baru semangat! Kamu pasti akan belajar banyak kata keren hari ini!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Favorite Food & Hobby',
+        topicId: 'Hobi & Makanan Favorit',
+        npcPromptEn: 'Nice to see you, Kenzo! What is your favorite thing to do here?',
+        npcPromptId: 'Senang bertemu lagi, Kenzo! Apa hal favoritmu di pulau ini?',
+        options: [
+          {
+            id: 'maya_3a',
+            kenzoEn: 'I like riding my red bicycle!',
+            kenzoId: 'Aku suka mengendarai sepeda merahku!',
+            npcReplyEn: 'Awesome! Riding a bicycle is fast, healthy, and super fun!',
+            npcReplyId: 'Keren! Naik sepeda itu cepat, sehat, dan sangat menyenangkan!',
+          },
+          {
+            id: 'maya_3b',
+            kenzoEn: 'I love eating sweet red apples!',
+            kenzoId: 'Aku suka makan apel merah yang manis!',
+            npcReplyEn: 'Yummy! Fresh apples from Town Market give you strong energy!',
+            npcReplyId: 'Enak sekali! Apel segar dari Town Market memberimu energi kuat!',
+          },
+          {
+            id: 'maya_3c',
+            kenzoEn: 'I like reading English books at Smart School!',
+            kenzoId: 'Aku suka membaca buku Bahasa Inggris di Smart School!',
+            npcReplyEn: 'Smart choice, Kenzo! Reading books makes your brain super bright!',
+            npcReplyId: 'Pilihan pintar, Kenzo! Membaca buku membuat otakmu makin cerdas!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Weather & Sky',
+        topicId: 'Cuaca & Langit',
+        npcPromptEn: 'Look up at the sky, Kenzo! How is the weather today?',
+        npcPromptId: 'Lihat ke langit, Kenzo! Bagaimana cuaca hari ini?',
+        options: [
+          {
+            id: 'maya_4a',
+            kenzoEn: 'It is warm and sunny today!',
+            kenzoId: 'Hari ini hangat dan cerah!',
+            npcReplyEn: 'Yes! Warm sunny weather is perfect for exploring the island!',
+            npcReplyId: 'Benar! Cuaca hangat dan cerah cocok sekali untuk menjelajah pulau!',
+          },
+          {
+            id: 'maya_4b',
+            kenzoEn: 'The breeze feels cool and nice!',
+            kenzoId: 'Anginnya terasa sejuk dan nyaman!',
+            npcReplyEn: 'I love the gentle afternoon breeze too! Let us enjoy our day!',
+            npcReplyId: 'Aku juga suka angin sore yang lembut! Ayo nikmati hari ini!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Daily Activity',
+        topicId: 'Aktivitas Harian',
+        npcPromptEn: 'Where are you going next on our big island, Kenzo?',
+        npcPromptId: 'Ke mana kamu mau pergi selanjutnya di pulau luas ini, Kenzo?',
+        options: [
+          {
+            id: 'maya_5a',
+            kenzoEn: 'I am going to talk to Officer Bob!',
+            kenzoId: 'Aku mau pergi berbicara dengan Officer Bob!',
+            npcReplyEn: 'Good luck with your mission! You can cross the bridge or take the boat!',
+            npcReplyId: 'Semoga sukses misinya! Kamu bisa lewat jembatan atau naik perahu!',
+          },
+          {
+            id: 'maya_5b',
+            kenzoEn: 'I want to visit the Town Market!',
+            kenzoId: 'Aku ingin mengunjungi Pasar Kota!',
+            npcReplyEn: 'Say hello to Shopkeeper Luna for me! Maybe you can try new outfits too!',
+            npcReplyId: 'Titip salam untuk Shopkeeper Luna ya! Mungkin kamu bisa coba baju baru juga!',
+          },
+          {
+            id: 'maya_5c',
+            kenzoEn: 'I am exploring Adventure Hills!',
+            kenzoId: 'Aku sedang menjelajahi Bukit Petualangan!',
+            npcReplyEn: 'Say hi to the friendly horse in the south meadow! Have fun, Kenzo!',
+            npcReplyId: 'Sapa kuda ramah di padang rumput selatan ya! Selamat bersenang-senang, Kenzo!',
+          },
+        ],
+      },
+    ],
+  },
+  bot_rafi: {
+    id: 'bot_rafi',
+    name: 'Bot Rafi',
+    roleLabel: 'Warga Kota · Pemandu Jalan',
+    voiceProfile: 'adult_male',
+    accentColor: '#10B981',
+    conversations: [
+      {
+        topicEn: 'Greeting & Name',
+        topicId: 'Sapaan & Perkenalan',
+        npcPromptEn: 'Hello, young explorer! I am Rafi. What is your name?',
+        npcPromptId: 'Halo, penjelajah muda! Aku Rafi. Siapa namamu?',
+        options: [
+          {
+            id: 'rafi_1a',
+            kenzoEn: 'Hello Rafi! My name is Kenzo.',
+            kenzoId: 'Halo Rafi! Namaku Kenzo.',
+            npcReplyEn: 'Great to meet you, Kenzo! Follow the road signs to explore all four districts!',
+            npcReplyId: 'Senang bertemu denganmu, Kenzo! Ikuti papan penunjuk jalan untuk menjelajah 4 distrik!',
+          },
+          {
+            id: 'rafi_1b',
+            kenzoEn: 'Good afternoon! I am Kenzo!',
+            kenzoId: 'Selamat sore! Aku Kenzo!',
+            npcReplyEn: 'Good afternoon, Kenzo! What a polite greeting. Keep it up!',
+            npcReplyId: 'Selamat sore, Kenzo! Sapaan yang sangat sopan. Pertahankan ya!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Feelings & Energy',
+        topicId: 'Kabar & Semangat',
+        npcPromptEn: 'Hey again, Kenzo! How are you doing today?',
+        npcPromptId: 'Hai lagi, Kenzo! Bagaimana kabarmu hari ini?',
+        options: [
+          {
+            id: 'rafi_2a',
+            kenzoEn: 'I feel strong and ready!',
+            kenzoId: 'Aku merasa kuat dan siap!',
+            npcReplyEn: 'Awesome! A strong explorer can finish every English mission!',
+            npcReplyId: 'Mantap! Penjelajah yang kuat pasti bisa menuntaskan semua misi Bahasa Inggris!',
+          },
+          {
+            id: 'rafi_2b',
+            kenzoEn: 'I am doing well, thank you!',
+            kenzoId: 'Kabarku baik, terima kasih!',
+            npcReplyEn: 'Glad to hear that, Kenzo! Remember to take breaks and enjoy the view!',
+            npcReplyId: 'Senang mendengarnya, Kenzo! Ingat istirahat dan nikmati pemandangannya ya!',
+          },
+          {
+            id: 'rafi_2c',
+            kenzoEn: 'I am a little tired, but still happy!',
+            kenzoId: 'Aku sedikit lelah, tapi tetap senang!',
+            npcReplyEn: 'Riding the scooter in Town Square will make traveling much easier for you!',
+            npcReplyId: 'Naik skuter di Town Square akan membuat perjalananmu jauh lebih ringan!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Favorite Vehicle',
+        topicId: 'Kendaraan Favorit',
+        npcPromptEn: 'Our island is huge now! Which vehicle do you like best, Kenzo?',
+        npcPromptId: 'Pulau kita sekarang luas sekali! Kendaraan mana yang paling kamu suka, Kenzo?',
+        options: [
+          {
+            id: 'rafi_3a',
+            kenzoEn: 'I like the fast electric scooter!',
+            kenzoId: 'Aku suka skuter listrik yang cepat!',
+            npcReplyEn: 'Zoom! The scooter gives plus eighty percent speed across every highway!',
+            npcReplyId: 'Wush! Skuter memberi tambahan kecepatan delapan puluh persen di seluruh jalan!',
+          },
+          {
+            id: 'rafi_3b',
+            kenzoEn: 'I prefer my trusty bicycle!',
+            kenzoId: 'Aku lebih suka sepeda andalanku!',
+            npcReplyEn: 'Classic choice! Pedaling your bicycle to Smart School is great exercise!',
+            npcReplyId: 'Pilihan klasik! Mengayuh sepeda ke Smart School adalah olahraga yang hebat!',
+          },
+          {
+            id: 'rafi_3c',
+            kenzoEn: 'I love sailing the wooden boat!',
+            kenzoId: 'Aku suka mendayung perahu kayu!',
+            npcReplyEn: 'Sailing on the blue river is peaceful and takes you straight to East Island!',
+            npcReplyId: 'Berlayar di sungai biru itu tenang dan langsung membawamu ke East Island!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Weather & Outdoors',
+        topicId: 'Cuaca & Alam',
+        npcPromptEn: 'The golden afternoon light looks great today! Do you like exploring outside?',
+        npcPromptId: 'Cahaya matahari sore ini bagus sekali! Apakah kamu suka menjelajah di luar?',
+        options: [
+          {
+            id: 'rafi_4a',
+            kenzoEn: 'Yes! I love the green trees and hills!',
+            kenzoId: 'Ya! Aku suka pepohonan hijau dan bukit-bukitnya!',
+            npcReplyEn: 'Me too! Every new Rank region has its own special scenery to discover!',
+            npcReplyId: 'Aku juga! Setiap wilayah Rank baru punya pemandangan khas sendiri untuk dijelajahi!',
+          },
+          {
+            id: 'rafi_4b',
+            kenzoEn: 'Yes! I also like visiting the buildings!',
+            kenzoId: 'Ya! Aku juga suka masuk ke bangunan-bangunannya!',
+            npcReplyEn: 'Smart! You can learn lots of furniture words inside your house and school!',
+            npcReplyId: 'Pintar! Kamu bisa belajar banyak kosakata perabotan di dalam rumah dan sekolah!',
+          },
+        ],
+      },
+    ],
+  },
+  bot_leo: {
+    id: 'bot_leo',
+    name: 'Bot Leo',
+    roleLabel: 'Robot Penjelajah · Suara Robotik',
+    voiceProfile: 'robot',
+    accentColor: '#F59E0B',
+    conversations: [
+      {
+        topicEn: 'Robot Greeting',
+        topicId: 'Sapaan Robot',
+        npcPromptEn: 'Beep boop! Hello friend! I am Bot Leo. What is your name?',
+        npcPromptId: 'Bip bup! Halo teman! Aku Bot Leo. Siapa namamu?',
+        options: [
+          {
+            id: 'leo_1a',
+            kenzoEn: 'Hi Bot Leo! I am Kenzo!',
+            kenzoId: 'Hai Bot Leo! Aku Kenzo!',
+            npcReplyEn: 'Beep! Target identified: Kenzo the Smart Explorer! Nice to meet you!',
+            npcReplyId: 'Bip! Teridentifikasi: Kenzo si Penjelajah Pintar! Senang bertemu denganmu!',
+          },
+          {
+            id: 'leo_1b',
+            kenzoEn: 'Hello robot friend! My name is Kenzo!',
+            kenzoId: 'Halo teman robot! Namaku Kenzo!',
+            npcReplyEn: 'Circuit smile activated! Welcome to South Adventure Hills, Kenzo!',
+            npcReplyId: 'Senyum sirkuit aktif! Selamat datang di Bukit Petualangan Selatan, Kenzo!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Status & Feelings',
+        topicId: 'Kabar & Perasaan',
+        npcPromptEn: 'Beep boop, Kenzo! Running mood scan! How are you feeling today?',
+        npcPromptId: 'Bip bup, Kenzo! Memindai suasana hati! Bagaimana perasaanmu hari ini?',
+        options: [
+          {
+            id: 'leo_2a',
+            kenzoEn: 'I feel awesome and happy!',
+            kenzoId: 'Aku merasa luar biasa dan senang!',
+            npcReplyEn: 'Scan complete: one hundred percent happiness detected! Keep shining, Kenzo!',
+            npcReplyId: 'Pemindaian selesai: terdeteksi seratus persen bahagia! Terus bersinar, Kenzo!',
+          },
+          {
+            id: 'leo_2b',
+            kenzoEn: 'I am ready to practice English!',
+            kenzoId: 'Aku siap berlatih Bahasa Inggris!',
+            npcReplyEn: 'Super power detected! Every English chat upgrades your brain level!',
+            npcReplyId: 'Kekuatan super terdeteksi! Setiap obrolan Bahasa Inggris menaikkan level otakmu!',
+          },
+          {
+            id: 'leo_2c',
+            kenzoEn: 'I am calm and curious today!',
+            kenzoId: 'Aku merasa tenang dan penasaran hari ini!',
+            npcReplyEn: 'Curiosity is a scientist superpower! Keep asking questions, Kenzo!',
+            npcReplyId: 'Rasa ingin tahu adalah kekuatan super ilmuwan! Teruslah bertanya, Kenzo!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Favorite Animal',
+        topicId: 'Hewan Favorit',
+        npcPromptEn: 'Beep! Animals live all over this island! Which animal is your favorite?',
+        npcPromptId: 'Bip! Hewan tinggal di seluruh pulau ini! Hewan mana favoritmu?',
+        options: [
+          {
+            id: 'leo_3a',
+            kenzoEn: 'I love the strong brown horse!',
+            kenzoId: 'Aku suka kuda cokelat yang kuat!',
+            npcReplyEn: 'Neigh! Give the horse a sweet red apple nearby to finish a special quest!',
+            npcReplyId: 'Hiii! Beri kuda itu apel merah manis di dekat sini untuk menyelesaikan quest spesial!',
+          },
+          {
+            id: 'leo_3b',
+            kenzoEn: 'I like the cute cat!',
+            kenzoId: 'Aku suka kucing yang lucu!',
+            npcReplyEn: 'Meow! Just like your floating robot cat Until! Cats are super clever!',
+            npcReplyId: 'Meong! Sama seperti kucing robot melayangmu Until! Kucing sangat pintar!',
+          },
+          {
+            id: 'leo_3c',
+            kenzoEn: 'I like the yellow duck by the river!',
+            kenzoId: 'Aku suka bebek kuning di dekat sungai!',
+            npcReplyEn: 'Quack quack! The duck loves swimming near the wooden boat pier!',
+            npcReplyId: 'Kwek kwek! Bebek suka berenang di dekat dermaga perahu kayu!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Weather & Activity',
+        topicId: 'Cuaca & Aktivitas',
+        npcPromptEn: 'My weather sensors read clear skies! What activity should we do today?',
+        npcPromptId: 'Sensor cuacaku mendeteksi langit cerah! Aktivitas apa yang seru hari ini?',
+        options: [
+          {
+            id: 'leo_4a',
+            kenzoEn: 'Let us unlock the Next Rank Gate!',
+            kenzoId: 'Ayo buka Gerbang Rank Berikutnya!',
+            npcReplyEn: 'Affirmative! Complete missions with Officer Bob and watch Until evolve!',
+            npcReplyId: 'Siap laksanakan! Selesaikan misi bersama Officer Bob dan lihat Until berevolusi!',
+          },
+          {
+            id: 'leo_4b',
+            kenzoEn: 'Let us earn LexBux for new outfits!',
+            kenzoId: 'Ayo kumpulkan LexBux untuk kostum baru!',
+            npcReplyEn: 'Beep! Style plus smart buffs! Check out LexBux Shop anytime, Kenzo!',
+            npcReplyId: 'Bip! Gaya keren ditambah buff pintar! Cek LexBux Shop kapan saja ya, Kenzo!',
+          },
+        ],
+      },
+    ],
+  },
+  bot_sara: {
+    id: 'bot_sara',
+    name: 'Farmer Sara',
+    roleLabel: 'Petani Sungai · Suara Ceria',
+    voiceProfile: 'female',
+    accentColor: '#14B8A6',
+    conversations: [
+      {
+        topicEn: 'River Greeting',
+        topicId: 'Sapaan Sungai',
+        npcPromptEn: 'Hi there! I am Farmer Sara by the river. What is your name?',
+        npcPromptId: 'Hai! Aku Farmer Sara di tepi sungai. Siapa namamu?',
+        options: [
+          {
+            id: 'sara_1a',
+            kenzoEn: 'Hi Sara! My name is Kenzo.',
+            kenzoId: 'Hai Sara! Namaku Kenzo.',
+            npcReplyEn: 'Welcome to the riverside, Kenzo! The farm animals are happy to see you!',
+            npcReplyId: 'Selamat datang di tepi sungai, Kenzo! Hewan-hewan ternak senang melihatmu!',
+          },
+          {
+            id: 'sara_1b',
+            kenzoEn: 'Hello! I am Kenzo, an island explorer!',
+            kenzoId: 'Halo! Aku Kenzo, seorang penjelajah pulau!',
+            npcReplyEn: 'Awesome! Explorers love paddling the wooden boat across our emerald water!',
+            npcReplyId: 'Keren! Para penjelajah suka mendayung perahu kayu menyeberangi sungai zamrud kita!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Farm & Feelings',
+        topicId: 'Kabar di Padang Ternak',
+        npcPromptEn: 'Good to see you again, Kenzo! How are you feeling near the farm?',
+        npcPromptId: 'Senang bertemu lagi, Kenzo! Bagaimana perasaanmu di dekat peternakan?',
+        options: [
+          {
+            id: 'sara_2a',
+            kenzoEn: 'I feel fresh and energetic!',
+            kenzoId: 'Aku merasa segar dan bersemangat!',
+            npcReplyEn: 'Wonderful! Fresh river air gives everyone great energy!',
+            npcReplyId: 'Luar biasa! Udara sungai yang segar memberi semua orang energi hebat!',
+          },
+          {
+            id: 'sara_2b',
+            kenzoEn: 'I am happy to see the cute animals!',
+            kenzoId: 'Aku senang melihat hewan-hewan yang lucu!',
+            npcReplyEn: 'The ducks, chickens, and brown horse love friendly visitors like you!',
+            npcReplyId: 'Bebek, ayam, dan kuda cokelat suka pengunjung ramah sepertimu!',
+          },
+        ],
+      },
+      {
+        topicEn: 'River Transport',
+        topicId: 'Transportasi Sungai',
+        npcPromptEn: 'How do you like crossing the river to East Island, Kenzo?',
+        npcPromptId: 'Bagaimana caramu suka menyeberangi sungai ke East Island, Kenzo?',
+        options: [
+          {
+            id: 'sara_3a',
+            kenzoEn: 'I like sailing the wooden boat!',
+            kenzoId: 'Aku suka berlayar dengan perahu kayu!',
+            npcReplyEn: 'Smart choice! The wooden boat waits right at the pier beside me!',
+            npcReplyId: 'Pilihan pintar! Perahu kayu selalu menunggu di dermaga di sampingku!',
+          },
+          {
+            id: 'sara_3b',
+            kenzoEn: 'I ride across the Signal Bridge!',
+            kenzoId: 'Aku melintas melewati Signal Bridge!',
+            npcReplyEn: 'Once Signal Bridge shines green, crossing by scooter or bike is super fast!',
+            npcReplyId: 'Saat Signal Bridge menyala hijau, menyeberang naik skuter atau sepeda sangat cepat!',
+          },
+        ],
+      },
+    ],
+  },
+  bot_nova: {
+    id: 'bot_nova',
+    name: 'Cyber Nova',
+    roleLabel: 'Ilmuwan Langit · Suara Robotik',
+    voiceProfile: 'robot',
+    accentColor: '#8B5CF6',
+    conversations: [
+      {
+        topicEn: 'Citadel Greeting',
+        topicId: 'Sapaan Benteng Langit',
+        npcPromptEn: 'Greetings, explorer! I am Cyber Nova. Are you ready to speak English with me?',
+        npcPromptId: 'Salam, penjelajah! Aku Cyber Nova. Apakah kamu siap berbicara Bahasa Inggris denganku?',
+        options: [
+          {
+            id: 'nova_1a',
+            kenzoEn: 'Yes! My name is Kenzo, and I am ready!',
+            kenzoId: 'Ya! Namaku Kenzo, dan aku siap!',
+            npcReplyEn: 'System check complete! Kenzo and Until make an unstoppable English team!',
+            npcReplyId: 'Pemeriksaan sistem selesai! Kenzo dan Until adalah tim Bahasa Inggris yang tak terhentikan!',
+          },
+          {
+            id: 'nova_1b',
+            kenzoEn: 'Hello Cyber Nova! Nice to meet you here!',
+            kenzoId: 'Halo Cyber Nova! Senang bertemu denganmu di sini!',
+            npcReplyEn: 'Pleasure to meet you too, Kenzo! Officer Bob is just east of this plaza!',
+            npcReplyId: 'Senang bertemu denganmu juga, Kenzo! Officer Bob ada tepat di sebelah timur alun-alun ini!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Tech & Learning',
+        topicId: 'Teknologi & Belajar',
+        npcPromptEn: 'Beep! How is your English adventure going so far, Kenzo?',
+        npcPromptId: 'Bip! Bagaimana petualangan Bahasa Inggrismu sejauh ini, Kenzo?',
+        options: [
+          {
+            id: 'nova_2a',
+            kenzoEn: 'It is exciting and I learn new words daily!',
+            kenzoId: 'Sangat seru dan aku belajar kata baru setiap hari!',
+            npcReplyEn: 'Excellent data! Daily practice unlocks higher Ranks and upgrades Until!',
+            npcReplyId: 'Data luar biasa! Latihan harian membuka Rank lebih tinggi dan meningkatkan Until!',
+          },
+          {
+            id: 'nova_2b',
+            kenzoEn: 'I love solving missions with Until!',
+            kenzoId: 'Aku suka menyelesaikan misi bersama Until!',
+            npcReplyEn: 'Until is an impressive companion! Keep pushing toward Rank Pro!',
+            npcReplyId: 'Until adalah teman yang mengagumkan! Terus melaju menuju Rank Pro!',
+          },
+        ],
+      },
+    ],
+  },
+};
+
+const REGIONAL_NPC_CONVERSATIONS: Record<
+  Exclude<WorldRegionId, 'spawn_island'>,
+  RoamingNpcConversation[]
+> = {
+  // EXPLORER (Rank 1): Animals, Directions, River & Transportation
+  emerald_river: [
+    {
+      topicEn: 'Directions & Landmarks',
+      topicId: 'Arah Jalan & Lokasi',
+      npcPromptEn: 'Welcome to Emerald River, Kenzo! Which way should we go to reach the Boat Pier?',
+      npcPromptId: 'Selamat datang di Emerald River, Kenzo! Ke arah mana kita harus pergi untuk mencapai Dermaga Perahu?',
+      options: [
+        {
+          id: 'er_1a',
+          kenzoEn: 'Go straight east toward the blue river!',
+          kenzoId: 'Jalan lurus ke timur menuju sungai biru!',
+          npcReplyEn: 'Spot on, Explorer! Going straight east takes you right to the wooden pier!',
+          npcReplyId: 'Tepat sekali, Explorer! Jalan lurus ke timur membawamu langsung ke dermaga kayu!',
+        },
+        {
+          id: 'er_1b',
+          kenzoEn: 'Follow the road south of Signal Bridge!',
+          kenzoId: 'Ikuti jalan di selatan Signal Bridge!',
+          npcReplyEn: 'Great map reading, Kenzo! You know your compass directions very well!',
+          npcReplyId: 'Kemampuan membaca peta yang hebat, Kenzo! Kamu sangat paham arah mata angin!',
+        },
+        {
+          id: 'er_1c',
+          kenzoEn: 'Turn right near the green riverbank!',
+          kenzoId: 'Belok kanan di dekat tepi sungai hijau!',
+          npcReplyEn: 'Nice directions! Turning right along the riverbank leads straight to the boat!',
+          npcReplyId: 'Petunjuk arah yang bagus! Belok kanan menyusuri tepi sungai langsung menuju perahu!',
+        },
+      ],
+    },
+    {
+      topicEn: 'Farm Animals & Care',
+      topicId: 'Hewan Ternak & Perawatan',
+      npcPromptEn: 'The animals on Emerald Farm look hungry today! How can we help the brown horse?',
+      npcPromptId: 'Hewan-hewan di Emerald Farm tampak lapar hari ini! Bagaimana cara kita membantu kuda cokelat?',
+      options: [
+        {
+          id: 'er_2a',
+          kenzoEn: 'We can bring a sweet red apple from the market!',
+          kenzoId: 'Kita bisa membawa apel merah manis dari pasar!',
+          npcReplyEn: 'Brilliant idea! The brown horse loves crunchy red apples and rewards kind explorers!',
+          npcReplyId: 'Ide cemerlang! Kuda cokelat suka apel merah renyah dan menghargai penjelajah baik hati!',
+        },
+        {
+          id: 'er_2b',
+          kenzoEn: 'We should greet the horse gently and feed it!',
+          kenzoId: 'Kita sebaiknya menyapa kuda dengan lembut dan memberinya makan!',
+          npcReplyEn: 'Being gentle with farm animals shows true Explorer kindness, Kenzo!',
+          npcReplyId: 'Bersikap lembut pada hewan ternak menunjukkan kebaikan sejati seorang Explorer, Kenzo!',
+        },
+        {
+          id: 'er_2c',
+          kenzoEn: 'Let us cross the river and visit the east meadow!',
+          kenzoId: 'Ayo seberangi sungai dan kunjungi padang rumput timur!',
+          npcReplyEn: 'Awesome! The ducks, chickens, and horse are waiting in the sunny meadow!',
+          npcReplyId: 'Mantap! Bebek, ayam, dan kuda sedang menunggu di padang rumput yang cerah!',
+        },
+      ],
+    },
+    {
+      topicEn: 'Smart Transportation',
+      topicId: 'Transportasi Cerdas',
+      npcPromptEn: 'To travel across Emerald River and Farm quickly, which transportation works best?',
+      npcPromptId: 'Untuk bepergian melintasi Emerald River dan Peternakan dengan cepat, transportasi apa yang paling cocok?',
+      options: [
+        {
+          id: 'er_3a',
+          kenzoEn: 'A wooden boat is best for crossing the wide river!',
+          kenzoId: 'Perahu kayu paling cocok untuk menyeberangi sungai yang lebar!',
+          npcReplyEn: 'Exactly! Boats glide smoothly across water even when the bridge is busy!',
+          npcReplyId: 'Tepat! Perahu meluncur mulus di atas air bahkan saat jembatan sedang sibuk!',
+        },
+        {
+          id: 'er_3b',
+          kenzoEn: 'A bicycle is great for riding along the farm roads!',
+          kenzoId: 'Sepeda sangat bagus untuk menyusuri jalanan peternakan!',
+          npcReplyEn: 'Yes! Pedaling a bicycle keeps you healthy and lets you enjoy the river breeze!',
+          npcReplyId: 'Benar! Mengayuh sepeda membuatmu sehat dan bisa menikmati angin sungai!',
+        },
+        {
+          id: 'er_3c',
+          kenzoEn: 'An electric scooter helps me reach every bridge fast!',
+          kenzoId: 'Skuter listrik membantuku mencapai setiap jembatan dengan cepat!',
+          npcReplyEn: 'Super smart! With plus eighty percent speed, you can explore every corner!',
+          npcReplyId: 'Sangat pintar! Dengan tambahan kecepatan 80%, kamu bisa menjelajah setiap sudut!',
+        },
+      ],
+    },
+    {
+      topicEn: 'River Ecosystem',
+      topicId: 'Alam & Sungai Zamrud',
+      npcPromptEn: 'Why is it important to keep Emerald River clean and sparkling, Kenzo?',
+      npcPromptId: 'Mengapa penting menjaga Emerald River tetap bersih dan berkilau, Kenzo?',
+      options: [
+        {
+          id: 'er_4a',
+          kenzoEn: 'Because ducks and fish need clean water to live!',
+          kenzoId: 'Karena bebek dan ikan membutuhkan air bersih untuk hidup!',
+          npcReplyEn: 'What a thoughtful answer! Protecting nature keeps every animal safe and happy!',
+          npcReplyId: 'Jawaban yang sangat bijak! Menjaga alam membuat semua hewan aman dan bahagia!',
+        },
+        {
+          id: 'er_4b',
+          kenzoEn: 'So the farm trees and grass can grow green and tall!',
+          kenzoId: 'Agar pepohonan dan rumput peternakan bisa tumbuh hijau dan tinggi!',
+          npcReplyEn: 'That is right, Kenzo! Clean water feeds the whole island ecosystem!',
+          npcReplyId: 'Benar sekali, Kenzo! Air bersih memberi kehidupan bagi seluruh ekosistem pulau!',
+        },
+      ],
+    },
+  ],
+
+  // ADVENTURER (Rank 2): Shopping, School, Polite Requests & Daily City Life
+  metro_town: [
+    {
+      topicEn: 'Shopping at Town Market',
+      topicId: 'Belanja di Town Market',
+      npcPromptEn: 'Welcome to Metro Smart Town, Kenzo! What would you like to buy at the shop today?',
+      npcPromptId: 'Selamat datang di Metro Smart Town, Kenzo! Apa yang ingin kamu beli di toko hari ini?',
+      options: [
+        {
+          id: 'mt_1a',
+          kenzoEn: 'I would like to buy a cool outfit with my LexBux!',
+          kenzoId: 'Aku ingin membeli kostum keren dengan LexBux milikku!',
+          npcReplyEn: 'Very polite English! Remember you can use Try On in LexBux Shop before buying!',
+          npcReplyId: 'Bahasa Inggris yang sangat sopan! Ingat kamu bisa pakai fitur Coba di LexBux Shop sebelum beli!',
+        },
+        {
+          id: 'mt_1b',
+          kenzoEn: 'Could I have a fresh red apple for Ms. Clara, please?',
+          kenzoId: 'Bolehkah aku minta apel merah segar untuk Ms. Clara, tolong?',
+          npcReplyEn: 'Wonderful manners, Adventurer! Using "Could I have... please?" sounds just like a native speaker!',
+          npcReplyId: 'Sopan santun yang hebat, Adventurer! Menggunakan "Could I have... please?" terdengar sangat fasih!',
+        },
+        {
+          id: 'mt_1c',
+          kenzoEn: 'I am saving my coins for turbo shoes and special effects!',
+          kenzoId: 'Aku sedang menabung koinku untuk sepatu turbo dan efek spesial!',
+          npcReplyEn: 'Smart budgeting, Kenzo! Saving coins from missions helps you unlock awesome buffs!',
+          npcReplyId: 'Pengelolaan koin yang pintar, Kenzo! Menabung dari misi membantumu membuka buff keren!',
+        },
+      ],
+    },
+    {
+      topicEn: 'Smart School Subjects',
+      topicId: 'Pelajaran di Smart School',
+      npcPromptEn: 'Smart School is right around the corner! Which school activity do you enjoy most, Kenzo?',
+      npcPromptId: 'Smart School ada tepat di dekat sini! Aktivitas sekolah apa yang paling kamu sukai, Kenzo?',
+      options: [
+        {
+          id: 'mt_2a',
+          kenzoEn: 'I enjoy practicing English conversations with my friends!',
+          kenzoId: 'Aku suka berlatih percakapan Bahasa Inggris bersama teman-temanku!',
+          npcReplyEn: 'Awesome! Speaking together every day makes your English pronunciation super clear!',
+          npcReplyId: 'Luar biasa! Berbicara bersama setiap hari membuat pelafalan Bahasa Inggrismu makin jelas!',
+        },
+        {
+          id: 'mt_2b',
+          kenzoEn: 'I like reading science and adventure books in the library!',
+          kenzoId: 'Aku suka membaca buku sains dan petualangan di perpustakaan!',
+          npcReplyEn: 'Ms. Clara would be so proud! Reading builds both vocabulary and imagination!',
+          npcReplyId: 'Ms. Clara pasti sangat bangga! Membaca membangun kosakata sekaligus imajinasi!',
+        },
+        {
+          id: 'mt_2c',
+          kenzoEn: 'I love typing full English sentences without mistakes!',
+          kenzoId: 'Aku suka mengetik kalimat Bahasa Inggris lengkap tanpa salah!',
+          npcReplyEn: 'True Adventurer skill! Typing full sentences prepares you for Rank Pro!',
+          npcReplyId: 'Keahlian Adventurer sejati! Mengetik kalimat lengkap mempersiapkanmu menuju Rank Pro!',
+        },
+      ],
+    },
+    {
+      topicEn: 'Polite City Help',
+      topicId: 'Percakapan Sopan di Kota',
+      npcPromptEn: 'Excuse me, Kenzo! If a new visitor gets lost in Metro Smart Town, what would you say?',
+      npcPromptId: 'Permisi, Kenzo! Jika pengunjung baru tersesat di Metro Smart Town, apa yang akan kamu katakan?',
+      options: [
+        {
+          id: 'mt_3a',
+          kenzoEn: 'Do not worry! Can I help you find Smart School or Town Market?',
+          kenzoId: 'Jangan khawatir! Bisa kubantu mencari Smart School atau Town Market?',
+          npcReplyEn: 'How kind and clear! You are a real ambassador of Metro Smart Town!',
+          npcReplyId: 'Betapa ramah dan jelas! Kamu adalah duta sejati Metro Smart Town!',
+        },
+        {
+          id: 'mt_3b',
+          kenzoEn: 'Follow the wooden signpost! School is on the left and Market is on the right.',
+          kenzoId: 'Ikuti papan penunjuk kayu! Sekolah ada di kiri dan Pasar ada di kanan.',
+          npcReplyEn: 'Super accurate directions! Anyone can navigate Metro Smart Town with your help!',
+          npcReplyId: 'Petunjuk yang sangat akurat! Siapa pun bisa berkeliling Metro Smart Town dengan bantuanmu!',
+        },
+      ],
+    },
+    {
+      topicEn: 'Daily City Routine',
+      topicId: 'Rutinitas Harian Kota',
+      npcPromptEn: 'You look very organized today, Kenzo! What is your daily routine in Metro Smart Town?',
+      npcPromptId: 'Kamu terlihat sangat teratur hari ini, Kenzo! Apa rutinitas harianmu di Metro Smart Town?',
+      options: [
+        {
+          id: 'mt_4a',
+          kenzoEn: 'First I study at school, and then I complete missions with Officer Bob!',
+          kenzoId: 'Pertama aku belajar di sekolah, lalu menyelesaikan misi bersama Officer Bob!',
+          npcReplyEn: 'Great sequence words! Using "First" and "then" makes your English sound natural!',
+          npcReplyId: 'Kata urutan yang hebat! Menggunakan "First" dan "then" membuat Bahasa Inggrismu sangat alami!',
+        },
+        {
+          id: 'mt_4b',
+          kenzoEn: 'I usually check my World Quests and chat with citizens every afternoon!',
+          kenzoId: 'Aku biasanya mengecek World Quests dan mengobrol dengan warga setiap sore!',
+          npcReplyEn: 'Fantastic habit! Keeping a daily streak makes learning effortless and fun!',
+          npcReplyId: 'Kebiasaan luar biasa! Menjaga streak harian membuat belajar terasa ringan dan seru!',
+        },
+      ],
+    },
+  ],
+
+  // PRO (Rank 3): Complex Clauses, Storytelling, Time & Future Innovation (up to Mission 100)
+  sky_citadel: [
+    {
+      topicEn: 'Future Innovation',
+      topicId: 'Inovasi Masa Depan',
+      npcPromptEn: 'Welcome to Sky Innovation Citadel, Pro Kenzo! If you could invent one futuristic gadget, what would it do?',
+      npcPromptId: 'Selamat datang di Sky Innovation Citadel, Pro Kenzo! Jika kamu bisa menciptakan satu alat futuristik, apa fungsinya?',
+      options: [
+        {
+          id: 'sc_1a',
+          kenzoEn: 'I would build a translator backpack so everyone in the world can understand each other!',
+          kenzoId: 'Aku akan membuat ransel penerjemah agar semua orang di dunia bisa saling memahami!',
+          npcReplyEn: 'Inspiring vision, Kenzo! A conditional sentence with "would" and "so" — pure Rank Pro mastery!',
+          npcReplyId: 'Visi yang menginspirasi, Kenzo! Kalimat pengandaian dengan "would" dan "so" — penguasaan Rank Pro sejati!',
+        },
+        {
+          id: 'sc_1b',
+          kenzoEn: 'I would design solar flying shoes because they are fast and protect our clean sky!',
+          kenzoId: 'Aku akan merancang sepatu terbang tenaga surya karena cepat dan menjaga langit tetap bersih!',
+          npcReplyEn: 'Brilliant reasoning! Combining imagination with clean energy makes you a true Citadel innovator!',
+          npcReplyId: 'Alasan yang brilian! Menggabungkan imajinasi dengan energi bersih menjadikanmu inovator Citadel sejati!',
+        },
+        {
+          id: 'sc_1c',
+          kenzoEn: 'I would upgrade Until so he can guide young students across all four worlds!',
+          kenzoId: 'Aku akan meningkatkan Until agar ia bisa membimbing pelajar muda di keempat dunia!',
+          npcReplyEn: 'Until v4.0 would be thrilled! Helping others learn is the highest honor in Sky Citadel!',
+          npcReplyId: 'Until v4.0 pasti sangat senang! Membantu orang lain belajar adalah kehormatan tertinggi di Sky Citadel!',
+        },
+      ],
+    },
+    {
+      topicEn: 'Adventure Storytelling',
+      topicId: 'Cerita Petualangan',
+      npcPromptEn: 'You have traveled so far since Spawn Island! What has been your favorite adventure memory so far?',
+      npcPromptId: 'Kamu sudah menempuh perjalanan jauh sejak Spawn Island! Apa kenangan petualangan favoritmu sejauh ini?',
+      options: [
+        {
+          id: 'sc_2a',
+          kenzoEn: 'Although the Signal Bridge was broken at first, we repaired it by completing our lessons!',
+          kenzoId: 'Meskipun Signal Bridge awalnya rusak, kami memperbaikinya dengan menyelesaikan pelajaran!',
+          npcReplyEn: 'Incredible storytelling! Using "Although" shows advanced English fluency, Kenzo!',
+          npcReplyId: 'Gaya bercerita yang luar biasa! Menggunakan "Although" menunjukkan kefasihan Bahasa Inggris tingkat tinggi, Kenzo!',
+        },
+        {
+          id: 'sc_2b',
+          kenzoEn: 'When Until evolved into Cyber Guardian, I felt super proud of our teamwork!',
+          kenzoId: 'Ketika Until berevolusi menjadi Cyber Guardian, aku merasa sangat bangga atas kerja sama kami!',
+          npcReplyEn: 'What a heroic chapter! Every mission you finished brought you closer to this moment!',
+          npcReplyId: 'Babak yang sangat heroik! Setiap misi yang kamu selesaikan membawamu semakin dekat ke momen ini!',
+        },
+        {
+          id: 'sc_2c',
+          kenzoEn: 'I have enjoyed meeting every citizen because each conversation taught me new expressions!',
+          kenzoId: 'Aku sangat menikmati bertemu setiap warga karena tiap obrolan mengajariku ungkapan baru!',
+          npcReplyEn: 'Well spoken, Champion! Real conversations turn vocabulary into lifelong confidence!',
+          npcReplyId: 'Diucapkan dengan sangat baik, Juara! Percakapan nyata mengubah kosakata menjadi percaya diri seumur hidup!',
+        },
+      ],
+    },
+    {
+      topicEn: 'Time & Goal Mastery',
+      topicId: 'Waktu & Target Misi 100',
+      npcPromptEn: 'Reaching Mission 100 takes focus and balance! How do you manage your study time every day?',
+      npcPromptId: 'Mencapai Misi ke-100 butuh fokus dan keseimbangan! Bagaimana kamu mengatur waktu belajarmu setiap hari?',
+      options: [
+        {
+          id: 'sc_3a',
+          kenzoEn: 'I complete ten missions steadily every day, and then I take a healthy rest!',
+          kenzoId: 'Aku menyelesaikan sepuluh misi dengan tekun setiap hari, lalu beristirahat dengan sehat!',
+          npcReplyEn: 'Smart strategy, Pro Kenzo! Consistent daily habits beat rushing every single time!',
+          npcReplyId: 'Strategi cerdas, Pro Kenzo! Kebiasaan harian yang konsisten selalu mengalahkan sikap terburu-buru!',
+        },
+        {
+          id: 'sc_3b',
+          kenzoEn: 'Whenever a question feels tricky, I listen carefully before speaking my answer aloud!',
+          kenzoId: 'Setiap kali soal terasa sulit, aku mendengarkan dengan saksama sebelum mengucapkan jawabanku!',
+          npcReplyEn: 'Outstanding discipline! Careful listening is the secret key to mastering spoken English!',
+          npcReplyId: 'Disiplin yang mengagumkan! Mendengarkan dengan saksama adalah kunci rahasia menguasai Bahasa Inggris lisan!',
+        },
+      ],
+    },
+    {
+      topicEn: 'Citadel Leadership',
+      topicId: 'Kepemimpinan di Citadel',
+      npcPromptEn: 'If a new NOOB explorer arrives on Spawn Island tomorrow, what advice will you share with them?',
+      npcPromptId: 'Jika penjelajah NOOB baru tiba di Spawn Island besok, nasihat apa yang akan kamu bagikan kepada mereka?',
+      options: [
+        {
+          id: 'sc_4a',
+          kenzoEn: 'Never be afraid of making mistakes, because every mistake helps your English grow stronger!',
+          kenzoId: 'Jangan pernah takut membuat kesalahan, karena setiap kesalahan membuat Bahasa Inggrismu makin kuat!',
+          npcReplyEn: 'Pure wisdom, Kenzo! That message deserves to be carved on the gates of Sky Citadel!',
+          npcReplyId: 'Kebijaksanaan murni, Kenzo! Pesan itu pantas diukir di gerbang Sky Citadel!',
+        },
+        {
+          id: 'sc_4b',
+          kenzoEn: 'Explore every building, talk to friendly citizens, and always enjoy your learning journey!',
+          kenzoId: 'Jelajahi setiap bangunan, ajak bicara warga yang ramah, dan selalu nikmati perjalanan belajarmu!',
+          npcReplyEn: 'Spoken like a true Legend of Si Utuh Pintar! Keep shining all the way to Mission 100!',
+          npcReplyId: 'Diucapkan layaknya Legenda sejati Si Utuh Pintar! Terus bersinar hingga Misi ke-100!',
+        },
+      ],
+    },
+  ],
+};
+
+const REGION_CHAT_BADGES: Record<WorldRegionId, string> = {
+  spawn_island: 'Spawn Island · NOOB',
+  emerald_river: 'Emerald River · EXPLORER',
+  metro_town: 'Metro Town · ADVENTURER',
+  sky_citadel: 'Sky Citadel · PRO',
+};
+
+function applyPlayerDisplayName(
+  conv: RoamingNpcConversation,
+  playerDisplayName: string,
+): RoamingNpcConversation {
+  const cleanName = playerDisplayName.trim() || 'Kenzo';
+  if (cleanName === 'Kenzo') return conv;
+  const sub = (text: string) => text.replace(/\bKenzo\b/g, cleanName);
+  return {
+    ...conv,
+    npcPromptEn: sub(conv.npcPromptEn),
+    npcPromptId: sub(conv.npcPromptId),
+    options: conv.options.map((opt) => ({
+      ...opt,
+      kenzoEn: sub(opt.kenzoEn),
+      kenzoId: sub(opt.kenzoId),
+      npcReplyEn: sub(opt.npcReplyEn),
+      npcReplyId: sub(opt.npcReplyId),
+    })),
+  };
+}
+
+export function getRoamingNpcSession(
+  npcId: string,
+  talkCountBefore: number,
+  currentRegion: WorldRegionId = 'spawn_island',
+  rankIndex = 0,
+  playerDisplayName = 'Kenzo',
+): { profile: RoamingNpcProfile; conversation: RoamingNpcConversation; regionTag: string } {
+  const profile = ROAMING_NPC_PROFILES[npcId] ?? ROAMING_NPC_PROFILES.bot_maya;
+
+  // Determine effective conversational tier: match the active region theme,
+  // and if player is in Spawn Island at a higher Rank after meeting this NPC before, still keep it fresh!
+  const regionTag = REGION_CHAT_BADGES[currentRegion];
+
+  if (currentRegion !== 'spawn_island') {
+    const regionalPool = REGIONAL_NPC_CONVERSATIONS[currentRegion];
+    // Combine an NPC-specific offset so Maya, Rafi, Leo, Sara, and Nova don't all open with the exact same question!
+    const npcSeed =
+      npcId === 'bot_maya'
+        ? 0
+        : npcId === 'bot_rafi'
+          ? 1
+          : npcId === 'bot_leo'
+            ? 2
+            : npcId === 'bot_sara'
+              ? 3
+              : 1;
+    const baseConv = regionalPool[(talkCountBefore + npcSeed) % regionalPool.length];
+    // Add subtle robot persona flair when Bot Leo or Cyber Nova speaks in advanced regions
+    const conversation: RoamingNpcConversation =
+      profile.voiceProfile === 'robot' && !baseConv.npcPromptEn.startsWith('Beep')
+        ? {
+            ...baseConv,
+            npcPromptEn: `Beep boop! ${baseConv.npcPromptEn}`,
+            npcPromptId: `Bip bup! ${baseConv.npcPromptId}`,
+          }
+        : baseConv;
+    return {
+      profile,
+      conversation: applyPlayerDisplayName(conversation, playerDisplayName),
+      regionTag,
+    };
+  }
+
+  // Spawn Island (NOOB): progressive beginner path (Greeting -> Feelings -> Favorite -> Weather/Activity)
+  // If a high-rank player revisits Spawn Island after finishing the starter set, mix in their Rank's regional topics too!
+  const list = profile.conversations;
+  if (talkCountBefore < list.length) {
+    return {
+      profile,
+      conversation: applyPlayerDisplayName(list[talkCountBefore], playerDisplayName),
+      regionTag,
+    };
+  }
+  if (rankIndex >= 1) {
+    const higherRegion: Exclude<WorldRegionId, 'spawn_island'> =
+      rankIndex >= 3 ? 'sky_citadel' : rankIndex === 2 ? 'metro_town' : 'emerald_river';
+    const bonusPool = [...list.slice(Math.min(2, list.length - 1)), ...REGIONAL_NPC_CONVERSATIONS[higherRegion]];
+    const conversation = bonusPool[(talkCountBefore - list.length) % bonusPool.length] ?? list[list.length - 1];
+    return {
+      profile,
+      conversation: applyPlayerDisplayName(conversation, playerDisplayName),
+      regionTag,
+    };
+  }
+
+  // Pertemuan lanjutan (NOOB hingga misi ke-100): rotasi topik agar selalu segar
+  const rotatingPool = list.slice(Math.min(2, list.length - 1));
+  const conversation =
+    rotatingPool[(talkCountBefore - list.length) % rotatingPool.length] ?? list[list.length - 1];
+  return {
+    profile,
+    conversation: applyPlayerDisplayName(conversation, playerDisplayName),
+    regionTag,
+  };
+}
+
+

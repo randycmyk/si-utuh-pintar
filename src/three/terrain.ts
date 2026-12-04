@@ -1,17 +1,17 @@
 import * as THREE from 'three';
-import { RIVER, WORLD_H, WORLD_W, ZoneId } from '../types/game';
-import { INTERIOR_H, INTERIOR_W } from '../data/world';
+import { BRIDGE, BRIDGE_SOUTH, RANK_GATE, RIVER, SHOP_BUILDING, WORLD_H, WORLD_W, ZoneId } from '../types/game';
 
+/**
+ * Shared Global Terrain & Organic Island Math for all 4 Regions (Zones 1..4)
+ * Expanded to a vast 3200 x 3200 game-unit world (~164 x 164 3D units, radius > 1400 game units).
+ * Center of the game map (1600, 1600) maps to 3D origin (0, 0).
+ */
 export const WORLD_SCALE = 0.05;
+export const ISLAND_RX = 82; // 1640 game-unit semi-axis (~3280 wide)
+export const ISLAND_RZ = 82; // 1640 game-unit semi-axis (~3280 deep)
 
-// Expanded 2.7x organic island semi-axes in 3D world units
-// Original rectangular island was 70 x 55 (area 3850).
-// Organic ellipse 64 x 52 gives area ~10,455 (~2.71x larger!)
-export const ISLAND_RX = 64;
-export const ISLAND_RZ = 52;
-
-export const RIVER_CENTER_WX = (RIVER.x + RIVER.w / 2 - WORLD_W / 2) * WORLD_SCALE; // +14.5
-export const RIVER_HALF_W = (RIVER.w / 2) * WORLD_SCALE; // 3.0
+export const RIVER_CENTER_WX = (RIVER.x + RIVER.w / 2 - WORLD_W / 2) * WORLD_SCALE; // +31.0
+export const RIVER_HALF_W = (RIVER.w / 2) * WORLD_SCALE; // 4.5
 
 export function gameToWorld(gx: number, gy: number, zone: ZoneId): { x: number; z: number } {
   if (zone === 'outside') {
@@ -21,23 +21,28 @@ export function gameToWorld(gx: number, gy: number, zone: ZoneId): { x: number; 
     };
   }
   return {
-    x: (gx - INTERIOR_W / 2) * WORLD_SCALE,
-    z: (gy - INTERIOR_H / 2) * WORLD_SCALE,
+    x: (gx - 420) * WORLD_SCALE,
+    z: (gy - 300) * WORLD_SCALE,
   };
 }
 
-/** Smooth organic coastline radius multiplier (non-rectangular bays & headlands) */
+/**
+ * Organic island coastline radius multiplier around angle theta (0..2PI).
+ * Produces natural bays, coves, and headlands instead of a rigid rectangle.
+ */
 export function getOrganicCoastFactor(angle: number): number {
   return (
     1.0 +
-    0.085 * Math.cos(2 * angle - 0.35) +
-    0.055 * Math.sin(3 * angle + 0.65) +
-    0.035 * Math.cos(5 * angle - 1.1)
+    0.068 * Math.sin(angle * 3 + 0.55) +
+    0.044 * Math.cos(angle * 5 - 0.85) +
+    0.024 * Math.sin(angle * 7 + 1.35)
   );
 }
 
-/** Normalized radial distance from island center (1.0 = organic shoreline) */
-export function getNormalizedIslandRadius(wx: number, wz: number): number {
+/**
+ * Normalized radial distance (0 at center, 1.0 at organic shoreline)
+ */
+export function getIslandNormalizedRadius(wx: number, wz: number): number {
   const angle = Math.atan2(wz, wx);
   const factor = getOrganicCoastFactor(angle);
   const rx = ISLAND_RX * factor;
@@ -45,162 +50,235 @@ export function getNormalizedIslandRadius(wx: number, wz: number): number {
   return Math.hypot(wx / rx, wz / rz);
 }
 
-/** True when (gx, gy) is safely on walkable land inside the expanded organic island */
-export function isInsideOrganicIsland(gx: number, gy: number): boolean {
-  const { x: wx, z: wz } = gameToWorld(gx, gy, 'outside');
-  return getNormalizedIslandRadius(wx, wz) <= 0.935;
+export function isInsideOrganicIsland(wx: number, wz: number, marginRatio = 0.94): boolean {
+  return getIslandNormalizedRadius(wx, wz) <= marginRatio;
 }
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
-  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(0.0001, edge1 - edge0)));
   return t * t * (3 - 2 * t);
 }
 
+// Precomputed 3D centers for flat district pads so buildings, doors, piers, and bridges sit 100% flush
+const FLAT_PADS: Array<{ x: number; z: number; innerR: number; outerR: number }> = [
+  // Southwest District: Kenzo's House, Bicycle Garage & Flower Garden
+  { x: (705 - WORLD_W / 2) * WORLD_SCALE, z: (2310 - WORLD_H / 2) * WORLD_SCALE, innerR: 13.5, outerR: 22.0 },
+  // Spawn Crossroads Plaza
+  { x: (960 - WORLD_W / 2) * WORLD_SCALE, z: (2160 - WORLD_H / 2) * WORLD_SCALE, innerR: 9.0, outerR: 15.0 },
+  // North-Center District: Smart School, Town Market & Central Plaza
+  { x: (1415 - WORLD_W / 2) * WORLD_SCALE, z: (735 - WORLD_H / 2) * WORLD_SCALE, innerR: 12.0, outerR: 19.5 },
+  {
+    x: (SHOP_BUILDING.x + SHOP_BUILDING.w / 2 - WORLD_W / 2) * WORLD_SCALE,
+    z: (SHOP_BUILDING.y + SHOP_BUILDING.h / 2 - WORLD_H / 2) * WORLD_SCALE,
+    innerR: 11.5,
+    outerR: 18.5,
+  },
+  { x: (1600 - WORLD_W / 2) * WORLD_SCALE, z: (890 - WORLD_H / 2) * WORLD_SCALE, innerR: 11.0, outerR: 17.5 },
+  // Central Island Hub Crossroads
+  { x: 0, z: (1440 - WORLD_H / 2) * WORLD_SCALE, innerR: 10.0, outerR: 16.5 },
+  // River Bridges & Boat Piers
+  {
+    x: (BRIDGE.x + BRIDGE.w / 2 - WORLD_W / 2) * WORLD_SCALE,
+    z: (BRIDGE.y + BRIDGE.h / 2 - WORLD_H / 2) * WORLD_SCALE,
+    innerR: 9.5,
+    outerR: 15.5,
+  },
+  {
+    x: (BRIDGE_SOUTH.x + BRIDGE_SOUTH.w / 2 - WORLD_W / 2) * WORLD_SCALE,
+    z: (BRIDGE_SOUTH.y + BRIDGE_SOUTH.h / 2 - WORLD_H / 2) * WORLD_SCALE,
+    innerR: 9.5,
+    outerR: 15.5,
+  },
+  { x: RIVER_CENTER_WX, z: (1800 - WORLD_H / 2) * WORLD_SCALE, innerR: 10.5, outerR: 16.5 },
+  // East Island District: Officer Bob & Outpost Plaza
+  { x: (2550 - WORLD_W / 2) * WORLD_SCALE, z: (1800 - WORLD_H / 2) * WORLD_SCALE, innerR: 12.5, outerR: 20.0 },
+  // South Adventure Hills: Next-Rank Gate Outpost Pad (gently raised plateau handled below)
+  {
+    x: (RANK_GATE.x - WORLD_W / 2) * WORLD_SCALE,
+    z: (RANK_GATE.y - WORLD_H / 2) * WORLD_SCALE,
+    innerR: 8.5,
+    outerR: 14.5,
+  },
+];
+
 /**
- * Global ground height function for the organic island.
- * - Keeps the core village/town/buildings/roads flat at y = 0 so doorways & roads sit cleanly.
- * - Carves a smooth river channel at RIVER_CENTER_WX.
- * - Rises gently into walkable low rolling hills (+0.5..+3.5 units) across the expanded outer ring!
+ * Computes terrain surface elevation (Y) at any outside 3D world position (wx, wz).
+ * - Flat around buildings, roads, bridges, piers, and district plazas so props never clip or float
+ * - Smoothly rises into rolling Adventure Hills in the South District and lush perimeter hillocks
+ * - Carves a clean river channel through RIVER_CENTER_WX
+ * - Slopes smoothly down into the coastal beach rim near rNorm >= 0.94
  */
 export function getGroundHeight(wx: number, wz: number): number {
-  const rNorm = getNormalizedIslandRadius(wx, wz);
+  const rNorm = getIslandNormalizedRadius(wx, wz);
 
-  // Smooth river channel carve
-  const distFromRiver = Math.abs(wx - RIVER_CENTER_WX);
-  const riverMask = smoothstep(RIVER_HALF_W + 0.4, RIVER_HALF_W + 4.8, distFromRiver);
+  // River depression mask (0 inside river bed, 1 outside river banks)
+  const distToRiver = Math.abs(wx - RIVER_CENTER_WX);
+  const riverBankMask = smoothstep(RIVER_HALF_W + 0.55, RIVER_HALF_W + 4.0, distToRiver);
+  const riverCarve = (1 - smoothstep(RIVER_HALF_W - 0.85, RIVER_HALF_W + 1.1, distToRiver)) * -0.98;
 
-  // Taper down smoothly to beach & ocean near shoreline
-  if (rNorm >= 1.04) return -2.2;
-  const coastDrop = smoothstep(0.91, 1.03, rNorm);
+  // District flat-pad mask (0 inside flat plaza/building footprint, 1 away from pads)
+  let padMask = 1.0;
+  for (let i = 0; i < FLAT_PADS.length; i++) {
+    const p = FLAT_PADS[i];
+    const d = Math.hypot(wx - p.x, wz - p.z);
+    if (d < p.outerR) {
+      const m = smoothstep(p.innerR, p.outerR, d);
+      if (m < padMask) padMask = m;
+    }
+  }
 
-  // Flat inner plateau covering all core buildings, roads, piers & NPCs
-  const outerHillBlend = smoothstep(0.56, 0.74, rNorm) * (1 - smoothstep(0.84, 0.94, rNorm));
+  // Rolling low hills in the wide scenic expanses & outer perimeter
+  const outerRingMask = smoothstep(0.68, 0.84, rNorm) * (1 - smoothstep(0.91, 0.99, rNorm));
+  const midMeadowMask = smoothstep(0.18, 0.42, rNorm) * (1 - smoothstep(0.86, 0.97, rNorm));
 
-  // Gentle organic hill undulation in the expanded ring
-  const hillWave =
-    0.55 +
-    0.45 * Math.sin(wx * 0.085 + 0.6) * Math.cos(wz * 0.095 - 0.4) +
-    0.25 * Math.sin((wx + wz) * 0.06);
-  const hillH = Math.max(0, hillWave) * 2.65 * outerHillBlend * riverMask;
+  const hillWaveA = Math.sin(wx * 0.085 + 0.6) * Math.cos(wz * 0.082 - 0.4);
+  const hillWaveB = Math.sin(wx * 0.052 - wz * 0.064 + 1.2);
+  const perimeterHills =
+    (Math.max(0, hillWaveA * 0.55 + 0.48) * 1.45 + Math.max(0, hillWaveB * 0.45 + 0.35) * 0.85) *
+    outerRingMask;
+  const gentleRolls = Math.max(0, hillWaveA * 0.45 + 0.32) * 0.55 * midMeadowMask;
 
-  // River trough depth
-  const riverCarve = (1 - smoothstep(RIVER_HALF_W - 0.6, RIVER_HALF_W + 1.2, distFromRiver)) * 0.85;
+  // Dedicated South Adventure Hills scenic contour around (+15, +52) in 3D (game 1900, 2650)
+  const southDist = Math.hypot(wx - 12, wz - 50);
+  const southHillMask = (1 - smoothstep(14, 30, southDist)) * (1 - smoothstep(0.9, 0.98, rNorm));
+  const southHills = (0.65 + Math.max(0, Math.sin(wx * 0.14) * Math.cos(wz * 0.13)) * 0.95) * southHillMask;
 
-  return hillH - riverCarve - coastDrop * 2.1;
+  const hillHeight = (perimeterHills + gentleRolls + southHills) * riverBankMask * padMask;
+
+  // Gentle coastal drop-off into beach & shallow ocean
+  const coastDrop = smoothstep(0.92, 1.03, rNorm) * -1.38;
+
+  return hillHeight + riverCarve + coastDrop;
 }
 
 /**
- * Walkable height for characters/vehicles (clamped >= 0 on land, water level when on boat)
+ * Walkable elevation for characters, animals, vehicles, and props on the outside map.
+ * Keeps feet on top of the bridge decks when crossing either river bridge, or on water when boating.
  */
 export function getWalkableGroundY(wx: number, wz: number, isBoat = false): number {
-  if (isBoat) return -0.18;
-  return Math.max(0, getGroundHeight(wx, wz));
+  if (isBoat) return -0.22;
+  const gx = wx / WORLD_SCALE + WORLD_W / 2;
+  const gy = wz / WORLD_SCALE + WORLD_H / 2;
+  const onMainBridge =
+    gx >= BRIDGE.x - 10 &&
+    gx <= BRIDGE.x + BRIDGE.w + 10 &&
+    gy >= BRIDGE.y - 6 &&
+    gy <= BRIDGE.y + BRIDGE.h + 6;
+  const onSouthBridge =
+    gx >= BRIDGE_SOUTH.x - 10 &&
+    gx <= BRIDGE_SOUTH.x + BRIDGE_SOUTH.w + 10 &&
+    gy >= BRIDGE_SOUTH.y - 6 &&
+    gy <= BRIDGE_SOUTH.y + BRIDGE_SOUTH.h + 6;
+  if (onMainBridge || onSouthBridge) {
+    return 0.24;
+  }
+  const onCitadelLightBridge =
+    Math.abs(wx - RIVER_CENTER_WX) <= RIVER_HALF_W + 1.4 &&
+    (Math.abs(wz + 30) <= 2.2 || Math.abs(wz - 48) <= 2.2);
+  if (onCitadelLightBridge) {
+    return 0.34;
+  }
+  return Math.max(-0.2, getGroundHeight(wx, wz));
 }
 
 /**
- * Generates an organic subdivided island BufferGeometry with low hills,
- * smooth sandy shoreline falloff, and carved river trench.
+ * Builds an organic island BufferGeometry with contoured hills, river channel, and smooth beach slope.
  */
-export function createOrganicIslandGeometry(
-  radialSegments = 56,
-  ringSegments = 22,
-  radiusScale = 1.0,
-  yOffset = 0,
-): THREE.BufferGeometry {
+export function createOrganicIslandGeometry(angleSegs = 76, radialSegs = 32): THREE.BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
 
   // Center vertex (index 0)
-  positions.push(0, getGroundHeight(0, 0) + yOffset, 0);
+  const centerY = getGroundHeight(0, 0);
+  positions.push(0, centerY, 0);
   uvs.push(0.5, 0.5);
 
-  for (let ring = 1; ring <= ringSegments; ring++) {
-    const t = ring / ringSegments;
-    // Denser rings near outer hills & coast for smooth contours
-    const rFrac = Math.pow(t, 0.92) * radiusScale;
-    for (let seg = 0; seg < radialSegments; seg++) {
-      const angle = (seg / radialSegments) * Math.PI * 2;
+  for (let r = 1; r <= radialSegs; r++) {
+    const rFrac = (r / radialSegs) * 1.045;
+    for (let a = 0; a <= angleSegs; a++) {
+      const angle = (a / angleSegs) * Math.PI * 2;
       const coast = getOrganicCoastFactor(angle);
       const wx = Math.cos(angle) * ISLAND_RX * coast * rFrac;
       const wz = Math.sin(angle) * ISLAND_RZ * coast * rFrac;
-      const wy = getGroundHeight(wx, wz) + yOffset;
+      const wy = getGroundHeight(wx, wz);
       positions.push(wx, wy, wz);
-      uvs.push(wx / 140 + 0.5, wz / 115 + 0.5);
+      uvs.push(wx / 172 + 0.5, wz / 172 + 0.5);
     }
   }
 
-  // Center fan
-  for (let seg = 0; seg < radialSegments; seg++) {
-    const next = (seg + 1) % radialSegments;
-    indices.push(0, 1 + next, 1 + seg);
+  const ringStride = angleSegs + 1;
+
+  // Inner fan triangles (center to ring 1)
+  for (let a = 0; a < angleSegs; a++) {
+    const curr = 1 + a;
+    const next = 1 + a + 1;
+    indices.push(0, next, curr);
   }
 
-  // Rings
-  for (let ring = 1; ring < ringSegments; ring++) {
-    const rowStart = 1 + (ring - 1) * radialSegments;
-    const nextRowStart = 1 + ring * radialSegments;
-    for (let seg = 0; seg < radialSegments; seg++) {
-      const next = (seg + 1) % radialSegments;
-      const a = rowStart + seg;
-      const b = rowStart + next;
-      const c = nextRowStart + seg;
-      const d = nextRowStart + next;
-      indices.push(a, b, d);
-      indices.push(a, d, c);
+  // Outer quad rings
+  for (let r = 1; r < radialSegs; r++) {
+    const ringStart = 1 + (r - 1) * ringStride;
+    const nextRingStart = 1 + r * ringStride;
+    for (let a = 0; a < angleSegs; a++) {
+      const i0 = ringStart + a;
+      const i1 = ringStart + a + 1;
+      const i2 = nextRingStart + a;
+      const i3 = nextRingStart + a + 1;
+      indices.push(i0, i1, i2);
+      indices.push(i1, i3, i2);
     }
   }
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geom.setIndex(indices);
+  geom.computeVertexNormals();
+  return geom;
 }
 
 /**
- * Generates an organic coastal sand / highland rim ring beneath the island
+ * Builds an organic sandy beach / cloud rim ring hugging the outside of the organic island.
  */
 export function createOrganicRimGeometry(
-  innerScale = 0.88,
-  outerScale = 1.07,
-  topY = -0.32,
-  bottomY = -2.4,
-  radialSegments = 56,
+  innerScale = 0.93,
+  outerScale = 1.11,
+  yInner = -0.35,
+  yOuter = -1.25,
+  angleSegs = 76,
 ): THREE.BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
 
-  for (let seg = 0; seg < radialSegments; seg++) {
-    const angle = (seg / radialSegments) * Math.PI * 2;
+  for (let a = 0; a <= angleSegs; a++) {
+    const angle = (a / angleSegs) * Math.PI * 2;
     const coast = getOrganicCoastFactor(angle);
     const ix = Math.cos(angle) * ISLAND_RX * coast * innerScale;
     const iz = Math.sin(angle) * ISLAND_RZ * coast * innerScale;
     const ox = Math.cos(angle) * ISLAND_RX * coast * outerScale;
     const oz = Math.sin(angle) * ISLAND_RZ * coast * outerScale;
 
-    positions.push(ix, topY, iz);
-    uvs.push(seg / radialSegments, 0);
-    positions.push(ox, bottomY, oz);
-    uvs.push(seg / radialSegments, 1);
+    positions.push(ix, yInner, iz);
+    uvs.push(a / angleSegs, 0);
+    positions.push(ox, yOuter, oz);
+    uvs.push(a / angleSegs, 1);
   }
 
-  for (let seg = 0; seg < radialSegments; seg++) {
-    const next = (seg + 1) % radialSegments;
-    const a = seg * 2;
-    const b = seg * 2 + 1;
-    const c = next * 2;
-    const d = next * 2 + 1;
-    indices.push(a, c, d);
-    indices.push(a, d, b);
+  for (let a = 0; a < angleSegs; a++) {
+    const i0 = a * 2;
+    const i1 = i0 + 1;
+    const i2 = i0 + 2;
+    const i3 = i0 + 3;
+    indices.push(i0, i2, i1);
+    indices.push(i1, i2, i3);
   }
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geom.setIndex(indices);
+  geom.computeVertexNormals();
+  return geom;
 }
