@@ -81,6 +81,43 @@
   }
 }
 
+@keyframes splashTitleBounce {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.86);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes splashFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lobbyReveal {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 .animate-pulse-pop {
   animation: pulsePop 1.3s ease-in-out infinite;
 }
@@ -102,12 +139,27 @@
   animation: missionTimerShrink 4s linear forwards;
 }
 
+.animate-splash-title {
+  animation: splashTitleBounce 0.75s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-splash-sub {
+  animation: splashFadeUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.2s both;
+}
+
+.animate-lobby-reveal {
+  animation: lobbyReveal 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-pulse-pop,
   .animate-glow-pulse,
   .animate-mic-pulse,
   .animate-mission-in,
-  .animate-mission-timer {
+  .animate-mission-timer,
+  .animate-splash-title,
+  .animate-splash-sub,
+  .animate-lobby-reveal {
     animation: none;
   }
 }

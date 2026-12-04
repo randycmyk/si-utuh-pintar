@@ -25,37 +25,48 @@ export function configureColorTexture(
   return tex;
 }
 
-export function createGrassStudTexture(maxAnisotropy: number): THREE.CanvasTexture {
+export function createGrassStudTexture(
+  maxAnisotropy: number,
+  primary = '#43B86E',
+  secondary = '#39A761',
+  repX = 28,
+  repY = 24,
+): THREE.CanvasTexture {
   const [c, ctx] = createCanvas(128, 128);
-  // Checkerboard Roblox-inspired vibrant green grass
-  ctx.fillStyle = '#38C172';
+  ctx.fillStyle = primary;
   ctx.fillRect(0, 0, 128, 128);
-  ctx.fillStyle = '#2FB366';
+  ctx.fillStyle = secondary;
   ctx.fillRect(0, 0, 64, 64);
   ctx.fillRect(64, 64, 64, 64);
 
-  // Subtle plastic/blocky studs
+  // Subtle Roblox-inspired soft studs (low contrast so afternoon lighting shines naturally)
   for (let r = 0; r < 4; r++) {
     for (let col = 0; col < 4; col++) {
       const cx = col * 32 + 16;
       const cy = r * 32 + 16;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
       ctx.beginPath();
-      ctx.arc(cx, cy, 6.5, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 6, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.08)';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.06)';
+      ctx.lineWidth = 1.2;
       ctx.stroke();
     }
   }
-  return configureColorTexture(new THREE.CanvasTexture(c), maxAnisotropy, 18, 13);
+  return configureColorTexture(new THREE.CanvasTexture(c), maxAnisotropy, repX, repY);
 }
 
 export function createRoadTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const [c, ctx] = createCanvas(128, 128);
-  ctx.fillStyle = '#CBD5E1';
+  // Warm coastal village paving stones
+  ctx.fillStyle = '#D6C7B2';
   ctx.fillRect(0, 0, 128, 128);
-  ctx.strokeStyle = '#94A3B8';
+  ctx.fillStyle = '#C8B69E';
+  ctx.fillRect(0, 0, 64, 32);
+  ctx.fillRect(32, 32, 64, 32);
+  ctx.fillRect(64, 64, 64, 32);
+  ctx.fillRect(0, 96, 64, 32);
+  ctx.strokeStyle = '#A8967E';
   ctx.lineWidth = 3;
   for (let y = 0; y < 128; y += 32) {
     ctx.beginPath();
@@ -71,6 +82,108 @@ export function createRoadTexture(maxAnisotropy: number): THREE.CanvasTexture {
     }
   }
   return configureColorTexture(new THREE.CanvasTexture(c), maxAnisotropy, 6, 6);
+}
+
+export function createAsphaltRoadTexture(
+  maxAnisotropy: number,
+  horizontal = true,
+): THREE.CanvasTexture {
+  const [c, ctx] = createCanvas(256, 256);
+  // Modern dark charcoal asphalt
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle asphalt grain
+  ctx.fillStyle = 'rgba(255,255,255,0.04)';
+  for (let i = 0; i < 160; i++) {
+    ctx.fillRect((i * 53) % 256, (i * 97) % 256, 3, 3);
+  }
+
+  if (horizontal) {
+    // Sidewalk curb borders (top & bottom)
+    ctx.fillStyle = '#CBD5E1';
+    ctx.fillRect(0, 0, 256, 20);
+    ctx.fillRect(0, 236, 256, 20);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(0, 22, 256, 5);
+    ctx.fillRect(0, 229, 256, 5);
+
+    // Double dashed yellow center line (2-lane modern road)
+    ctx.fillStyle = '#FACC15';
+    for (let x = 8; x < 256; x += 48) {
+      ctx.fillRect(x, 123, 28, 10);
+    }
+  } else {
+    // Vertical two-lane road
+    ctx.fillStyle = '#CBD5E1';
+    ctx.fillRect(0, 0, 20, 256);
+    ctx.fillRect(236, 0, 20, 256);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(22, 0, 5, 256);
+    ctx.fillRect(229, 0, 5, 256);
+
+    ctx.fillStyle = '#FACC15';
+    for (let y = 8; y < 256; y += 48) {
+      ctx.fillRect(123, y, 10, 28);
+    }
+  }
+
+  return configureColorTexture(
+    new THREE.CanvasTexture(c),
+    maxAnisotropy,
+    horizontal ? 6 : 1,
+    horizontal ? 1 : 6,
+  );
+}
+
+export function createFarmSoilTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const [c, ctx] = createCanvas(128, 128);
+  ctx.fillStyle = '#7C4A22';
+  ctx.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 128; y += 16) {
+    ctx.fillStyle = '#633817';
+    ctx.fillRect(0, y, 128, 6);
+    ctx.fillStyle = '#8F572B';
+    ctx.fillRect(0, y + 8, 128, 4);
+  }
+  return configureColorTexture(new THREE.CanvasTexture(c), maxAnisotropy, 4, 4);
+}
+
+export function createCitadelTileTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const [c, ctx] = createCanvas(128, 128);
+  ctx.fillStyle = '#E2E8F0';
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillStyle = '#CBD5E1';
+  ctx.fillRect(4, 4, 56, 56);
+  ctx.fillRect(68, 68, 56, 56);
+  ctx.strokeStyle = '#38BDF8';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(2, 2, 124, 124);
+  ctx.fillStyle = '#FACC15';
+  ctx.fillRect(60, 60, 8, 8);
+  return configureColorTexture(new THREE.CanvasTexture(c), maxAnisotropy, 20, 16);
+}
+
+export function createSkyGradientTexture(
+  zenithHex: string,
+  midHex: string,
+  horizonHex: string,
+  sunGlowHex: string,
+): THREE.CanvasTexture {
+  const [c, ctx] = createCanvas(64, 256);
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0.0, zenithHex);
+  grad.addColorStop(0.42, midHex);
+  grad.addColorStop(0.62, horizonHex);
+  grad.addColorStop(0.75, sunGlowHex);
+  grad.addColorStop(1.0, horizonHex);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 256);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 export function createWoodPlankTexture(
@@ -276,28 +389,98 @@ export function createSignTexture(
   return configureColorTexture(new THREE.CanvasTexture(c), maxAnisotropy);
 }
 
+export type Label3DKind =
+  | 'player'
+  | 'until'
+  | 'npc'
+  | 'animal'
+  | 'vehicle'
+  | 'pickup'
+  | 'pier'
+  | 'landmark'
+  | 'furniture'
+  | 'mission';
+
+export interface Label3DOptions {
+  kind?: Label3DKind;
+  showRadius?: number;
+  screenSize?: number;
+  hiddenByDefault?: boolean;
+  ownerId?: string;
+  borderColor?: string;
+}
+
+export interface Label3DMeta {
+  kind: Label3DKind;
+  aspect: number;
+  screenSize: number;
+  showRadius: number;
+  hiddenByDefault: boolean;
+  ownerId: string | null;
+}
+
+const DEFAULT_SHOW_RADIUS: Record<Label3DKind, number> = {
+  player: Infinity,
+  until: 0,
+  npc: 14.5,
+  animal: 7.4,
+  vehicle: 7.4,
+  pickup: 7.8,
+  pier: 8.6,
+  landmark: 15.0,
+  furniture: 6.4,
+  mission: Infinity,
+};
+
+const DEFAULT_SCREEN_SIZE: Record<Label3DKind, number> = {
+  player: 0.030,
+  until: 0.024,
+  npc: 0.032,
+  animal: 0.028,
+  vehicle: 0.029,
+  pickup: 0.028,
+  pier: 0.028,
+  landmark: 0.032,
+  furniture: 0.028,
+  mission: 0.041,
+};
+
 export function createNameplateSprite(
   text: string,
   textColor = '#E2E8F0',
-  bgColor = 'rgba(15, 23, 42, 0.86)',
-  scaleX = 2.4,
+  bgColor = 'rgba(15, 23, 42, 0.88)',
+  scaleX = 2.0,
+  options: Label3DOptions = {},
 ): THREE.Sprite {
-  const [c, ctx] = createCanvas(256, 64);
-  ctx.clearRect(0, 0, 256, 64);
+  const kind: Label3DKind = options.kind ?? 'landmark';
+  const fontSpec = '800 22px "Plus Jakarta Sans", Arial, sans-serif';
+
+  // Measure tight pill width so short words ("Duck", "Cat") stay sleek and compact
+  const [measureC, measureCtx] = createCanvas(32, 32);
+  measureCtx.font = fontSpec;
+  const textW = Math.ceil(measureCtx.measureText(text).width);
+  void measureC;
+
+  const padX = 22;
+  const canvasH = 52;
+  const canvasW = Math.max(108, Math.min(420, textW + padX * 2));
+  const [c, ctx] = createCanvas(canvasW, canvasH);
+  ctx.clearRect(0, 0, canvasW, canvasH);
 
   ctx.fillStyle = bgColor;
   ctx.beginPath();
-  ctx.roundRect(8, 10, 240, 44, 18);
+  ctx.roundRect(4, 6, canvasW - 8, canvasH - 12, 20);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
-  ctx.lineWidth = 3;
+
+  ctx.strokeStyle = options.borderColor ?? 'rgba(255, 255, 255, 0.24)';
+  ctx.lineWidth = 2.5;
   ctx.stroke();
 
   ctx.fillStyle = textColor;
-  ctx.font = '800 24px "Plus Jakarta Sans", Arial, sans-serif';
+  ctx.font = fontSpec;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 128, 33);
+  ctx.fillText(text, canvasW / 2, canvasH / 2 + 1);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -306,12 +489,208 @@ export function createNameplateSprite(
   const mat = new THREE.SpriteMaterial({
     map: tex,
     transparent: true,
+    opacity: 1,
     depthTest: true,
     depthWrite: false,
   });
+
+  const aspect = canvasW / canvasH;
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(scaleX, scaleX * 0.25, 1);
+  const initH = Math.max(0.32, scaleX / Math.max(1.8, aspect));
+  sprite.scale.set(initH * aspect, initH, 1);
+
+  const hiddenByDefault = options.hiddenByDefault ?? kind === 'until';
+  if (hiddenByDefault) {
+    sprite.visible = false;
+  }
+
+  const meta: Label3DMeta = {
+    kind,
+    aspect,
+    screenSize: options.screenSize ?? DEFAULT_SCREEN_SIZE[kind],
+    showRadius: options.showRadius ?? DEFAULT_SHOW_RADIUS[kind],
+    hiddenByDefault,
+    ownerId: options.ownerId ?? null,
+  };
+  sprite.userData.labelMeta = meta;
   return sprite;
+}
+
+/** High-contrast golden-framed "[MISI] Nama Target" badge texture for active mission beacons */
+export function createMissionBadgeTexture(targetName: string): {
+  texture: THREE.CanvasTexture;
+  aspect: number;
+} {
+  const tagText = 'MISI';
+  const nameText = targetName;
+  const tagFont = '900 18px "Plus Jakarta Sans", Arial, sans-serif';
+  const nameFont = '800 22px "Plus Jakarta Sans", Arial, sans-serif';
+
+  const [, mCtx] = createCanvas(32, 32);
+  mCtx.font = tagFont;
+  const tagW = Math.ceil(mCtx.measureText(tagText).width) + 18;
+  mCtx.font = nameFont;
+  const nameW = Math.ceil(mCtx.measureText(nameText).width);
+
+  const canvasH = 60;
+  const canvasW = Math.max(190, Math.min(480, 20 + tagW + 12 + nameW + 24));
+  const [c, ctx] = createCanvas(canvasW, canvasH);
+  ctx.clearRect(0, 0, canvasW, canvasH);
+
+  // Outer golden glow border + dark high-contrast slate interior
+  const bgGrad = ctx.createLinearGradient(0, 6, 0, canvasH - 6);
+  bgGrad.addColorStop(0, 'rgba(30, 27, 75, 0.96)');
+  bgGrad.addColorStop(1, 'rgba(15, 23, 42, 0.96)');
+  ctx.fillStyle = bgGrad;
+  ctx.beginPath();
+  ctx.roundRect(5, 6, canvasW - 10, canvasH - 12, 24);
+  ctx.fill();
+
+  const goldGrad = ctx.createLinearGradient(0, 6, canvasW, canvasH - 6);
+  goldGrad.addColorStop(0, '#FEF08A');
+  goldGrad.addColorStop(0.5, '#FACC15');
+  goldGrad.addColorStop(1, '#F59E0B');
+  ctx.strokeStyle = goldGrad;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  // Golden "[MISI]" inner pill
+  const pillX = 14;
+  const pillY = 14;
+  const pillH = canvasH - 28;
+  ctx.fillStyle = '#FACC15';
+  ctx.beginPath();
+  ctx.roundRect(pillX, pillY, tagW, pillH, 14);
+  ctx.fill();
+
+  ctx.fillStyle = '#0F172A';
+  ctx.font = tagFont;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(tagText, pillX + tagW / 2, canvasH / 2 + 1);
+
+  // Target Name in luminous warm gold-white
+  ctx.fillStyle = '#FEF9C3';
+  ctx.font = nameFont;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(nameText, pillX + tagW + 10, canvasH / 2 + 1);
+
+  const texture = new THREE.CanvasTexture(c);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+
+  return { texture, aspect: canvasW / canvasH };
+}
+
+// Reusable scratch vector for zero-allocation per-frame 3D label updates
+const _labelWorldPos = new THREE.Vector3();
+
+function visitLabelObject(
+  obj: THREE.Object3D,
+  camera: THREE.PerspectiveCamera,
+  fovTanHalf2: number,
+  playerWx: number,
+  playerWz: number,
+  activeMissionOwnerId: string | null,
+  dialogOpen: boolean,
+): void {
+  const meta = obj.userData?.labelMeta as Label3DMeta | undefined;
+  if (meta && (obj as THREE.Sprite).isSprite) {
+    const sprite = obj as THREE.Sprite;
+    const mat = sprite.material as THREE.SpriteMaterial;
+
+    // Always hide Until label during normal exploration, or hide regular nameplate if active [MISI] beacon owns this target
+    if (
+      meta.hiddenByDefault ||
+      (dialogOpen && meta.kind !== 'mission') ||
+      (meta.ownerId && activeMissionOwnerId && meta.ownerId === activeMissionOwnerId)
+    ) {
+      sprite.visible = false;
+      return;
+    }
+
+    sprite.getWorldPosition(_labelWorldPos);
+
+    // Distance culling relative to Kenzo so animals, piers, vehicles & furniture don't clutter or overlap
+    if (Number.isFinite(meta.showRadius)) {
+      const dx = _labelWorldPos.x - playerWx;
+      const dz = _labelWorldPos.z - playerWz;
+      const distSq = dx * dx + dz * dz;
+      const maxR = meta.showRadius;
+      if (distSq > maxR * maxR) {
+        sprite.visible = false;
+        return;
+      }
+      const dist = Math.sqrt(distSq);
+      const fadeStart = maxR * 0.72;
+      const alpha =
+        dist <= fadeStart ? 1 : Math.max(0, 1 - (dist - fadeStart) / (maxR - fadeStart));
+      if (alpha <= 0.04) {
+        sprite.visible = false;
+        return;
+      }
+      mat.opacity = alpha;
+    } else {
+      mat.opacity = 1;
+    }
+
+    sprite.visible = true;
+
+    // Lock sprite height to a compact constant screen-height fraction regardless of camera zoom!
+    const camDist = Math.max(2.0, camera.position.distanceTo(_labelWorldPos));
+    const visibleHeightAtDist = camDist * fovTanHalf2;
+    const rawWorldH = visibleHeightAtDist * meta.screenSize;
+    const minH = meta.kind === 'mission' ? 0.30 : 0.21;
+    const maxH = meta.kind === 'mission' ? 0.92 : 0.62;
+    const clampedH = Math.max(minH, Math.min(maxH, rawWorldH));
+    sprite.scale.set(clampedH * meta.aspect, clampedH, 1);
+    return;
+  }
+
+  // Skip invisible subtrees (e.g. inactive interiors or inactive biomes) for speed
+  if (!obj.visible) return;
+  const children = obj.children;
+  for (let i = 0; i < children.length; i++) {
+    visitLabelObject(
+      children[i],
+      camera,
+      fovTanHalf2,
+      playerWx,
+      playerWz,
+      activeMissionOwnerId,
+      dialogOpen,
+    );
+  }
+}
+
+/**
+ * Updates all 3D nameplates in the active scene:
+ * - Keeps screen-space pill size compact & locked during Zoom In / Zoom Out
+ * - Applies proximity fade/culling so distant animals, vehicles, piers & items never overlap
+ * - Hides Until label during exploration and hides duplicate regular tags under the active [MISI] beacon
+ */
+export function updateAll3DLabels(
+  scene: THREE.Scene,
+  camera: THREE.PerspectiveCamera,
+  playerWx: number,
+  playerWz: number,
+  activeMissionOwnerId: string | null,
+  dialogOpen: boolean,
+): void {
+  const fovTanHalf2 = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+  const children = scene.children;
+  for (let i = 0; i < children.length; i++) {
+    visitLabelObject(
+      children[i],
+      camera,
+      fovTanHalf2,
+      playerWx,
+      playerWz,
+      activeMissionOwnerId,
+      dialogOpen,
+    );
+  }
 }
 
 export function createContactShadowTexture(): THREE.CanvasTexture {

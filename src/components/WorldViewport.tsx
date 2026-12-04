@@ -11,6 +11,7 @@ import {
   PawPrint,
   RotateCcw,
   Ship,
+  Sparkles,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -28,6 +29,18 @@ import {
   WORLD_ITEM_SPAWNS,
 } from '../data/world';
 import {
+  applyRegionAtmosphere,
+  createGlobalAtmosphere,
+  syncAtmosphereToPlayer,
+} from '../three/atmosphere';
+import { updateBiomeAnimations } from '../three/biomes';
+import {
+  createGlobalMissionBeacon,
+  isTargetMissionAction,
+  resolveActiveMissionTarget,
+  updateGlobalMissionBeacon,
+} from '../three/missionBeacon';
+import {
   AnimalRig,
   createAnimalModel,
   createKenzoModel,
@@ -39,14 +52,15 @@ import {
   UntilRig,
   VehicleRig,
 } from '../three/models';
-import { createContactShadowTexture } from '../three/textures';
+import { getWalkableGroundY, isInsideOrganicIsland } from '../three/terrain';
+import { createContactShadowTexture, updateAll3DLabels } from '../three/textures';
 import {
+  applyOutsideRegionTheme,
   buildInteriorRoom,
   buildOutsideWorld,
   gameToWorld,
   InteriorWorldRefs,
   OutsideWorldRefs,
-  WORLD_SCALE,
 } from '../three/worldBuilder';
 import {
   AnimalEntity,
@@ -61,6 +75,7 @@ import {
   VehicleId,
   WORLD_H,
   WORLD_W,
+  WorldRegionId,
   ZoneId,
 } from '../types/game';
 import { AudioMgr } from '../utils/audio';
@@ -253,8 +268,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       walkPhase: number;
       facing: FacingDirection;
     }>({
-      x: Math.max(40, state.playerX - 42),
-      y: Math.max(50, state.playerY - 10),
+      x: state.currentZone === 'outside' ? state.playerX - 42 : Math.max(40, state.playerX - 42),
+      y: state.currentZone === 'outside' ? state.playerY - 10 : Math.max(50, state.playerY - 10),
       yaw: 0,
       walkPhase: 0,
       facing: 'down',
@@ -358,8 +373,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         playerRef.current.facing = facing;
         playerRef.current.yaw = facingToYaw(facing);
       }
-      untilBotRef.current.x = Math.max(40, x - 36);
-      untilBotRef.current.y = Math.max(70, y - 6);
+      untilBotRef.current.x = stateRef.current.currentZone === 'outside' ? x - 36 : Math.max(40, x - 36);
+      untilBotRef.current.y = stateRef.current.currentZone === 'outside' ? y - 6 : Math.max(70, y - 6);
       untilBotRef.current.walkPhase = 0;
       untilBotRef.current.yaw = playerRef.current.yaw;
       lastSavedPosRef.current = { x: Math.round(x), y: Math.round(y) };
@@ -406,7 +421,14 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           wy = 1.4;
         }
         const wp = gameToWorld(gx, gy, zone);
-        pendingBurstsRef.current.push({ wx: wp.x, wy, wz: wp.z, color, count: Math.min(count, 28) });
+        const groundOffset = zone === 'outside' ? getWalkableGroundY(wp.x, wp.z, false) : 0;
+        pendingBurstsRef.current.push({
+          wx: wp.x,
+          wy: wy + groundOffset,
+          wz: wp.z,
+          color,
+          count: Math.min(count, 28),
+        });
       },
       resetJoystick,
       getPlayerPosition() {
@@ -483,7 +505,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
+      renderer.toneMappingExposure = 1.0;
       renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
       renderer.shadowMap.enabled = !isSoftwareGl;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -497,17 +519,11 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
       // Scene & PBR Environment
       const scene = new THREE.Scene();
-      const outsideSkyColor = new THREE.Color('#38BDF8');
-      const interiorBgColor = new THREE.Color('#0F172A');
-      const outsideFog = new THREE.Fog('#7DD3FC', 48, 170);
-      const interiorFog = new THREE.Fog('#0F172A', 30, 82);
-      scene.background = outsideSkyColor;
-      scene.fog = outsideFog;
 
       const pmremGenerator = new THREE.PMREMGenerator(renderer);
       const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
       scene.environment = envRT.texture;
-      scene.environmentIntensity = 0.65;
+      scene.environmentIntensity = 0.48;
       pmremGenerator.dispose();
 
       // Perspective Camera
@@ -515,32 +531,11 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         52,
         Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
         0.2,
-        340,
+        360,
       );
 
-      // Lighting Rig (Directional Sun + Sky/Grass Hemisphere + Soft Ambient)
-      const hemiLight = new THREE.HemisphereLight('#BAE6FD', '#166534', 0.85);
-      scene.add(hemiLight);
-
-      const ambientLight = new THREE.AmbientLight('#FFFFFF', 0.3);
-      scene.add(ambientLight);
-
-      const sunLight = new THREE.DirectionalLight('#FFF7ED', 1.65);
-      sunLight.position.set(16, 28, 18);
-      sunLight.castShadow = !isSoftwareGl;
-      if (!isSoftwareGl) {
-        sunLight.shadow.mapSize.set(1024, 1024);
-        sunLight.shadow.camera.left = -22;
-        sunLight.shadow.camera.right = 22;
-        sunLight.shadow.camera.top = 22;
-        sunLight.shadow.camera.bottom = -22;
-        sunLight.shadow.camera.near = 2;
-        sunLight.shadow.camera.far = 75;
-        sunLight.shadow.bias = -0.0005;
-        sunLight.shadow.normalBias = 0.02;
-      }
-      scene.add(sunLight);
-      scene.add(sunLight.target);
+      // Unified Global Lighting & Sky Atmosphere Engine (shared across all 4 Rank Regions)
+      const atmo = createGlobalAtmosphere(scene, isSoftwareGl);
 
       // Build Outside 3D World + All 3 Enterable Interior Rooms
       const outsideWorld: OutsideWorldRefs = buildOutsideWorld(maxAnisotropy);
@@ -631,6 +626,10 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       waypointArrow.position.set(0, 0.35, 1.85);
       waypointGroup.add(waypointArrow);
       scene.add(waypointGroup);
+
+      // Global 3D Active Mission Target Beacon (rotating golden "!" + pulsing ground ring + "[MISI]" badge)
+      const missionBeacon = createGlobalMissionBeacon();
+      scene.add(missionBeacon.root);
 
       // 3D Particle System
       const particleGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
@@ -727,11 +726,11 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
         if (st.ridingVehicle === 'boat') {
           const inRiverX = nx >= RIVER.x + 14 && nx <= RIVER.x + RIVER.w - 14;
-          const inRiverY = ny >= 55 && ny <= WORLD_H - 45;
+          const inRiverY = ny >= -380 && ny <= WORLD_H + 380;
           return !(inRiverX && inRiverY);
         }
 
-        if (nx < 35 || nx > WORLD_W - 35 || ny < 45 || ny > WORLD_H - 35) return true;
+        if (!isInsideOrganicIsland(nx, ny)) return true;
 
         for (const b of BUILDINGS) {
           if (nx > b.x - 14 && nx < b.x + b.w + 14 && ny > b.y - 8 && ny < b.y + b.h + 4) {
@@ -741,7 +740,10 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
         if (nx > RIVER.x - 10 && nx < RIVER.x + RIVER.w + 10) {
           const onBridgeY = ny > BRIDGE.y + 12 && ny < BRIDGE.y + BRIDGE.h - 12;
-          if (!onBridgeY || !st.bridgeRepaired) {
+          const onCitadelLightBridge =
+            st.currentRegion === 'sky_citadel' &&
+            (Math.abs(ny - 230) < 28 || Math.abs(ny - 910) < 28);
+          if (!onCitadelLightBridge && (!onBridgeY || !st.bridgeRepaired)) {
             return true;
           }
         }
@@ -789,6 +791,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       };
 
       let activeZoneRendered: ZoneId | null = null;
+      let activeRegionRendered: WorldRegionId | null = null;
 
       const tick = () => {
         if (disposed) return;
@@ -809,15 +812,16 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         syncKenzoRig();
         syncUntilRig();
 
-        // Switch 3D Zone visibility & atmosphere
-        if (activeZoneRendered !== st.currentZone) {
+        // Sync Global Lighting, Sky Atmosphere, 4-Biome Landmarks & Zone visibility
+        if (activeZoneRendered !== st.currentZone || activeRegionRendered !== st.currentRegion) {
           activeZoneRendered = st.currentZone;
+          activeRegionRendered = st.currentRegion;
           outsideWorld.group.visible = st.currentZone === 'outside';
           interiorWorlds.house.group.visible = st.currentZone === 'house';
           interiorWorlds.school.group.visible = st.currentZone === 'school';
           interiorWorlds.market.group.visible = st.currentZone === 'market';
-          scene.background = st.currentZone === 'outside' ? outsideSkyColor : interiorBgColor;
-          scene.fog = st.currentZone === 'outside' ? outsideFog : interiorFog;
+          applyRegionAtmosphere(scene, atmo, st.currentRegion, st.currentZone === 'outside');
+          applyOutsideRegionTheme(outsideWorld, st.currentRegion);
         }
 
         // Flush any queued 3D particle bursts from imperative API
@@ -926,12 +930,16 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               player.stepTimer = 0;
               AudioMgr.playSFX('step');
               const wp = gameToWorld(player.x, player.y, st.currentZone);
+              const stepGroundY =
+                st.currentZone === 'outside'
+                  ? getWalkableGroundY(wp.x, wp.z, st.ridingVehicle === 'boat')
+                  : 0;
               if (st.ridingVehicle === 'boat') {
-                spawnParticles3D(wp.x, 0.05, wp.z, '#E0F2FE', 3);
+                spawnParticles3D(wp.x, stepGroundY + 0.22, wp.z, '#E0F2FE', 3);
               } else if (st.equippedLoadout.shoes === 'shoes_rocket' || st.ridingVehicle === 'scooter') {
                 spawnParticles3D(
                   wp.x,
-                  0.22,
+                  stepGroundY + 0.22,
                   wp.z,
                   st.ridingVehicle === 'scooter' ? '#22D3EE' : Math.random() > 0.5 ? '#38BDF8' : '#FACC15',
                   2,
@@ -1201,18 +1209,41 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             }
           }
 
+          const activeTargetForProximity = resolveActiveMissionTarget(st, missionNPC, animals);
+          if (nearest) {
+            nearest.isMissionAction = isTargetMissionAction(nearest, activeTargetForProximity, st);
+          }
+
           highlightedFurnitureRef.current = highlightFurnId;
           const prev = currentTargetRef.current;
-          if (prev?.type !== nearest?.type || prev?.label !== nearest?.label) {
+          if (
+            prev?.type !== nearest?.type ||
+            prev?.label !== nearest?.label ||
+            prev?.isMissionAction !== nearest?.isMissionAction
+          ) {
             currentTargetRef.current = nearest;
             setInteractTarget(nearest);
           }
         }
 
+        // Resolve Global Active Mission Target for 3D Beacon, Waypoint Arrow & 3D Nameplate deduplication
+        const activeMissionTarget = resolveActiveMissionTarget(st, missionNPC, animals);
+        updateGlobalMissionBeacon(
+          missionBeacon,
+          activeMissionTarget,
+          st.currentZone,
+          timeSec,
+          dialogOpenRef.current,
+        );
+
         // ==================== SYNC 3D TRANSFORMS & ANIMATIONS ====================
         const playerWorldPos = gameToWorld(player.x, player.y, st.currentZone);
-        const boatYOffset = st.ridingVehicle === 'boat' ? -0.22 + Math.sin(timeSec * 3.2) * 0.05 : 0;
-        kenzoHolder.position.set(playerWorldPos.x, boatYOffset, playerWorldPos.z);
+        const playerGroundY =
+          st.currentZone === 'outside'
+            ? getWalkableGroundY(playerWorldPos.x, playerWorldPos.z, st.ridingVehicle === 'boat')
+            : 0;
+        const boatWave = st.ridingVehicle === 'boat' ? Math.sin(timeSec * 3.2) * 0.05 : 0;
+        kenzoHolder.position.set(playerWorldPos.x, playerGroundY + boatWave, playerWorldPos.z);
         kenzoHolder.rotation.y = player.yaw;
         kenzoShadowDisc.visible = st.ridingVehicle !== 'boat';
 
@@ -1264,10 +1295,14 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           }
         }
 
-        // Until 3D Position & Floating Animation
+        // Until 3D Position & Floating Animation (smoothly following organic hill contours)
         const untilWorldPos = gameToWorld(untilBot.x, untilBot.y, st.currentZone);
+        const untilGroundY =
+          st.currentZone === 'outside'
+            ? getWalkableGroundY(untilWorldPos.x, untilWorldPos.z, false)
+            : 0;
         const untilHoverY = 0.18 + Math.sin(timeSec * 4.2) * 0.14;
-        untilHolder.position.set(untilWorldPos.x, untilHoverY, untilWorldPos.z);
+        untilHolder.position.set(untilWorldPos.x, untilGroundY + untilHoverY, untilWorldPos.z);
         untilHolder.rotation.y = untilBot.yaw;
         if (untilRig) {
           if (untilRig.leftWing && untilRig.rightWing) {
@@ -1289,9 +1324,12 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             outsideWorld.bridgeBeaconMat.emissiveIntensity = pulse;
           }
 
-          // Water subtle shimmer
-          outsideWorld.waterMesh.position.y = -0.18 + Math.sin(timeSec * 2.2) * 0.025;
-          outsideWorld.oceanMesh.position.y = -0.65 + Math.sin(timeSec * 1.4) * 0.03;
+          // Water & Ocean / Cloud Sea subtle motion
+          outsideWorld.waterMesh.position.y = -0.22 + Math.sin(timeSec * 2.2) * 0.025;
+          outsideWorld.oceanMesh.position.y = -0.95 + Math.sin(timeSec * 1.4) * 0.04;
+
+          // Region-specific 3D Landmark Animations (Windmill, Traffic Lights, Fountain, Citadel Halo)
+          updateBiomeAnimations(outsideWorld.biomes.animated, st.currentRegion, timeSec, dt);
 
           // Treasure chest lid open/closed
           const targetLidRot = st.chestOpened ? -1.45 : 0;
@@ -1319,7 +1357,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             const rig = roamingBotRigs[idx];
             if (!rig) return;
             const bp = gameToWorld(bot.x, bot.y, 'outside');
-            rig.root.position.set(bp.x, 0, bp.z);
+            const by = getWalkableGroundY(bp.x, bp.z, false);
+            rig.root.position.set(bp.x, by, bp.z);
             rig.root.rotation.y = bot.yaw;
             const legSwing = bot.isMoving ? Math.sin(bot.walkPhase) * 0.45 : 0;
             rig.leftLeg.rotation.x = legSwing;
@@ -1332,7 +1371,10 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             rig.root.visible = st.ridingVehicle !== vId;
             if (!rig.root.visible) return;
             const vp = gameToWorld(st.vehiclePositions[vId].x, st.vehiclePositions[vId].y, 'outside');
-            const yPos = vId === 'boat' ? -0.2 + Math.sin(timeSec * 2.8) * 0.05 : 0;
+            const yPos =
+              vId === 'boat'
+                ? -0.2 + Math.sin(timeSec * 2.8) * 0.05
+                : getWalkableGroundY(vp.x, vp.z, false);
             rig.root.position.set(vp.x, yPos, vp.z);
           });
 
@@ -1341,7 +1383,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             const rig = animalRigs[idx];
             if (!rig) return;
             const ap = gameToWorld(animal.x, animal.y, 'outside');
-            rig.root.position.set(ap.x, 0, ap.z);
+            const ay = getWalkableGroundY(ap.x, ap.z, false);
+            rig.root.position.set(ap.x, ay, ap.z);
             rig.root.rotation.y = animal.yaw;
             const hop = animal.isMoving ? Math.abs(Math.sin(animal.walkPhase)) * 0.08 : 0;
             rig.bodyGroup.position.y = hop;
@@ -1360,16 +1403,48 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             }
           });
 
-          // Golden Waypoint Arrow toward Officer Bob
-          const distToBob = Math.hypot(missionNPC.x - player.x, missionNPC.y - player.y);
-          waypointGroup.visible = distToBob > 115 && !dialogOpenRef.current;
+          // Golden Waypoint Arrow toward Active Mission Target (Officer Bob, Mission Door, Item, Vehicle or Animal)
+          const wayTargetX =
+            activeMissionTarget && activeMissionTarget.zone === 'outside'
+              ? activeMissionTarget.x
+              : missionNPC.x;
+          const wayTargetY =
+            activeMissionTarget && activeMissionTarget.zone === 'outside'
+              ? activeMissionTarget.y
+              : missionNPC.y;
+          const distToTarget = Math.hypot(wayTargetX - player.x, wayTargetY - player.y);
+          waypointGroup.visible =
+            Boolean(activeMissionTarget && activeMissionTarget.zone === 'outside') &&
+            distToTarget > 115 &&
+            !dialogOpenRef.current;
           if (waypointGroup.visible) {
-            waypointGroup.position.set(playerWorldPos.x, 0.25 + Math.sin(timeSec * 5) * 0.08, playerWorldPos.z);
-            waypointGroup.rotation.y = Math.atan2(missionNPC.x - player.x, missionNPC.y - player.y);
+            waypointGroup.position.set(
+              playerWorldPos.x,
+              playerGroundY + 0.25 + Math.sin(timeSec * 5) * 0.08,
+              playerWorldPos.z,
+            );
+            waypointGroup.rotation.y = Math.atan2(wayTargetX - player.x, wayTargetY - player.y);
           }
         } else {
-          // Interior animations (furniture highlight ring, indoor pickups, indoor NPC bob)
-          waypointGroup.visible = false;
+          // Interior animations (furniture highlight ring, indoor pickups, indoor waypoint arrow)
+          const hasIndoorTarget = Boolean(
+            activeMissionTarget && activeMissionTarget.zone === st.currentZone,
+          );
+          const indoorDist = hasIndoorTarget
+            ? Math.hypot(activeMissionTarget!.x - player.x, activeMissionTarget!.y - player.y)
+            : 0;
+          waypointGroup.visible = hasIndoorTarget && indoorDist > 95 && !dialogOpenRef.current;
+          if (waypointGroup.visible && activeMissionTarget) {
+            waypointGroup.position.set(
+              playerWorldPos.x,
+              0.25 + Math.sin(timeSec * 5) * 0.08,
+              playerWorldPos.z,
+            );
+            waypointGroup.rotation.y = Math.atan2(
+              activeMissionTarget.x - player.x,
+              activeMissionTarget.y - player.y,
+            );
+          }
           const iWorld = interiorWorlds[st.currentZone];
           iWorld.pickups.forEach((pv) => {
             pv.group.visible = pv.itemId !== st.heldItem;
@@ -1415,27 +1490,40 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           (p.mesh.material as THREE.MeshBasicMaterial).opacity = ratio;
         }
 
-        // Keep directional sun shadow frustum centered on Kenzo
-        sunLight.position.set(playerWorldPos.x + 15, 28, playerWorldPos.z + 16);
-        sunLight.target.position.set(playerWorldPos.x, 0, playerWorldPos.z);
-        sunLight.target.updateMatrixWorld();
+        // Keep directional sun shadow frustum, sky dome & afternoon sun disc aligned with Kenzo
+        syncAtmosphereToPlayer(atmo, playerWorldPos.x, playerWorldPos.z, st.currentZone === 'outside');
 
-        // Update 3D Third-Person Orbit Follow Camera
+        // Update 3D Third-Person Orbit Follow Camera (tracks Kenzo smoothly up/down organic hills)
         const targetY = dialogOpenRef.current ? 0.9 : 1.55;
-        _lookTarget.set(playerWorldPos.x, targetY, playerWorldPos.z);
+        _lookTarget.set(playerWorldPos.x, playerGroundY + targetY, playerWorldPos.z);
         const horizDist = camCtrl.dist * Math.cos(camCtrl.pitch);
         const vertDist = camCtrl.dist * Math.sin(camCtrl.pitch);
         _desiredCamPos.set(
           _lookTarget.x + Math.sin(camCtrl.yaw) * horizDist,
-          Math.max(1.2, _lookTarget.y + vertDist),
+          Math.max(playerGroundY + 1.2, _lookTarget.y + vertDist),
           _lookTarget.z + Math.cos(camCtrl.yaw) * horizDist,
         );
         camera.position.lerp(_desiredCamPos, Math.min(1, dt * 11));
         camera.lookAt(_lookTarget);
+        camera.updateMatrixWorld();
+
+        // Update ALL 3D nameplates: zoom-locked compact screen scale, proximity fade, hide Until & deduplicate [MISI] target
+        const activeMissionOwnerId =
+          activeMissionTarget && activeMissionTarget.zone === st.currentZone
+            ? activeMissionTarget.ownerId
+            : null;
+        updateAll3DLabels(
+          scene,
+          camera,
+          playerWorldPos.x,
+          playerWorldPos.z,
+          activeMissionOwnerId,
+          dialogOpenRef.current,
+        );
 
         renderer.render(scene, camera);
 
-        // Update Top-Right 2D Minimap (preserved intact)
+        // Update Top-Right 2D Minimap (organic island + region palette)
         if (minimapRef.current) {
           const mCtx = minimapRef.current.getContext('2d');
           if (mCtx) {
@@ -1446,6 +1534,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               missionNPC,
               roamingBots,
               st.bridgeRepaired,
+              st.currentRegion,
             );
           }
         }
@@ -1468,6 +1557,9 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         particleGeo.dispose();
         shadowTex.dispose();
         shadowDiscMat.dispose();
+        missionBeacon.dispose();
+        Object.values(outsideWorld.islandTextures).forEach((t) => t.dispose());
+        atmo.dispose();
         envRT.dispose();
         disposeObject3D(scene);
         renderer.dispose();
@@ -1692,16 +1784,32 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               </button>
             )}
 
-            {interactTarget && (
-              <button
-                type="button"
-                onClick={() => onInteract(interactTarget)}
-                className="animate-pulse-pop inline-flex cursor-pointer items-center gap-2 rounded-2xl border-2 border-yellow-200 bg-gradient-to-b from-amber-500 to-orange-600 px-5 py-3.5 text-sm font-extrabold text-white shadow-[0_5px_0_#9a3412,0_10px_24px_rgba(234,88,12,0.45)] active:scale-95"
-              >
-                {renderActionIcon(interactTarget)}
-                <span>{interactTarget.label}</span>
-              </button>
-            )}
+            {interactTarget &&
+              (interactTarget.isMissionAction ? (
+                <button
+                  type="button"
+                  onClick={() => onInteract(interactTarget)}
+                  className="animate-pulse-pop relative inline-flex cursor-pointer flex-col items-start gap-0.5 rounded-2xl border-2 border-yellow-100 bg-gradient-to-br from-amber-300 via-yellow-400 to-emerald-400 px-5 py-3 text-slate-950 shadow-[0_5px_0_#047857,0_0_26px_rgba(250,204,21,0.7)] transition-transform active:scale-95"
+                >
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-950/90 px-2 py-0.5 text-[9.5px] font-black tracking-wider text-amber-300 uppercase">
+                    <Sparkles className="h-2.5 w-2.5 text-amber-300" />
+                    MISI UTAMA
+                  </span>
+                  <span className="inline-flex items-center gap-2 text-sm font-black tracking-tight text-slate-950">
+                    {renderActionIcon(interactTarget)}
+                    <span>{interactTarget.label}</span>
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onInteract(interactTarget)}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-slate-400/70 bg-slate-800/94 px-4 py-3 text-sm font-bold text-slate-100 shadow-[0_4px_0_#0f172a,0_8px_18px_rgba(15,23,42,0.45)] transition-colors hover:bg-slate-700/95 active:scale-95"
+                >
+                  <span className="text-sky-300">{renderActionIcon(interactTarget)}</span>
+                  <span>{interactTarget.label}</span>
+                </button>
+              ))}
           </div>
         )}
       </div>

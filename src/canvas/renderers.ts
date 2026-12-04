@@ -14,8 +14,15 @@ import {
   VehiclePositions,
   WORLD_H,
   WORLD_W,
+  WorldRegionId,
   ZoneId,
 } from '../types/game';
+import {
+  getOrganicCoastFactor,
+  ISLAND_RX,
+  ISLAND_RZ,
+  WORLD_SCALE,
+} from '../three/terrain';
 import {
   BUILDINGS,
   INTERIOR_H,
@@ -139,6 +146,7 @@ export function drawKenzo(
   heldItem: CarryItemId | null = null,
   ridingVehicle: VehicleId | null = null,
   timeSec = 0,
+  waveHand = false,
 ): void {
   ctx.save();
   ctx.translate(x, y);
@@ -582,13 +590,31 @@ export function drawKenzo(
   drawKenzoShoe(ctx, -11, 17 - bob + legSwing * 0.4, 9.5, loadout, false);
   drawKenzoShoe(ctx, 2, 17 - bob - legSwing * 0.4, 9.5, loadout, false);
 
-  // Arms & Sleeves
-  ctx.fillStyle = '#FFCC99';
-  ctx.fillRect(-17, -9 - bob + armSwing * 0.4, 6, 15);
-  ctx.fillRect(11, -9 - bob - armSwing * 0.4, 6, 15);
-  ctx.fillStyle = sleeveColor;
-  ctx.fillRect(-17, -11 - bob + armSwing * 0.4, 6, 7);
-  ctx.fillRect(11, -11 - bob - armSwing * 0.4, 6, 7);
+  // Arms & Sleeves (supports cheerful waving arm animation on the Animated Splash Screen)
+  if (waveHand) {
+    // Raised waving arm (Kenzo's right arm on viewer's left)
+    ctx.save();
+    ctx.translate(-13, -9 - bob);
+    ctx.rotate(-2.45 + Math.sin(timeSec * 8.5) * 0.34);
+    ctx.fillStyle = '#FFCC99';
+    ctx.fillRect(-3, 0, 6, 15);
+    ctx.fillStyle = sleeveColor;
+    ctx.fillRect(-3, -2, 6, 7);
+    ctx.restore();
+
+    // Relaxed other arm
+    ctx.fillStyle = '#FFCC99';
+    ctx.fillRect(11, -9 - bob, 6, 15);
+    ctx.fillStyle = sleeveColor;
+    ctx.fillRect(11, -11 - bob, 6, 7);
+  } else {
+    ctx.fillStyle = '#FFCC99';
+    ctx.fillRect(-17, -9 - bob + armSwing * 0.4, 6, 15);
+    ctx.fillRect(11, -9 - bob - armSwing * 0.4, 6, 15);
+    ctx.fillStyle = sleeveColor;
+    ctx.fillRect(-17, -11 - bob + armSwing * 0.4, 6, 7);
+    ctx.fillRect(11, -11 - bob - armSwing * 0.4, 6, 7);
+  }
 
   // Held Item (drawn in left/front hand) or Golden Hero Blade
   if (loadout.accessory === 'sword' && !heldItem) {
@@ -2044,6 +2070,7 @@ export function renderMinimapScene(
   missionNPC: NPCEntity,
   roamingBots: NPCEntity[],
   bridgeRepaired: boolean,
+  currentRegion: WorldRegionId = 'spawn_island',
 ): void {
   const mw = 96;
   const mh = 96;
@@ -2087,40 +2114,105 @@ export function renderMinimapScene(
     return;
   }
 
-  const sx = mw / WORLD_W;
-  const sy = mh / WORLD_H;
+  // Per-region ocean / shoreline / land palette matching the 3D organic biome
+  const palette: Record<WorldRegionId, { sea: string; rim: string; land: string; water: string }> = {
+    spawn_island: { sea: '#0369A1', rim: '#FDE68A', land: '#22A559', water: '#38BDF8' },
+    emerald_river: { sea: '#0F766E', rim: '#D6B88A', land: '#15803D', water: '#2DD4BF' },
+    metro_town: { sea: '#1E3A8A', rim: '#CBD5E1', land: '#3F8F6B', water: '#38BDF8' },
+    sky_citadel: { sea: '#B45309', rim: '#F8FAFC', land: '#5BB491', water: '#7DD3FC' },
+  };
+  const pal = palette[currentRegion];
 
-  mCtx.fillStyle = '#15803D';
+  // Background Ocean / Cloud Sea
+  mCtx.fillStyle = pal.sea;
   mCtx.fillRect(0, 0, mw, mh);
 
-  mCtx.fillStyle = '#0EA5E9';
-  mCtx.fillRect(RIVER.x * sx, 0, RIVER.w * sx, mh);
+  // World-to-minimap projection covering the full 2.7x expanded organic island
+  const mapScaleX = (mw * 0.45) / (ISLAND_RX * 1.12);
+  const mapScaleZ = (mh * 0.45) / (ISLAND_RZ * 1.12);
+  const toMiniX = (gx: number) => mw / 2 + (gx - WORLD_W / 2) * WORLD_SCALE * mapScaleX;
+  const toMiniY = (gy: number) => mh / 2 + (gy - WORLD_H / 2) * WORLD_SCALE * mapScaleZ;
 
-  mCtx.fillStyle = bridgeRepaired ? '#22C55E' : '#EF4444';
-  mCtx.fillRect(BRIDGE.x * sx, BRIDGE.y * sy, BRIDGE.w * sx, BRIDGE.h * sy);
+  const traceOrganicIsland = (scale: number) => {
+    mCtx.beginPath();
+    const steps = 40;
+    for (let i = 0; i <= steps; i++) {
+      const ang = (i / steps) * Math.PI * 2;
+      const coast = getOrganicCoastFactor(ang) * scale;
+      const mx = mw / 2 + Math.cos(ang) * ISLAND_RX * coast * mapScaleX;
+      const my = mh / 2 + Math.sin(ang) * ISLAND_RZ * coast * mapScaleZ;
+      if (i === 0) mCtx.moveTo(mx, my);
+      else mCtx.lineTo(mx, my);
+    }
+    mCtx.closePath();
+  };
 
+  // Sandy / Highland Coastal Rim
+  traceOrganicIsland(1.06);
+  mCtx.fillStyle = pal.rim;
+  mCtx.fill();
+
+  // Organic Landmass + Clipped River Channel
+  mCtx.save();
+  traceOrganicIsland(0.98);
+  mCtx.fillStyle = pal.land;
+  mCtx.fill();
+  mCtx.clip();
+
+  // River running across the organic island
+  const rx = toMiniX(RIVER.x);
+  const rw = Math.max(3, RIVER.w * WORLD_SCALE * mapScaleX);
+  mCtx.fillStyle = pal.water;
+  mCtx.fillRect(rx, 0, rw, mh);
+
+  // Signal Bridge (and Sky Citadel Light Bridges)
+  mCtx.fillStyle = bridgeRepaired ? '#4ADE80' : '#EF4444';
+  mCtx.fillRect(
+    toMiniX(BRIDGE.x),
+    toMiniY(BRIDGE.y),
+    Math.max(4, BRIDGE.w * WORLD_SCALE * mapScaleX),
+    Math.max(3, BRIDGE.h * WORLD_SCALE * mapScaleZ),
+  );
+  if (currentRegion === 'sky_citadel') {
+    mCtx.fillStyle = '#38BDF8';
+    mCtx.fillRect(rx - 1, toMiniY(230) - 1.5, rw + 2, 3);
+    mCtx.fillRect(rx - 1, toMiniY(910) - 1.5, rw + 2, 3);
+  }
+  mCtx.restore();
+
+  // Core Buildings
   BUILDINGS.forEach((b) => {
     mCtx.fillStyle = b.roofColor;
-    mCtx.fillRect(b.x * sx, b.y * sy, b.w * sx, b.h * sy);
+    mCtx.fillRect(
+      toMiniX(b.x),
+      toMiniY(b.y),
+      Math.max(4, b.w * WORLD_SCALE * mapScaleX),
+      Math.max(3, b.h * WORLD_SCALE * mapScaleZ),
+    );
   });
 
-  mCtx.fillStyle = '#CBD5E1';
+  // Roaming Bots
+  mCtx.fillStyle = '#E2E8F0';
   roamingBots.forEach((b) => {
     mCtx.beginPath();
-    mCtx.arc(b.x * sx, b.y * sy, 2, 0, Math.PI * 2);
+    mCtx.arc(toMiniX(b.x), toMiniY(b.y), 1.6, 0, Math.PI * 2);
     mCtx.fill();
   });
 
+  // Officer Bob (Mission NPC)
   mCtx.fillStyle = '#FACC15';
   mCtx.beginPath();
-  mCtx.arc(missionNPC.x * sx, missionNPC.y * sy, 3.8, 0, Math.PI * 2);
+  mCtx.arc(toMiniX(missionNPC.x), toMiniY(missionNPC.y), 3.2, 0, Math.PI * 2);
   mCtx.fill();
 
+  // Player Marker (clamped gently inside canvas frame)
+  const px = Math.max(4, Math.min(mw - 4, toMiniX(player.x)));
+  const py = Math.max(4, Math.min(mh - 4, toMiniY(player.y)));
   mCtx.fillStyle = '#38BDF8';
   mCtx.strokeStyle = '#FFFFFF';
   mCtx.lineWidth = 1.5;
   mCtx.beginPath();
-  mCtx.arc(player.x * sx, player.y * sy, 4, 0, Math.PI * 2);
+  mCtx.arc(px, py, 3.6, 0, Math.PI * 2);
   mCtx.fill();
   mCtx.stroke();
 }

@@ -4,6 +4,12 @@ export type FacingDirection = 'down' | 'up' | 'left' | 'right';
 
 export type ZoneId = 'outside' | 'house' | 'school' | 'market';
 
+export type WorldRegionId =
+  | 'spawn_island'
+  | 'emerald_river'
+  | 'metro_town'
+  | 'sky_citadel';
+
 export type CarryItemId =
   | 'apple'
   | 'golden_key'
@@ -98,6 +104,8 @@ export interface PersistedGameState {
   ridingVehicle: VehicleId | null;
   vehiclePositions: VehiclePositions;
   completedWorldQuests: WorldQuestId[];
+  currentRegion: WorldRegionId;
+  unlockedRegions: WorldRegionId[];
   bgmVol: number;
   sfxVol: number;
 }
@@ -132,17 +140,17 @@ export interface MissionSet {
 }
 
 export type InteractTarget =
-  | { type: 'mission_npc'; label: string }
-  | { type: 'shop'; label: string }
-  | { type: 'chest'; label: string }
-  | { type: 'bridge'; label: string }
-  | { type: 'enter_building'; zone: Exclude<ZoneId, 'outside'>; label: string }
-  | { type: 'exit_building'; label: string }
-  | { type: 'furniture'; furnitureId: string; label: string }
-  | { type: 'pickup_item'; itemId: CarryItemId; label: string }
-  | { type: 'ride_vehicle'; vehicleId: VehicleId; label: string }
-  | { type: 'animal'; animalId: AnimalId; label: string }
-  | { type: 'interior_npc'; npcId: 'teacher' | 'shopkeeper'; label: string };
+  | { type: 'mission_npc'; label: string; isMissionAction?: boolean }
+  | { type: 'shop'; label: string; isMissionAction?: boolean }
+  | { type: 'chest'; label: string; isMissionAction?: boolean }
+  | { type: 'bridge'; label: string; isMissionAction?: boolean }
+  | { type: 'enter_building'; zone: Exclude<ZoneId, 'outside'>; label: string; isMissionAction?: boolean }
+  | { type: 'exit_building'; label: string; isMissionAction?: boolean }
+  | { type: 'furniture'; furnitureId: string; label: string; isMissionAction?: boolean }
+  | { type: 'pickup_item'; itemId: CarryItemId; label: string; isMissionAction?: boolean }
+  | { type: 'ride_vehicle'; vehicleId: VehicleId; label: string; isMissionAction?: boolean }
+  | { type: 'animal'; animalId: AnimalId; label: string; isMissionAction?: boolean }
+  | { type: 'interior_npc'; npcId: 'teacher' | 'shopkeeper'; label: string; isMissionAction?: boolean };
 
 export interface LearningCardData {
   category: 'Furniture' | 'Animal' | 'Item' | 'Vehicle' | 'NPC';

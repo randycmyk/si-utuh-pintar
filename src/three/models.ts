@@ -328,9 +328,12 @@ export function createKenzoModel(
     bodyGroup.add(base, gem);
   }
 
-  // Nameplate
-  const label = createNameplateSprite('Kenzo', '#38BDF8', 'rgba(15, 23, 42, 0.84)', 1.8);
-  label.position.set(0, 2.85, 0);
+  // Compact zoom-locked Nameplate
+  const label = createNameplateSprite('Kenzo', '#38BDF8', 'rgba(15, 23, 42, 0.86)', 1.6, {
+    kind: 'player',
+    screenSize: 0.027,
+  });
+  label.position.set(0, 2.78, 0);
   bodyGroup.add(label);
 
   setShadow(bodyGroup, true, true);
@@ -494,9 +497,13 @@ export function createUntilModel(rankIndex: number, maxAnisotropy: number): Unti
     uMeta.ver,
     rankIndex >= 3 ? '#FDE047' : '#BAE6FD',
     'rgba(15, 23, 42, 0.82)',
-    1.85,
+    1.4,
+    {
+      kind: 'until',
+      hiddenByDefault: true,
+    },
   );
-  label.position.set(0, 2.02, 0);
+  label.position.set(0, 1.96, 0);
   bodyGroup.add(label);
 
   setShadow(bodyGroup, true, false);
@@ -557,23 +564,19 @@ export function createNPCModel(npc: NPCEntity, maxAnisotropy: number): NPCRig {
   const label = createNameplateSprite(
     npc.name,
     npc.isMissionNPC ? '#FDE047' : '#E2E8F0',
-    'rgba(15, 23, 42, 0.86)',
-    2.3,
+    'rgba(15, 23, 42, 0.88)',
+    1.9,
+    {
+      kind: 'npc',
+      ownerId: npc.id ? `npc_${npc.id}` : undefined,
+      showRadius: npc.isMissionNPC ? 16.0 : 10.5,
+    },
   );
-  label.position.set(0, 2.7, 0);
+  label.position.set(0, 2.68, 0);
   root.add(label);
 
-  let questMarker: THREE.Group | null = null;
-  if (npc.isMissionNPC) {
-    questMarker = new THREE.Group();
-    questMarker.position.set(0, 3.32, 0);
-    const orb = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.26),
-      makeMat('#F59E0B', 0.2, 0.5, { emissive: '#F59E0B', emissiveIntensity: 0.55 }),
-    );
-    questMarker.add(orb);
-    root.add(questMarker);
-  }
+  // Mission marker is now handled globally by GlobalMissionBeaconRig so it moves dynamically to any active mission target
+  const questMarker: THREE.Group | null = null;
 
   setShadow(root, true, true);
   return { root, leftLeg, rightLeg, questMarker };
@@ -673,7 +676,11 @@ export function createVehicleModel(vehicleId: VehicleId, showLabel = true): Vehi
 
   if (showLabel) {
     const title = vehicleId === 'bicycle' ? 'Bicycle' : vehicleId === 'boat' ? 'Wooden Boat' : 'Scooter';
-    const label = createNameplateSprite(title, '#38BDF8', 'rgba(15, 23, 42, 0.85)', 2.1);
+    const label = createNameplateSprite(title, '#38BDF8', 'rgba(15, 23, 42, 0.88)', 1.8, {
+      kind: 'vehicle',
+      ownerId: `vehicle_${vehicleId}`,
+      showRadius: 7.2,
+    });
     label.position.set(0, vehicleId === 'boat' ? 1.55 : 1.9, 0);
     root.add(label);
   }
@@ -788,7 +795,11 @@ export function createAnimalModel(animalId: AnimalId): AnimalRig {
 
   const labelText =
     animalId === 'chicken' ? 'Chicken' : animalId === 'cat' ? 'Cat' : animalId === 'duck' ? 'Duck' : 'Horse';
-  const label = createNameplateSprite(labelText, '#A7F3D0', 'rgba(15, 23, 42, 0.82)', 1.7);
+  const label = createNameplateSprite(labelText, '#A7F3D0', 'rgba(15, 23, 42, 0.86)', 1.5, {
+    kind: 'animal',
+    ownerId: `animal_${animalId}`,
+    showRadius: 7.0,
+  });
   label.position.set(0, animalId === 'horse' ? 2.68 : 1.45, 0);
   bodyGroup.add(label);
 

@@ -5,6 +5,7 @@ import {
   Compass,
   Hand,
   LogOut,
+  Map as MapIcon,
   Pause,
   Shield,
   Ship,
@@ -14,6 +15,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { getRegionById } from '../data/regions';
 import { CARRY_ITEMS, INTERIOR_ROOMS, VEHICLES, WORLD_QUESTS } from '../data/world';
 import { PersistedGameState, RANKS, UNTIL_META } from '../types/game';
 import { AudioMgr } from '../utils/audio';
@@ -25,6 +27,7 @@ const MISSION_AUTO_HIDE_MS = 4000;
 interface TopHudProps {
   state: PersistedGameState;
   minimapRef: React.RefObject<HTMLCanvasElement | null>;
+  onOpenWorldMap: () => void;
   onOpenShop: () => void;
   onOpenWorldQuests: () => void;
   onOpenSaveExit: () => void;
@@ -34,6 +37,7 @@ interface TopHudProps {
 export const TopHud: React.FC<TopHudProps> = ({
   state,
   minimapRef,
+  onOpenWorldMap,
   onOpenShop,
   onOpenWorldQuests,
   onOpenSaveExit,
@@ -48,9 +52,11 @@ export const TopHud: React.FC<TopHudProps> = ({
   const heldItemMeta = state.heldItem ? CARRY_ITEMS[state.heldItem] : null;
   const ridingMeta = state.ridingVehicle ? VEHICLES[state.ridingVehicle] : null;
 
+  const activeRegion = getRegionById(state.currentRegion);
+
   const zoneBanner =
     state.currentZone === 'outside'
-      ? 'SPAWN ISLAND'
+      ? activeRegion.shortBanner
       : INTERIOR_ROOMS[state.currentZone].titleEn.toUpperCase();
 
   const trackerDesc = !state.bridgeRepaired
@@ -180,6 +186,15 @@ export const TopHud: React.FC<TopHudProps> = ({
           <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
+              onClick={onOpenWorldMap}
+              aria-label="Open World Map & Mission Info"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-sky-500 px-2.5 py-2 text-xs font-extrabold whitespace-nowrap text-slate-950 shadow-[0_2px_0_#0369a1] transition-transform hover:bg-sky-400 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-sky-300 sm:px-3"
+            >
+              <MapIcon className="h-3.5 w-3.5" />
+              <span>Map</span>
+            </button>
+            <button
+              type="button"
               onClick={onOpenWorldQuests}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-500 px-2.5 py-2 text-xs font-extrabold whitespace-nowrap text-slate-950 shadow-[0_2px_0_#047857] transition-transform hover:bg-emerald-400 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-emerald-300 sm:px-3"
             >
@@ -265,7 +280,7 @@ export const TopHud: React.FC<TopHudProps> = ({
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="text-[10px] font-extrabold tracking-wider text-amber-400 uppercase">
-                  Active Mission
+                  Active Mission · {activeRegion.name}
                 </div>
                 <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-slate-400">
                   <span>Ketuk tutup</span>

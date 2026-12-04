@@ -18,34 +18,30 @@ import {
   NPCEntity,
   RIVER,
   TREES,
-  WORLD_H,
-  WORLD_W,
+  WorldRegionId,
   ZoneId,
 } from '../types/game';
+import { buildAllFourBiomes, FourBiomesBundle } from './biomes';
 import { createCarryItemMesh, createNPCModel, NPCRig } from './models';
+import {
+  createOrganicIslandGeometry,
+  createOrganicRimGeometry,
+  gameToWorld,
+  getGroundHeight,
+  ISLAND_RZ,
+  RIVER_CENTER_WX,
+  RIVER_HALF_W,
+  WORLD_SCALE,
+} from './terrain';
 import {
   createFloorTileTexture,
   createGrassStudTexture,
   createNameplateSprite,
-  createRoadTexture,
   createSignTexture,
   createWoodPlankTexture,
 } from './textures';
 
-export const WORLD_SCALE = 0.05;
-
-export function gameToWorld(gx: number, gy: number, zone: ZoneId): { x: number; z: number } {
-  if (zone === 'outside') {
-    return {
-      x: (gx - WORLD_W / 2) * WORLD_SCALE,
-      z: (gy - WORLD_H / 2) * WORLD_SCALE,
-    };
-  }
-  return {
-    x: (gx - INTERIOR_W / 2) * WORLD_SCALE,
-    z: (gy - INTERIOR_H / 2) * WORLD_SCALE,
-  };
-}
+export { gameToWorld, WORLD_SCALE };
 
 function makeStdMat(
   color: string | number,
@@ -66,6 +62,10 @@ export interface PickupVisual {
 
 export interface OutsideWorldRefs {
   group: THREE.Group;
+  islandMesh: THREE.Mesh;
+  islandTextures: Record<WorldRegionId, THREE.CanvasTexture>;
+  beachRimMat: THREE.MeshStandardMaterial;
+  oceanMat: THREE.MeshStandardMaterial;
   waterMesh: THREE.Mesh;
   oceanMesh: THREE.Mesh;
   brokenBridgeGroup: THREE.Group;
@@ -73,6 +73,7 @@ export interface OutsideWorldRefs {
   bridgeBeaconMat: THREE.MeshStandardMaterial;
   chestLidPivot: THREE.Group;
   pickups: PickupVisual[];
+  biomes: FourBiomesBundle;
 }
 
 export interface InteriorWorldRefs {
@@ -89,15 +90,15 @@ function buildOutsideBuilding3D(b: BuildingDef, maxAnisotropy: number): THREE.Gr
   const center = gameToWorld(b.x + b.w / 2, b.y + b.h / 2, 'outside');
   const w = b.w * WORLD_SCALE;
   const d = b.h * WORLD_SCALE;
-  const wallH = 3.8;
+  const wallH = 3.9;
   g.position.set(center.x, 0, center.z);
 
   // Foundation plinth
   const plinth = new THREE.Mesh(
-    new THREE.BoxGeometry(w + 0.35, 0.3, d + 0.35),
+    new THREE.BoxGeometry(w + 0.4, 0.32, d + 0.4),
     makeStdMat('#64748B', 0.85),
   );
-  plinth.position.y = 0.15;
+  plinth.position.y = 0.16;
   plinth.receiveShadow = true;
   g.add(plinth);
 
@@ -106,17 +107,17 @@ function buildOutsideBuilding3D(b: BuildingDef, maxAnisotropy: number): THREE.Gr
     new THREE.BoxGeometry(w, wallH, d),
     makeStdMat(b.wallColor, 0.75, 0.02),
   );
-  walls.position.y = 0.3 + wallH / 2;
+  walls.position.y = 0.32 + wallH / 2;
   walls.castShadow = true;
   walls.receiveShadow = true;
   g.add(walls);
 
-  // Overhanging colorful Roblox roof + trim band
+  // Colorful Roblox overhanging roof + trim band
   const trim = new THREE.Mesh(
     new THREE.BoxGeometry(w + 0.65, 0.36, d + 0.65),
     makeStdMat(b.trimColor, 0.45, 0.12),
   );
-  trim.position.y = 0.3 + wallH + 0.18;
+  trim.position.y = 0.32 + wallH + 0.18;
   trim.castShadow = true;
   g.add(trim);
 
@@ -124,7 +125,7 @@ function buildOutsideBuilding3D(b: BuildingDef, maxAnisotropy: number): THREE.Gr
     new THREE.BoxGeometry(w + 0.85, 0.9, d + 0.85),
     makeStdMat(b.roofColor, 0.52, 0.08),
   );
-  roofLower.position.y = 0.3 + wallH + 0.8;
+  roofLower.position.y = 0.32 + wallH + 0.8;
   roofLower.castShadow = true;
   g.add(roofLower);
 
@@ -132,14 +133,14 @@ function buildOutsideBuilding3D(b: BuildingDef, maxAnisotropy: number): THREE.Gr
     new THREE.BoxGeometry(w * 0.72, 0.65, d * 0.72),
     makeStdMat(b.roofColor, 0.48, 0.1),
   );
-  roofUpper.position.y = 0.3 + wallH + 1.55;
+  roofUpper.position.y = 0.32 + wallH + 1.55;
   roofUpper.castShadow = true;
   g.add(roofUpper);
 
-  // Illuminated front windows (left & right of door, on +Z south face)
+  // Illuminated front windows
   const winMat = makeStdMat('#38BDF8', 0.15, 0.25, {
     emissive: '#0284C7',
-    emissiveIntensity: 0.35,
+    emissiveIntensity: 0.32,
   });
   const frameMat = makeStdMat('#FFFFFF', 0.6);
   const winX = w * 0.3;
@@ -153,7 +154,10 @@ function buildOutsideBuilding3D(b: BuildingDef, maxAnisotropy: number): THREE.Gr
 
   // Front wooden door with brass knob
   const doorOffsetX = (b.doorX - (b.x + b.w / 2)) * WORLD_SCALE;
-  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.85, 2.45, 0.16), makeStdMat('#451A03', 0.8));
+  const doorFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(1.85, 2.45, 0.16),
+    makeStdMat('#451A03', 0.8),
+  );
   doorFrame.position.set(doorOffsetX, 1.48, d / 2 + 0.04);
   const door = new THREE.Mesh(new THREE.BoxGeometry(1.58, 2.28, 0.2), makeStdMat('#92400E', 0.7));
   door.position.set(doorOffsetX, 1.42, d / 2 + 0.06);
@@ -161,16 +165,16 @@ function buildOutsideBuilding3D(b: BuildingDef, maxAnisotropy: number): THREE.Gr
   knob.position.set(doorOffsetX + 0.5, 1.35, d / 2 + 0.2);
   g.add(doorFrame, door, knob);
 
-  // Glowing emerald entry welcome mat
+  // Glowing emerald welcome mat
   const matMesh = new THREE.Mesh(
     new THREE.BoxGeometry(2.2, 0.08, 1.0),
-    makeStdMat('#10B981', 0.45, 0.1, { emissive: '#059669', emissiveIntensity: 0.45 }),
+    makeStdMat('#10B981', 0.45, 0.1, { emissive: '#059669', emissiveIntensity: 0.42 }),
   );
   matMesh.position.set(doorOffsetX, 0.05, d / 2 + 0.72);
   matMesh.receiveShadow = true;
   g.add(matMesh);
 
-  // Prominent signboard mounted above roof trim
+  // Signboard mounted above roof trim
   const signTex = createSignTexture(b.signText, '#0F172A', '#FDE047', maxAnisotropy, b.trimColor);
   const signMesh = new THREE.Mesh(
     new THREE.BoxGeometry(Math.min(w * 0.82, 6.2), 1.25, 0.22),
@@ -183,7 +187,7 @@ function buildOutsideBuilding3D(b: BuildingDef, maxAnisotropy: number): THREE.Gr
       makeStdMat('#1E293B'),
     ],
   );
-  signMesh.position.set(0, 0.3 + wallH + 0.9, d / 2 + 0.5);
+  signMesh.position.set(0, 0.32 + wallH + 0.9, d / 2 + 0.5);
   signMesh.castShadow = true;
   g.add(signMesh);
 
@@ -197,8 +201,9 @@ function buildPickupVisual(
   gy: number,
 ): PickupVisual {
   const pos = gameToWorld(gx, gy, zone);
+  const baseGroundY = zone === 'outside' ? Math.max(0, getGroundHeight(pos.x, pos.z)) : 0;
   const group = new THREE.Group();
-  group.position.set(pos.x, 0, pos.z);
+  group.position.set(pos.x, baseGroundY, pos.z);
 
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.32, 0.5, 18),
@@ -219,8 +224,18 @@ function buildPickupVisual(
   mesh.scale.setScalar(1.35);
   group.add(mesh);
 
-  const label = createNameplateSprite(CARRY_ITEMS[itemId].nameEn, '#FEF08A', 'rgba(15, 23, 42, 0.86)', 1.9);
-  label.position.y = 1.55;
+  const label = createNameplateSprite(
+    CARRY_ITEMS[itemId].nameEn,
+    '#FEF08A',
+    'rgba(15, 23, 42, 0.88)',
+    1.6,
+    {
+      kind: 'pickup',
+      ownerId: `pickup_${zone}_${itemId}`,
+      showRadius: 7.8,
+    },
+  );
+  label.position.y = 1.52;
   group.add(label);
 
   return { itemId, zone, group, mesh, baseY: 0.45 };
@@ -228,97 +243,69 @@ function buildPickupVisual(
 
 export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   const group = new THREE.Group();
-  const worldW = WORLD_W * WORLD_SCALE;
-  const worldD = WORLD_H * WORLD_SCALE;
 
-  // Extended surrounding Ocean Plane (eliminates horizon void)
-  const oceanMat = makeStdMat('#0284C7', 0.25, 0.15, {
+  // Extended Horizon Ocean / Cloud Sea Floor Plane
+  const oceanMat = makeStdMat('#0284C7', 0.28, 0.12, {
     emissive: '#0369A1',
-    emissiveIntensity: 0.18,
+    emissiveIntensity: 0.14,
   });
-  const oceanMesh = new THREE.Mesh(new THREE.PlaneGeometry(460, 460), oceanMat);
+  const oceanMesh = new THREE.Mesh(new THREE.PlaneGeometry(540, 540), oceanMat);
   oceanMesh.rotation.x = -Math.PI / 2;
-  oceanMesh.position.y = -0.65;
+  oceanMesh.position.y = -0.95;
   oceanMesh.receiveShadow = true;
   group.add(oceanMesh);
 
-  // Sandy coastal rim beneath island
-  const beachRim = new THREE.Mesh(
-    new THREE.BoxGeometry(worldW + 3.2, 0.9, worldD + 3.2),
-    makeStdMat('#FDE68A', 0.88),
-  );
-  beachRim.position.y = -0.68;
+  // Organic Coastal Sand / Cliff Rim beneath the 2.7x Expanded Island
+  const beachRimGeo = createOrganicRimGeometry(0.86, 1.08, -0.22, -2.6, 56);
+  const beachRimMat = makeStdMat('#FDE68A', 0.88, 0.02);
+  const beachRim = new THREE.Mesh(beachRimGeo, beachRimMat);
   beachRim.receiveShadow = true;
   group.add(beachRim);
 
-  // Main Island Grass Block (split around river for clean sunken water channel)
-  const grassTex = createGrassStudTexture(maxAnisotropy);
-  const grassMat = new THREE.MeshStandardMaterial({
-    map: grassTex,
-    roughness: 0.82,
+  // Per-region Organic Island Surface Textures (swapped cleanly without rebuilding geometry)
+  const islandTextures: Record<WorldRegionId, THREE.CanvasTexture> = {
+    spawn_island: createGrassStudTexture(maxAnisotropy, '#43B86E', '#38A660', 28, 24),
+    emerald_river: createGrassStudTexture(maxAnisotropy, '#2EA459', '#25904C', 28, 24),
+    metro_town: createGrassStudTexture(maxAnisotropy, '#4AA878', '#3F976A', 28, 24),
+    sky_citadel: createGrassStudTexture(maxAnisotropy, '#6CC4A1', '#5BB491', 28, 24),
+  };
+
+  // Organic 2.7x Expanded Island Surface with Low Rolling Hills & Carved River Valley
+  const islandGeo = createOrganicIslandGeometry(56, 22, 1.0, 0);
+  const islandMat = new THREE.MeshStandardMaterial({
+    map: islandTextures.spawn_island,
+    roughness: 0.84,
     metalness: 0.02,
   });
+  const islandMesh = new THREE.Mesh(islandGeo, islandMat);
+  islandMesh.receiveShadow = true;
+  group.add(islandMesh);
 
-  const riverLeftW = RIVER.x * WORLD_SCALE;
+  // Shimmering 3D River Water Channel running through the organic island valley
   const riverW = RIVER.w * WORLD_SCALE;
-  const riverRightW = (WORLD_W - (RIVER.x + RIVER.w)) * WORLD_SCALE;
-
-  const westIsland = new THREE.Mesh(new THREE.BoxGeometry(riverLeftW, 1.0, worldD), grassMat);
-  westIsland.position.set(-worldW / 2 + riverLeftW / 2, -0.5, 0);
-  westIsland.receiveShadow = true;
-  group.add(westIsland);
-
-  const eastIsland = new THREE.Mesh(new THREE.BoxGeometry(riverRightW, 1.0, worldD), grassMat);
-  eastIsland.position.set(worldW / 2 - riverRightW / 2, -0.5, 0);
-  eastIsland.receiveShadow = true;
-  group.add(eastIsland);
-
-  // Riverbed + Shimmering Animated 3D River Water + Embankments
-  const riverCenterX = -worldW / 2 + riverLeftW + riverW / 2;
-  const waterMat = makeStdMat('#0EA5E9', 0.15, 0.2, {
+  const riverLen = ISLAND_RZ * 2.18;
+  const waterMat = makeStdMat('#0EA5E9', 0.16, 0.18, {
     emissive: '#0284C7',
-    emissiveIntensity: 0.25,
+    emissiveIntensity: 0.22,
     transparent: true,
-    opacity: 0.9,
+    opacity: 0.88,
   });
-  const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(riverW + 0.6, worldD + 4), waterMat);
+  const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(riverW + 1.4, riverLen), waterMat);
   waterMesh.rotation.x = -Math.PI / 2;
-  waterMesh.position.set(riverCenterX, -0.18, 0);
+  waterMesh.position.set(RIVER_CENTER_WX, -0.22, 0);
   waterMesh.receiveShadow = true;
   group.add(waterMesh);
 
-  const bankMat = makeStdMat('#92400E', 0.82);
-  for (const bx of [riverCenterX - riverW / 2 - 0.18, riverCenterX + riverW / 2 + 0.18]) {
-    const bank = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.34, worldD), bankMat);
-    bank.position.set(bx, -0.08, 0);
+  // Natural Embankment Borders along core river stretch
+  const bankMat = makeStdMat('#8B5A2B', 0.86);
+  for (const bx of [RIVER_CENTER_WX - RIVER_HALF_W - 0.25, RIVER_CENTER_WX + RIVER_HALF_W + 0.25]) {
+    const bank = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 54), bankMat);
+    bank.position.set(bx, -0.06, 0);
     bank.receiveShadow = true;
     group.add(bank);
   }
 
-  // Stone Roads & Spawn Pad
-  const roadTex = createRoadTexture(maxAnisotropy);
-  const roadMat = new THREE.MeshStandardMaterial({
-    map: roadTex,
-    roughness: 0.8,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-  });
-
-  const addRoad = (gx: number, gy: number, gw: number, gh: number) => {
-    const c = gameToWorld(gx + gw / 2, gy + gh / 2, 'outside');
-    const m = new THREE.Mesh(new THREE.BoxGeometry(gw * WORLD_SCALE, 0.06, gh * WORLD_SCALE), roadMat);
-    m.position.set(c.x, 0.03, c.z);
-    m.receiveShadow = true;
-    group.add(m);
-  };
-  addRoad(190, 520, 740, 70);
-  addRoad(310, 415, 70, 140);
-  addRoad(644, 245, 68, 290);
-  addRoad(172, 570, 62, 235);
-  addRoad(1050, 520, 260, 70);
-
-  // Spawn Pad
+  // Spawn Pad Plaza
   const spawnCenter = gameToWorld(420, 560, 'outside');
   const spawnPad = new THREE.Mesh(
     new THREE.BoxGeometry(6.5, 0.14, 5.5),
@@ -328,13 +315,24 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   spawnPad.receiveShadow = true;
   group.add(spawnPad);
 
-  const spawnSignTex = createSignTexture('SPAWN PAD', '#E2E8F0', '#334155', maxAnisotropy, '#38BDF8');
+  const spawnSignTex = createSignTexture(
+    'SPAWN PAD',
+    '#E2E8F0',
+    '#334155',
+    maxAnisotropy,
+    '#38BDF8',
+  );
   const spawnDecal = new THREE.Mesh(
     new THREE.PlaneGeometry(5.6, 1.5),
-    new THREE.MeshStandardMaterial({ map: spawnSignTex, roughness: 0.6 }),
+    new THREE.MeshStandardMaterial({
+      map: spawnSignTex,
+      roughness: 0.6,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    }),
   );
   spawnDecal.rotation.x = -Math.PI / 2;
-  spawnDecal.position.set(spawnCenter.x, 0.15, spawnCenter.z);
+  spawnDecal.position.set(spawnCenter.x, 0.155, spawnCenter.z);
   group.add(spawnDecal);
 
   // Wooden Boat Piers (West & East)
@@ -352,12 +350,19 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
 
     for (const sx of [-pw / 2 + 0.2, pw / 2 - 0.2]) {
       for (const sz of [-pd / 2 + 0.2, pd / 2 - 0.2]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.1, 6), makeStdMat('#451A03', 0.85));
+        const post = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.14, 0.14, 1.1, 6),
+          makeStdMat('#451A03', 0.85),
+        );
         post.position.set(c.x + sx, 0.1, c.z + sz);
         group.add(post);
       }
     }
-    const sign = createNameplateSprite(label, '#FEF3C7', 'rgba(120, 53, 15, 0.88)', 2.1);
+    const sign = createNameplateSprite(label, '#FEF3C7', 'rgba(120, 53, 15, 0.9)', 1.7, {
+      kind: 'pier',
+      ownerId: label === 'EAST PIER' ? 'pier_east' : 'pier_west',
+      showRadius: 7.6,
+    });
     sign.position.set(c.x, 1.45, c.z);
     group.add(sign);
   };
@@ -379,7 +384,10 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   brokenPlank.position.set(-0.6, -0.05, 0.4);
   brokenPlank.rotation.set(0.18, 0.35, -0.22);
 
-  const beaconPole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 2.2, 8), makeStdMat('#334155', 0.5, 0.4));
+  const beaconPole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.12, 0.14, 2.2, 8),
+    makeStdMat('#334155', 0.5, 0.4),
+  );
   beaconPole.position.set(-bW / 2 - 0.3, 1.1, -bD / 2 - 0.2);
   const bridgeBeaconMat = makeStdMat('#EF4444', 0.25, 0.2, {
     emissive: '#EF4444',
@@ -387,7 +395,10 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   });
   const beaconBulb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), bridgeBeaconMat);
   beaconBulb.position.set(-bW / 2 - 0.3, 2.35, -bD / 2 - 0.2);
-  const brokenTag = createNameplateSprite('BROKEN BRIDGE', '#FCA5A5', 'rgba(127, 29, 29, 0.9)', 2.7);
+  const brokenTag = createNameplateSprite('BROKEN BRIDGE', '#FCA5A5', 'rgba(127, 29, 29, 0.92)', 2.0, {
+    kind: 'pier',
+    showRadius: 11.5,
+  });
   brokenTag.position.set(0, 2.5, 0);
   brokenBridgeGroup.add(stubL, stubR, brokenPlank, beaconPole, beaconBulb, brokenTag);
   group.add(brokenBridgeGroup);
@@ -411,19 +422,25 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
     emissiveIntensity: 0.9,
   });
   for (const lx of [-bW / 2, bW / 2]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 2.0, 8), makeStdMat('#334155', 0.5, 0.4));
+    const post = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.14, 2.0, 8),
+      makeStdMat('#334155', 0.5, 0.4),
+    );
     post.position.set(lx, 1.0, -bD / 2 + 0.25);
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), greenLampMat);
     bulb.position.set(lx, 2.15, -bD / 2 + 0.25);
     repairedBridgeGroup.add(post, bulb);
   }
-  const onlineTag = createNameplateSprite('SIGNAL ONLINE', '#A7F3D0', 'rgba(6, 78, 59, 0.9)', 2.6);
+  const onlineTag = createNameplateSprite('SIGNAL ONLINE', '#A7F3D0', 'rgba(6, 78, 59, 0.92)', 2.0, {
+    kind: 'pier',
+    showRadius: 9.0,
+  });
   onlineTag.position.set(0, 2.5, 0);
   repairedBridgeGroup.add(onlineTag);
   repairedBridgeGroup.visible = false;
   group.add(repairedBridgeGroup);
 
-  // All 3 Enterable Buildings
+  // All 3 Enterable Buildings (core interactive landmarks present in all regions)
   BUILDINGS.forEach((b) => {
     group.add(buildOutsideBuilding3D(b, maxAnisotropy));
   });
@@ -449,7 +466,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   chestGroup.add(chestBase, chestBand, chestLock, chestLidPivot);
   group.add(chestGroup);
 
-  // Blocky 3D Trees (varied height & subtle scale variation)
+  // Core Village Blocky Trees (matching collision positions)
   const trunkMat = makeStdMat('#78350F', 0.88);
   const leafDarkMat = makeStdMat('#15803D', 0.75);
   const leafLightMat = makeStdMat('#22C55E', 0.72);
@@ -459,9 +476,10 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
 
   TREES.forEach((tr, idx) => {
     const tp = gameToWorld(tr.x, tr.y, 'outside');
+    const ty = Math.max(0, getGroundHeight(tp.x, tp.z));
     const tree = new THREE.Group();
     const scaleVar = 0.9 + ((idx * 37) % 25) * 0.01;
-    tree.position.set(tp.x, 0, tp.z);
+    tree.position.set(tp.x, ty, tp.z);
     tree.scale.setScalar(scaleVar);
 
     const trunk = new THREE.Mesh(trunkGeo, trunkMat);
@@ -490,8 +508,19 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
     group.add(pv.group);
   });
 
+  // Build All 4 Rank Biomes (Spawn Island, Emerald River & Farm, Metro Smart Town, Sky Innovation Citadel)
+  const biomes = buildAllFourBiomes(maxAnisotropy);
+  (Object.keys(biomes.groups) as WorldRegionId[]).forEach((rId) => {
+    biomes.groups[rId].visible = rId === 'spawn_island';
+    group.add(biomes.groups[rId]);
+  });
+
   return {
     group,
+    islandMesh,
+    islandTextures,
+    beachRimMat,
+    oceanMat,
     waterMesh,
     oceanMesh,
     brokenBridgeGroup,
@@ -499,13 +528,49 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
     bridgeBeaconMat,
     chestLidPivot,
     pickups,
+    biomes,
   };
+}
+
+/** Switches organic terrain palette, coast rim, ocean/cloud floor, and visible 3D biome landmarks */
+export function applyOutsideRegionTheme(
+  world: OutsideWorldRefs,
+  regionId: WorldRegionId,
+): void {
+  const islandMat = world.islandMesh.material as THREE.MeshStandardMaterial;
+  if (islandMat.map !== world.islandTextures[regionId]) {
+    islandMat.map = world.islandTextures[regionId];
+    islandMat.needsUpdate = true;
+  }
+
+  if (regionId === 'spawn_island') {
+    world.beachRimMat.color.set('#FDE68A');
+    world.oceanMat.color.set('#0284C7');
+    world.oceanMat.emissive.set('#0369A1');
+  } else if (regionId === 'emerald_river') {
+    world.beachRimMat.color.set('#D6B88A');
+    world.oceanMat.color.set('#0D9488');
+    world.oceanMat.emissive.set('#0F766E');
+  } else if (regionId === 'metro_town') {
+    world.beachRimMat.color.set('#CBD5E1');
+    world.oceanMat.color.set('#1D4ED8');
+    world.oceanMat.emissive.set('#1E3A8A');
+  } else {
+    // Sky Innovation Citadel: golden-white highland cliff rim over warm sunset cloud sea
+    world.beachRimMat.color.set('#F8FAFC');
+    world.oceanMat.color.set('#FDBA74');
+    world.oceanMat.emissive.set('#C2410C');
+  }
+
+  (Object.keys(world.biomes.groups) as WorldRegionId[]).forEach((rId) => {
+    world.biomes.groups[rId].visible = rId === regionId;
+  });
 }
 
 /* ==================== 3D INTERIOR ROOMS ==================== */
 function buildFurniture3D(f: InteriorFurniture, maxAnisotropy: number): THREE.Group {
   const g = new THREE.Group();
-  const c = gameToWorld(f.x + f.w / 2, f.y + f.h / 2, 'house'); // all rooms share INTERIOR_W/H
+  const c = gameToWorld(f.x + f.w / 2, f.y + f.h / 2, 'house');
   const w = f.w * WORLD_SCALE;
   const d = f.h * WORLD_SCALE;
   g.position.set(c.x, 0, c.z);
@@ -513,11 +578,20 @@ function buildFurniture3D(f: InteriorFurniture, maxAnisotropy: number): THREE.Gr
   if (f.kind === 'bed') {
     const frame = new THREE.Mesh(new THREE.BoxGeometry(w, 0.55, d), makeStdMat('#78350F', 0.8));
     frame.position.y = 0.275;
-    const headboard = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.35, d), makeStdMat('#5C2709', 0.82));
+    const headboard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 1.35, d),
+      makeStdMat('#5C2709', 0.82),
+    );
     headboard.position.set(-w / 2 + 0.14, 0.675, 0);
-    const pillow = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.34, d * 0.72), makeStdMat('#F8FAFC', 0.85));
+    const pillow = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.34, d * 0.72),
+      makeStdMat('#F8FAFC', 0.85),
+    );
     pillow.position.set(-w / 2 + 0.9, 0.72, 0);
-    const blanket = new THREE.Mesh(new THREE.BoxGeometry(w - 1.5, 0.32, d - 0.18), makeStdMat('#2563EB', 0.75));
+    const blanket = new THREE.Mesh(
+      new THREE.BoxGeometry(w - 1.5, 0.32, d - 0.18),
+      makeStdMat('#2563EB', 0.75),
+    );
     blanket.position.set(0.65, 0.68, 0);
     g.add(frame, headboard, pillow, blanket);
   } else if (f.kind === 'bookshelf' || f.kind === 'snack_shelf') {
@@ -556,19 +630,34 @@ function buildFurniture3D(f: InteriorFurniture, maxAnisotropy: number): THREE.Gr
     seat.position.y = 0.75;
     const back = new THREE.Mesh(new THREE.BoxGeometry(w, 0.9, 0.18), makeStdMat('#92400E', 0.8));
     back.position.set(0, 1.25, d / 2 - 0.09);
-    const base = new THREE.Mesh(new THREE.BoxGeometry(w * 0.75, 0.7, d * 0.75), makeStdMat('#78350F', 0.82));
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.75, 0.7, d * 0.75),
+      makeStdMat('#78350F', 0.82),
+    );
     base.position.y = 0.35;
     g.add(seat, back, base);
   } else if (f.kind === 'toolbox') {
     const box = new THREE.Mesh(new THREE.BoxGeometry(w, 1.05, d), makeStdMat('#DC2626', 0.4, 0.35));
     box.position.y = 0.525;
-    const latch = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.28, 0.14), makeStdMat('#FACC15', 0.25, 0.8));
+    const latch = new THREE.Mesh(
+      new THREE.BoxGeometry(0.7, 0.28, 0.14),
+      makeStdMat('#FACC15', 0.25, 0.8),
+    );
     latch.position.set(0, 0.65, d / 2 + 0.04);
-    const handle = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.16, 0.22), makeStdMat('#1E293B', 0.5, 0.5));
+    const handle = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.16, 0.22),
+      makeStdMat('#1E293B', 0.5, 0.5),
+    );
     handle.position.set(0, 1.18, 0);
     g.add(box, latch, handle);
   } else if (f.kind === 'blackboard') {
-    const boardTex = createSignTexture('ENGLISH CLASS · A B C', '#14532D', '#F8FAFC', maxAnisotropy, '#B45309');
+    const boardTex = createSignTexture(
+      'ENGLISH CLASS · A B C',
+      '#14532D',
+      '#F8FAFC',
+      maxAnisotropy,
+      '#B45309',
+    );
     const board = new THREE.Mesh(new THREE.BoxGeometry(w, 2.3, 0.26), [
       makeStdMat('#B45309'),
       makeStdMat('#B45309'),
@@ -580,9 +669,15 @@ function buildFurniture3D(f: InteriorFurniture, maxAnisotropy: number): THREE.Gr
     board.position.y = 2.05;
     g.add(board);
   } else if (f.kind === 'globe') {
-    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.58, 0.85, 10), makeStdMat('#78350F', 0.75));
+    const stand = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.58, 0.85, 10),
+      makeStdMat('#78350F', 0.75),
+    );
     stand.position.y = 0.425;
-    const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.78, 14, 12), makeStdMat('#0EA5E9', 0.45, 0.1));
+    const sphere = new THREE.Mesh(
+      new THREE.SphereGeometry(0.78, 14, 12),
+      makeStdMat('#0EA5E9', 0.45, 0.1),
+    );
     sphere.position.y = 1.65;
     const land = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.48, 1.05), makeStdMat('#22C55E', 0.7));
     land.position.set(0.15, 1.72, 0.25);
@@ -593,16 +688,25 @@ function buildFurniture3D(f: InteriorFurniture, maxAnisotropy: number): THREE.Gr
     g.add(counter);
     for (let i = 0; i < 4; i++) {
       const fx = -w / 2 + 0.75 + i * ((w - 1.5) / 3);
-      const redApple = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), makeStdMat('#EF4444', 0.35));
+      const redApple = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 10, 8),
+        makeStdMat('#EF4444', 0.35),
+      );
       redApple.position.set(fx, 1.35, -0.45);
-      const greenFruit = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), makeStdMat('#22C55E', 0.4));
+      const greenFruit = new THREE.Mesh(
+        new THREE.SphereGeometry(0.3, 10, 8),
+        makeStdMat('#22C55E', 0.4),
+      );
       greenFruit.position.set(fx, 1.32, 0.45);
       g.add(redApple, greenFruit);
     }
   } else if (f.kind === 'register') {
     const counter = new THREE.Mesh(new THREE.BoxGeometry(w, 1.2, d), makeStdMat('#78350F', 0.78));
     counter.position.y = 0.6;
-    const reg = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.72, 0.95), makeStdMat('#334155', 0.4, 0.5));
+    const reg = new THREE.Mesh(
+      new THREE.BoxGeometry(1.4, 0.72, 0.95),
+      makeStdMat('#334155', 0.4, 0.5),
+    );
     reg.position.set(0, 1.56, 0);
     const screen = new THREE.Mesh(
       new THREE.BoxGeometry(0.9, 0.35, 0.08),
@@ -611,7 +715,10 @@ function buildFurniture3D(f: InteriorFurniture, maxAnisotropy: number): THREE.Gr
     screen.position.set(0, 1.68, 0.49);
     g.add(counter, reg, screen);
   } else if (f.kind === 'medicine_counter') {
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(w, 1.35, d), makeStdMat('#F8FAFC', 0.4, 0.1));
+    const counter = new THREE.Mesh(
+      new THREE.BoxGeometry(w, 1.35, d),
+      makeStdMat('#F8FAFC', 0.4, 0.1),
+    );
     counter.position.y = 0.675;
     const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.9, 0.1), makeStdMat('#EF4444', 0.4));
     crossV.position.set(0, 0.7, d / 2 + 0.04);
@@ -631,8 +738,12 @@ function buildFurniture3D(f: InteriorFurniture, maxAnisotropy: number): THREE.Gr
     }
   });
 
-  const label = createNameplateSprite(f.nameEn, '#E2E8F0', 'rgba(15, 23, 42, 0.84)', 2.1);
-  label.position.y = f.kind === 'bookshelf' || f.kind === 'blackboard' || f.kind === 'snack_shelf' ? 3.35 : 2.25;
+  const label = createNameplateSprite(f.nameEn, '#E2E8F0', 'rgba(15, 23, 42, 0.88)', 1.7, {
+    kind: 'furniture',
+    showRadius: 5.8,
+  });
+  label.position.y =
+    f.kind === 'bookshelf' || f.kind === 'blackboard' || f.kind === 'snack_shelf' ? 3.3 : 2.2;
   g.add(label);
 
   return g;
@@ -647,7 +758,6 @@ export function buildInteriorRoom(
   const rw = INTERIOR_W * WORLD_SCALE;
   const rd = INTERIOR_H * WORLD_SCALE;
 
-  // Floor
   const floorTex = createFloorTileTexture(maxAnisotropy, room.floorPrimary, room.floorSecondary, 8, 6);
   const floor = new THREE.Mesh(
     new THREE.BoxGeometry(rw, 0.5, rd),
@@ -657,18 +767,13 @@ export function buildInteriorRoom(
   floor.receiveShadow = true;
   group.add(floor);
 
-  // Cozy rug inside Kenzo's House
   if (zone === 'house') {
-    const rug = new THREE.Mesh(
-      new THREE.BoxGeometry(10.5, 0.05, 5.8),
-      makeStdMat('#0284C7', 0.9),
-    );
+    const rug = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.05, 5.8), makeStdMat('#0284C7', 0.9));
     rug.position.set(0, 0.03, 2.0);
     rug.receiveShadow = true;
     group.add(rug);
   }
 
-  // 3 Tall Walls (North, West, East) + Low Cutaway South Wall so 3D camera never clips
   const wallMat = makeStdMat(room.wallColor, 0.78);
   const northWall = new THREE.Mesh(new THREE.BoxGeometry(rw + 1.0, 4.6, 0.6), wallMat);
   northWall.position.set(0, 2.3, -rd / 2 - 0.2);
@@ -688,7 +793,6 @@ export function buildInteriorRoom(
   southTrimR.position.set(rw / 4 + 1.3, 0.325, rd / 2 + 0.15);
   group.add(northWall, westWall, eastWall, southTrimL, southTrimR);
 
-  // Room title sign on North Wall
   const titleTex = createSignTexture(
     `${room.titleEn} (${room.titleId})`,
     '#0F172A',
@@ -703,18 +807,20 @@ export function buildInteriorRoom(
   titleBanner.position.set(0, 3.65, -rd / 2 + 0.15);
   group.add(titleBanner);
 
-  // Glowing Exit Door Mat on South Edge
   const exitPos = gameToWorld(room.exitX, room.exitY, zone);
   const exitMat = new THREE.Mesh(
     new THREE.BoxGeometry(4.4, 0.1, 1.6),
     makeStdMat('#10B981', 0.4, 0.1, { emissive: '#059669', emissiveIntensity: 0.55 }),
   );
   exitMat.position.set(exitPos.x, 0.05, exitPos.z);
-  const exitSign = createNameplateSprite('EXIT DOOR', '#FFFFFF', 'rgba(5, 150, 105, 0.92)', 2.4);
+  const exitSign = createNameplateSprite('EXIT DOOR', '#FFFFFF', 'rgba(5, 150, 105, 0.94)', 1.9, {
+    kind: 'pier',
+    ownerId: `exit_${zone}`,
+    showRadius: 9.5,
+  });
   exitSign.position.set(exitPos.x, 1.35, exitPos.z);
   group.add(exitMat, exitSign);
 
-  // Furniture + Highlight Ring
   const furnitureCenters = new Map<string, { x: number; z: number; rx: number; rz: number }>();
   room.furniture.forEach((f) => {
     const fm = buildFurniture3D(f, maxAnisotropy);
@@ -743,7 +849,6 @@ export function buildInteriorRoom(
   highlightRing.visible = false;
   group.add(highlightRing);
 
-  // Indoor NPC
   let npcRig: NPCRig | null = null;
   if (room.npc) {
     const npcEntity: NPCEntity = {
@@ -764,7 +869,6 @@ export function buildInteriorRoom(
     group.add(npcRig.root);
   }
 
-  // Indoor Pickable Items
   const pickups: PickupVisual[] = [];
   WORLD_ITEM_SPAWNS.filter((s) => s.zone === zone).forEach((spawn) => {
     const pv = buildPickupVisual(spawn.itemId, zone, spawn.x, spawn.y);

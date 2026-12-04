@@ -1,3 +1,4 @@
+import { computeUnlockedRegions, VALID_REGION_IDS } from '../data/regions';
 import {
   CARRY_ITEMS,
   defaultVehiclePositions,
@@ -6,6 +7,7 @@ import {
   VEHICLES,
   WORLD_QUESTS,
 } from '../data/world';
+import { isInsideOrganicIsland } from '../three/terrain';
 import {
   CarryItemId,
   EquippedLoadout,
@@ -14,8 +16,6 @@ import {
   STORAGE_KEY,
   VehicleId,
   WorldQuestId,
-  WORLD_H,
-  WORLD_W,
   ZoneId,
 } from '../types/game';
 
@@ -76,6 +76,8 @@ export function defaultState(): PersistedGameState {
     ridingVehicle: null,
     vehiclePositions: defaultVehiclePositions(),
     completedWorldQuests: [],
+    currentRegion: 'spawn_island',
+    unlockedRegions: ['spawn_island'],
     bgmVol: 0.45,
     sfxVol: 0.75,
   };
@@ -136,42 +138,44 @@ export function loadState(): PersistedGameState {
       st.currentZone = 'outside';
     }
 
-    const maxW = st.currentZone === 'outside' ? WORLD_W : INTERIOR_W;
-    const maxH = st.currentZone === 'outside' ? WORLD_H : INTERIOR_H;
-    const fallbackX = st.currentZone === 'outside' ? DEFAULT_PLAYER_X : 320;
-    const fallbackY = st.currentZone === 'outside' ? DEFAULT_PLAYER_Y : 340;
-
-    if (
-      typeof st.playerX !== 'number' ||
-      !Number.isFinite(st.playerX) ||
-      st.playerX < 30 ||
-      st.playerX > maxW - 30
-    ) {
-      st.playerX = fallbackX;
+    if (st.currentZone === 'outside') {
+      const validPlayerPos =
+        typeof st.playerX === 'number' &&
+        typeof st.playerY === 'number' &&
+        Number.isFinite(st.playerX) &&
+        Number.isFinite(st.playerY) &&
+        (isInsideOrganicIsland(st.playerX, st.playerY) || st.ridingVehicle === 'boat');
+      if (!validPlayerPos) {
+        st.playerX = DEFAULT_PLAYER_X;
+        st.playerY = DEFAULT_PLAYER_Y;
+      }
+    } else {
+      if (
+        typeof st.playerX !== 'number' ||
+        !Number.isFinite(st.playerX) ||
+        st.playerX < 30 ||
+        st.playerX > INTERIOR_W - 30
+      ) {
+        st.playerX = 320;
+      }
+      if (
+        typeof st.playerY !== 'number' ||
+        !Number.isFinite(st.playerY) ||
+        st.playerY < 45 ||
+        st.playerY > INTERIOR_H - 30
+      ) {
+        st.playerY = 340;
+      }
     }
-    if (
-      typeof st.playerY !== 'number' ||
-      !Number.isFinite(st.playerY) ||
-      st.playerY < 45 ||
-      st.playerY > maxH - 30
-    ) {
-      st.playerY = fallbackY;
-    }
 
-    if (
-      typeof st.outsideX !== 'number' ||
-      !Number.isFinite(st.outsideX) ||
-      st.outsideX < 40 ||
-      st.outsideX > WORLD_W - 40
-    ) {
+    const validOutsidePos =
+      typeof st.outsideX === 'number' &&
+      typeof st.outsideY === 'number' &&
+      Number.isFinite(st.outsideX) &&
+      Number.isFinite(st.outsideY) &&
+      isInsideOrganicIsland(st.outsideX, st.outsideY);
+    if (!validOutsidePos) {
       st.outsideX = st.currentZone === 'outside' ? st.playerX : DEFAULT_PLAYER_X;
-    }
-    if (
-      typeof st.outsideY !== 'number' ||
-      !Number.isFinite(st.outsideY) ||
-      st.outsideY < 50 ||
-      st.outsideY > WORLD_H - 40
-    ) {
       st.outsideY = st.currentZone === 'outside' ? st.playerY : DEFAULT_PLAYER_Y;
     }
 
@@ -210,6 +214,19 @@ export function loadState(): PersistedGameState {
       );
     } else {
       st.completedWorldQuests = [];
+    }
+
+    const rawUnlocked = Array.isArray(st.unlockedRegions)
+      ? st.unlockedRegions.filter((id) => VALID_REGION_IDS.includes(id))
+      : [];
+    st.unlockedRegions = computeUnlockedRegions(
+      st.rankIndex,
+      st.totalMissions,
+      rawUnlocked,
+      true,
+    );
+    if (!VALID_REGION_IDS.includes(st.currentRegion) || !st.unlockedRegions.includes(st.currentRegion)) {
+      st.currentRegion = st.unlockedRegions[st.unlockedRegions.length - 1] ?? 'spawn_island';
     }
 
     const today = getTodayStr();

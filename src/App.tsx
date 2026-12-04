@@ -14,8 +14,14 @@ import {
 } from './components/Modals';
 import { SplashScreen } from './components/SplashScreen';
 import { TopHud } from './components/TopHud';
+import { WorldMapModal } from './components/WorldMapModal';
 import { WorldViewport, WorldViewportHandle } from './components/WorldViewport';
 import { MISSION_BANK } from './data/missions';
+import {
+  computeUnlockedRegions,
+  getRegionById,
+  getRegionForRank,
+} from './data/regions';
 import {
   ANIMALS_META,
   CARRY_ITEMS,
@@ -38,6 +44,7 @@ import {
   VehicleId,
   WORLD_H,
   WorldQuestId,
+  WorldRegionId,
 } from './types/game';
 import { AudioMgr, VoiceMgr } from './utils/audio';
 import { applyCoinMultiplier, computeActiveBuffs } from './utils/buffs';
@@ -63,6 +70,7 @@ export default function App() {
   const [pauseOpen, setPauseOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
   const [evoOpen, setEvoOpen] = useState(false);
+  const [worldMapOpen, setWorldMapOpen] = useState(false);
   const [worldQuestsOpen, setWorldQuestsOpen] = useState(false);
   const [learningCard, setLearningCard] = useState<LearningCardData | null>(null);
   const [exitSummaryOpen, setExitSummaryOpen] = useState(false);
@@ -93,6 +101,7 @@ export default function App() {
     pauseOpen ||
     shopOpen ||
     evoOpen ||
+    worldMapOpen ||
     worldQuestsOpen ||
     learningCard !== null ||
     exitSummaryOpen ||
@@ -366,6 +375,7 @@ export default function App() {
       setPauseOpen(false);
       setShopOpen(false);
       setEvoOpen(false);
+      setWorldMapOpen(false);
       setWorldQuestsOpen(false);
       setLearningCard(null);
       setExitSummaryOpen(false);
@@ -682,6 +692,21 @@ export default function App() {
     const dailyCoins = dailyJustFinished ? applyCoinMultiplier(100, activeBuffs.coinBonusPct) : 0;
     const totalBonusCoins = missionCoins + perfectCoins + dailyCoins;
 
+    const nextTotalMissions = gameState.totalMissions + 1;
+    const nextUnlockedRegions = computeUnlockedRegions(
+      nextRank,
+      nextTotalMissions,
+      gameState.unlockedRegions,
+      true,
+    );
+    const newlyUnlockedIds = nextUnlockedRegions.filter(
+      (id) => !gameState.unlockedRegions.includes(id),
+    );
+    const newestUnlockedRegion =
+      newlyUnlockedIds.length > 0
+        ? getRegionById(newlyUnlockedIds[newlyUnlockedIds.length - 1])
+        : null;
+
     setGameState((prev) => ({
       ...prev,
       rankIndex: nextRank,
@@ -699,10 +724,16 @@ export default function App() {
       dailyBonusClaimed: dailyJustFinished ? true : prev.dailyBonusClaimed,
       streak: nextStreak,
       lastCompletedDate: dailyJustFinished ? today : prev.lastCompletedDate,
+      unlockedRegions: nextUnlockedRegions,
+      currentRegion: newestUnlockedRegion ? newestUnlockedRegion.id : prev.currentRegion,
     }));
     setSessionCoinsEarned((prev) => prev + totalBonusCoins);
 
-    if (nextRank > prevRank) {
+    if (newestUnlockedRegion) {
+      showToast(`🗺️ Wilayah Baru Terbuka: ${newestUnlockedRegion.name}!`, 4200);
+    }
+
+    if (nextRank > prevRank || newestUnlockedRegion) {
       AudioMgr.playSFX('evolve');
       worldRef.current?.spawnBurst('until', '#FACC15', 38);
     } else if (justFixedBridge) {
@@ -747,11 +778,14 @@ export default function App() {
   }, [activeBuffs.coinBonusPct, activeBuffs.perfectMissionBonus, gameState]);
 
   const handleSwitchRank = (rank: number, star: number) => {
+    const targetRegion = getRegionForRank(rank);
     setGameState((prev) => ({
       ...prev,
       rankIndex: rank,
       star,
       missionHintsUsed: 0,
+      unlockedRegions: computeUnlockedRegions(rank, prev.totalMissions, [], false),
+      currentRegion: targetRegion.id,
     }));
     AudioMgr.playSFX('evolve');
     worldRef.current?.spawnBurst('until', '#FACC15', 28);
@@ -760,12 +794,44 @@ export default function App() {
     const rankName = RANKS[rank];
     const uMeta = UNTIL_META[rank];
     const modeName = getInputModeLabel(getInputMode(rank, star));
-    showToast(`${rankName} ★${star} (${uMeta.ver}) · ${uMeta.shortSkill} · ${modeName}`, 3400);
+    showToast(
+      `${rankName} ★${star} · Peta: ${targetRegion.name} · ${uMeta.ver} · ${modeName}`,
+      3600,
+    );
     VoiceMgr.speak(
-      `Rank switched to ${rankName} star ${star}! Until evolved into ${uMeta.title}!`,
+      `Rank switched to ${rankName} star ${star}! Welcome to ${targetRegion.name}!`,
       'en-US',
       { interrupt: true },
     );
+  };
+
+  const handleSelectWorldRegion = (regionId: WorldRegionId) => {
+    const curr = gameStateRef.current;
+    if (!curr.unlockedRegions.includes(regionId)) return;
+    const region = getRegionById(regionId);
+
+    setWorldMapOpen(false);
+    setGameState((prev) => ({
+      ...prev,
+      currentRegion: regionId,
+      ...(screenRef.current === 'PLAYING'
+        ? {
+            currentZone: 'outside',
+            playerX: region.spawnX,
+            playerY: region.spawnY,
+            outsideX: region.spawnX,
+            outsideY: region.spawnY,
+            ridingVehicle: null,
+          }
+        : {}),
+    }));
+
+    if (screenRef.current === 'PLAYING') {
+      worldRef.current?.teleportPlayer(region.spawnX, region.spawnY, 'down');
+      worldRef.current?.spawnBurst('player', region.badgeColor, 24);
+      VoiceMgr.speak(`Welcome to ${region.name}, Kenzo!`, 'en-US', { interrupt: true });
+    }
+    showToast(`Peta Aktif: ${region.name} (${region.rankName})`, 2800);
   };
 
   const handleBuyShopItem = (id: ShopItemId) => {
@@ -813,6 +879,7 @@ export default function App() {
     setPauseOpen(false);
     setShopOpen(false);
     setEvoOpen(false);
+    setWorldMapOpen(false);
     setWorldQuestsOpen(false);
     setLearningCard(null);
     setBackConfirmOpen(false);
@@ -833,6 +900,7 @@ export default function App() {
     setPauseOpen(false);
     setShopOpen(false);
     setEvoOpen(false);
+    setWorldMapOpen(false);
     setWorldQuestsOpen(false);
     setLearningCard(null);
     setCelebration(null);
@@ -859,6 +927,10 @@ export default function App() {
             AudioMgr.playSFX('click');
             setEvoOpen(true);
           }}
+          onOpenWorldMap={() => {
+            AudioMgr.playSFX('click');
+            setWorldMapOpen(true);
+          }}
         />
       ) : (
         <section className="relative h-full w-full overflow-hidden">
@@ -879,6 +951,10 @@ export default function App() {
             <TopHud
               state={gameState}
               minimapRef={minimapRef}
+              onOpenWorldMap={() => {
+                AudioMgr.playSFX('click');
+                setWorldMapOpen(true);
+              }}
               onOpenShop={() => {
                 AudioMgr.playSFX('click');
                 setShopOpen(true);
@@ -1062,6 +1138,17 @@ export default function App() {
         onClose={() => {
           AudioMgr.playSFX('click');
           setWorldQuestsOpen(false);
+        }}
+      />
+
+      <WorldMapModal
+        open={worldMapOpen}
+        state={gameState}
+        isPlaying={screen === 'PLAYING'}
+        onSelectRegion={handleSelectWorldRegion}
+        onClose={() => {
+          AudioMgr.playSFX('click');
+          setWorldMapOpen(false);
         }}
       />
     </main>
