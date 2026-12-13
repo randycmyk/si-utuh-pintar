@@ -45,7 +45,7 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
     rankName: 'NOOB',
     englishTopic: 'Dasar sapaan, benda rumah, & pengenalan diri',
     descriptionId:
-      'Lembah awal yang luas dengan alun-alun, taman, rumahmu, sekolah, pasar, dan jembatan sungai. Terbuka untuk semua pemain!',
+      'Lembah awal yang luas dengan alun-alun air mancur, gazebo kayu, taman bunga, rumahmu, sekolah, pasar, dan dermaga tepi air.',
     unlockRequirementText: 'Terbuka sejak awal permainan (0–24 Misi Utama · Rank NOOB)',
     requiredMissions: 0,
     accentFrom: '#10B981',
@@ -65,7 +65,7 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
     rankName: 'EXPLORER',
     englishTopic: 'Hewan, arah jalan, & transportasi',
     descriptionId:
-      'Dataran tinggi hijau di atas Spawn Valley dengan jembatan kayu megah, Menara Pandang, dan balon udara warna-warni.',
+      'Dataran tinggi hijau (Y=18) dengan tangga batu megah, jembatan kayu melintasi sungai biru, kincir angin berputar, kemah ekspedisi, dan mercusuar pandang.',
     unlockRequirementText: 'Selesaikan 25 Misi Utama untuk membuka Gerbang Energi EXPLORER',
     requiredMissions: 25,
     accentFrom: '#059669',
@@ -74,7 +74,7 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
     skyColor: '#22D3EE',
     fogColor: '#67E8F9',
     spawnX: 1600,
-    spawnY: -40,
+    spawnY: -233,
   },
   {
     id: 'metro_town',
@@ -85,7 +85,7 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
     rankName: 'ADVENTURER',
     englishTopic: 'Belanja, sekolah, & percakapan sehari-hari',
     descriptionId:
-      'Distrik kota modern futuristik di teras ketiga lengkap dengan pilar neon cyan menjulang dan taman teknologi holografik.',
+      'Distrik teknologi modern (Y=42) berplaza geometris bersih, kolam refleksi cahaya cyan, pilar energi modern, monumen bola dunia berputar, dan taman kristal.',
     unlockRequirementText: 'Selesaikan 50 Misi Utama untuk membuka Gerbang Energi ADVENTURER',
     requiredMissions: 50,
     accentFrom: '#2563EB',
@@ -94,7 +94,7 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
     skyColor: '#60A5FA',
     fogColor: '#93C5FD',
     spawnX: 1600,
-    spawnY: -920,
+    spawnY: -2300,
   },
   {
     id: 'sky_citadel',
@@ -105,7 +105,7 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
     rankName: 'PRO',
     englishTopic: 'Cerita petualangan, waktu, & kalimat kompleks',
     descriptionId:
-      'Istana emas-putih megah di puncak tertinggi dengan Balkon Kehormatan menghadap langsung ke Spawn Valley bagi para juara PRO!',
+      'Kompleks istana emas-putih megah di puncak tertinggi di atas awan (Y=75) dengan karpet merah panjang, pilar marmer berjajar, air mancur emas, dan balkon kehormatan!',
     unlockRequirementText: 'Selesaikan 75 Misi Utama untuk membuka Gerbang Energi PRO (Tamat di Misi ke-100)',
     requiredMissions: 75,
     accentFrom: '#D97706',
@@ -114,7 +114,7 @@ export const WORLD_REGIONS: WorldRegionDef[] = [
     skyColor: '#818CF8',
     fogColor: '#A5B4FC',
     spawnX: 1600,
-    spawnY: -1680,
+    spawnY: -4767,
   },
 ];
 

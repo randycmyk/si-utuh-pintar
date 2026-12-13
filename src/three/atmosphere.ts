@@ -28,8 +28,8 @@ export const REGION_ATMOSPHERES: Record<WorldRegionId, RegionAtmospherePreset> =
     horizon: '#FDE68A',
     sunGlow: '#FDBA74',
     fogColor: '#C5E3F6',
-    fogNear: 580,
-    fogFar: 1700,
+    fogNear: 920,
+    fogFar: 2650,
     sunColor: '#FFE4B5',
     sunIntensity: 1.42,
     sunOffset: [42, 36, 28],
@@ -46,8 +46,8 @@ export const REGION_ATMOSPHERES: Record<WorldRegionId, RegionAtmospherePreset> =
     horizon: '#FEF3C7',
     sunGlow: '#FCD34D',
     fogColor: '#BDE9DF',
-    fogNear: 580,
-    fogFar: 1700,
+    fogNear: 940,
+    fogFar: 2700,
     sunColor: '#FDE68A',
     sunIntensity: 1.4,
     sunOffset: [44, 34, 24],
@@ -64,8 +64,8 @@ export const REGION_ATMOSPHERES: Record<WorldRegionId, RegionAtmospherePreset> =
     horizon: '#FED7AA',
     sunGlow: '#FDBA74',
     fogColor: '#CBD8EE',
-    fogNear: 600,
-    fogFar: 1750,
+    fogNear: 980,
+    fogFar: 2800,
     sunColor: '#FFEDD5',
     sunIntensity: 1.38,
     sunOffset: [38, 36, 30],
@@ -82,8 +82,8 @@ export const REGION_ATMOSPHERES: Record<WorldRegionId, RegionAtmospherePreset> =
     horizon: '#FEF08A',
     sunGlow: '#FDE047',
     fogColor: '#D8E8FA',
-    fogNear: 640,
-    fogFar: 1850,
+    fogNear: 1080,
+    fogFar: 2950,
     sunColor: '#FEF08A',
     sunIntensity: 1.5,
     sunOffset: [48, 40, 26],
@@ -180,13 +180,13 @@ export function createGlobalAtmosphere(
     depthWrite: false,
     fog: false,
   });
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(1750, 24, 16), skyMat);
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(2700, 24, 16), skyMat);
   skyDome.renderOrder = -2;
   scene.add(skyDome);
 
   // Warm Glowing Afternoon Sun Disc in the sky
   const sunDisc = new THREE.Mesh(
-    new THREE.SphereGeometry(54, 16, 12),
+    new THREE.SphereGeometry(78, 16, 12),
     new THREE.MeshBasicMaterial({
       color: '#FEF3C7',
       fog: false,
@@ -195,7 +195,7 @@ export function createGlobalAtmosphere(
   sunDisc.renderOrder = -1;
   scene.add(sunDisc);
 
-  const outdoorFog = new THREE.Fog('#C5E3F6', 580, 1700);
+  const outdoorFog = new THREE.Fog('#C5E3F6', 920, 2650);
   const indoorFog = new THREE.Fog('#EFE8DC', 46, 110);
   const indoorBg = new THREE.Color('#EFE8DC');
   const sunOffset = new THREE.Vector3(42, 36, 28);
@@ -296,10 +296,10 @@ export function syncAtmosphereToPlayer(
     atmo.skyDome.position.set(playerWx, playerWy * 0.25, playerWz);
     // Position glowing sun disc far in the sky along the afternoon sun vector
     const dirLen = Math.max(1, atmo.sunOffset.length());
-    const skyDist = 1400;
+    const skyDist = 2150;
     atmo.sunDisc.position.set(
       playerWx + (atmo.sunOffset.x / dirLen) * skyDist,
-      Math.max(160, playerWy + (atmo.sunOffset.y / dirLen) * skyDist),
+      Math.max(220, playerWy + (atmo.sunOffset.y / dirLen) * skyDist),
       playerWz + (atmo.sunOffset.z / dirLen) * skyDist,
     );
   }

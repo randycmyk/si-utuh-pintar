@@ -14,6 +14,7 @@ import {
   ShopModal,
   WorldQuestsModal,
 } from './components/Modals';
+import { PlayerChatHud } from './components/PlayerChatHud';
 import { SplashScreen } from './components/SplashScreen';
 import { TopHud } from './components/TopHud';
 import { WorldMapModal } from './components/WorldMapModal';
@@ -41,8 +42,14 @@ import {
 } from './data/world';
 import {
   type LocalWorldTransformSample,
+  type PlayerChatMessage,
   useMultiplayerWorldSync,
 } from './hooks/useMultiplayerWorldSync';
+import { getCompactRoomLabel } from './lib/supabaseClient';
+import {
+  type ActivePlayerChatBubbleData,
+  CHAT_BUBBLE_DURATION_MS,
+} from './three/chatBubble';
 import type { RankForcefieldGateDef } from './three/tieredWorld';
 import {
   CelebrationData,
@@ -51,6 +58,7 @@ import {
   LearningCardData,
   MultiplayerConfig,
   PersistedGameState,
+  PlayerId,
   RANKS,
   RIVER,
   SHOP_CATALOG,
@@ -63,6 +71,10 @@ import {
   WorldRegionId,
 } from './types/game';
 import { AudioMgr, VoiceMgr } from './utils/audio';
+import {
+  type ChatVoiceLang,
+  speakProximityPlayerChat,
+} from './utils/chatFilter';
 import { applyCoinMultiplier, computeActiveBuffs } from './utils/buffs';
 import {
   formatPlayerText,
@@ -123,17 +135,143 @@ export default function App() {
     z: 0,
     rotationY: 0,
     isMoving: false,
+    actionState: 'idle',
     ready: false,
   });
+
+  // Bilingual Push-to-Talk Voice-to-Chat + Proximity TTS state
+  const [chatMessages, setChatMessages] = useState<PlayerChatMessage[]>([]);
+  const [voiceLang, setVoiceLang] = useState<ChatVoiceLang>(() => {
+    try {
+      return window.localStorage.getItem('siutuh_chat_voice_lang') === 'en-US'
+        ? 'en-US'
+        : 'id-ID';
+    } catch {
+      return 'id-ID';
+    }
+  });
+  const [chatTtsEnabled, setChatTtsEnabled] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('siutuh_chat_tts_enabled');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
+  const chatTtsEnabledRef = useRef(chatTtsEnabled);
+  chatTtsEnabledRef.current = chatTtsEnabled;
+  const dialogOpenRef = useRef(dialogOpen);
+  dialogOpenRef.current = dialogOpen;
+  const activeChatBubblesRef = useRef<Map<PlayerId, ActivePlayerChatBubbleData>>(new Map());
+  const remotePlayersLookupRef = useRef<Map<PlayerId, { x: number; y: number; z: number }>>(
+    new Map(),
+  );
+
+  const handleIncomingPlayerChat = useCallback((msg: PlayerChatMessage) => {
+    setChatMessages((prev) => {
+      if (prev.some((m) => m.id === msg.id)) return prev;
+      const next = [...prev, msg];
+      return next.length > 40 ? next.slice(next.length - 40) : next;
+    });
+
+    // Show floating 3D chat bubble above sender's head for 5 seconds
+    activeChatBubblesRef.current.set(msg.playerId, {
+      id: msg.id,
+      displayName: msg.displayName,
+      text: msg.text,
+      lang: msg.lang,
+      isVoice: msg.isVoice,
+      expiresAt: Date.now() + CHAT_BUBBLE_DURATION_MS,
+    });
+
+    // Proximity Text-to-Speech when ON and sender is within 80 world units
+    if (chatTtsEnabledRef.current && !dialogOpenRef.current) {
+      const localT = localTransformRef.current;
+      const liveRemote = remotePlayersLookupRef.current.get(msg.playerId);
+      const sx = liveRemote ? liveRemote.x : msg.x;
+      const sy = liveRemote ? liveRemote.y : msg.y;
+      const sz = liveRemote ? liveRemote.z : msg.z;
+      const dist = localT.ready
+        ? Math.hypot(localT.x - sx, localT.y - sy, localT.z - sz)
+        : 0;
+      if (dist < 80) {
+        speakProximityPlayerChat(msg.text, msg.lang);
+      }
+    }
+  }, []);
+
   const {
     remotePlayersRef,
     onlineCount: onlinePlayerCount,
     connectionStatus: multiplayerStatus,
+    sendPlayerChat,
   } = useMultiplayerWorldSync({
     enabled: screen === 'PLAYING' && gameState.multiplayer.mode === 'multiplayer',
     state: gameState,
     localTransformRef,
+    onPlayerChat: handleIncomingPlayerChat,
   });
+  remotePlayersLookupRef.current = remotePlayersRef.current;
+
+  const handleChangeVoiceLang = useCallback((nextLang: ChatVoiceLang) => {
+    setVoiceLang(nextLang);
+    try {
+      window.localStorage.setItem('siutuh_chat_voice_lang', nextLang);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleToggleChatTts = useCallback(() => {
+    setChatTtsEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('siutuh_chat_tts_enabled', next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      if (!next && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // Ignore
+        }
+      }
+      return next;
+    });
+  }, []);
+
+  const handleSendSafePlayerChat = useCallback(
+    (cleanText: string, lang: ChatVoiceLang, isVoice: boolean) => {
+      const sentMsg = sendPlayerChat(cleanText, lang, isVoice);
+      setChatMessages((prev) => {
+        const next = [...prev, sentMsg];
+        return next.length > 40 ? next.slice(next.length - 40) : next;
+      });
+      activeChatBubblesRef.current.set(sentMsg.playerId, {
+        id: sentMsg.id,
+        displayName: sentMsg.displayName,
+        text: sentMsg.text,
+        lang: sentMsg.lang,
+        isVoice: sentMsg.isVoice,
+        expiresAt: Date.now() + CHAT_BUBBLE_DURATION_MS,
+      });
+    },
+    [sendPlayerChat],
+  );
+
+  // Clear stale chat history & 3D bubbles cleanly when returning to Lobby or switching server/room
+  useEffect(() => {
+    if (screen !== 'PLAYING') {
+      setChatMessages([]);
+      activeChatBubblesRef.current.clear();
+    }
+  }, [
+    screen,
+    gameState.multiplayer.mode,
+    gameState.multiplayer.serverId,
+    gameState.multiplayer.privateRoomCode,
+  ]);
   const lastUntilReactionKeyRef = useRef<string | undefined>(undefined);
   const [autoSavedVisible, setAutoSavedVisible] = useState(false);
   const autoSaveTimerRef = useRef<number | null>(null);
@@ -923,7 +1061,29 @@ export default function App() {
             completeWorldQuest('book_to_market', true);
             return;
           }
-          setShopOpen(true);
+          const prevCount = curr.npcTalkCounts['shopkeeper_luna'] ?? 0;
+          const { profile, conversation, regionTag } = getRoamingNpcSession(
+            'shopkeeper_luna',
+            prevCount,
+            curr.currentRegion,
+            curr.rankIndex,
+            playerName,
+          );
+          const nextCount = prevCount + 1;
+          setGameState((prev) => ({
+            ...prev,
+            npcTalkCounts: {
+              ...prev.npcTalkCounts,
+              shopkeeper_luna: nextCount,
+            },
+          }));
+          setActiveNpcChat({
+            npcId: 'shopkeeper_luna',
+            profile,
+            conversation,
+            meetingNumber: nextCount,
+            regionTag: `Town Market · ${regionTag}`,
+          });
           return;
         }
       }
@@ -1443,6 +1603,7 @@ export default function App() {
             untilBubble={untilBubble}
             remotePlayersRef={remotePlayersRef}
             localTransformRef={localTransformRef}
+            activeChatBubblesRef={activeChatBubblesRef}
             onInteract={handleInteract}
             onTouchUntil={handleTouchUntil}
             onPositionChange={handlePositionChange}
@@ -1477,6 +1638,20 @@ export default function App() {
                 setPauseOpen(true);
               }}
               onReleaseHeldItem={handleReleaseHeldItem}
+            />
+          )}
+
+          {!dialogOpen && !isWorldPaused && (
+            <PlayerChatHud
+              messages={chatMessages}
+              isMultiplayer={gameState.multiplayer.mode === 'multiplayer'}
+              roomLabel={getCompactRoomLabel(gameState.multiplayer)}
+              voiceLang={voiceLang}
+              ttsEnabled={chatTtsEnabled}
+              onChangeVoiceLang={handleChangeVoiceLang}
+              onToggleTts={handleToggleChatTts}
+              onSendSafeMessage={handleSendSafePlayerChat}
+              onShowWarning={(warn) => showToast(warn, 4200)}
             />
           )}
 

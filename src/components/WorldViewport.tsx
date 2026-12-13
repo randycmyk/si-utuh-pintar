@@ -38,6 +38,13 @@ import {
 } from '../three/atmosphere';
 import { updateBiomeAnimations } from '../three/biomes';
 import {
+  type ActivePlayerChatBubbleData,
+  createPlayerChatBubble3D,
+  disposePlayerChatBubble3D,
+  type PlayerChatBubble3D,
+  updatePlayerChatBubble3D,
+} from '../three/chatBubble';
+import {
   createGlobalMissionBeacon,
   isTargetMissionAction,
   resolveActiveMissionTarget,
@@ -83,6 +90,11 @@ import type {
   RemotePlayerSyncState,
 } from '../hooks/useMultiplayerWorldSync';
 import {
+  applyCharacterActionPose,
+  createUpperZoneInteractiveNPCs,
+  findNearbySeatSpot,
+} from '../three/playerActions';
+import {
   AnimalEntity,
   BRIDGE,
   BRIDGE_SOUTH,
@@ -91,6 +103,7 @@ import {
   InteractTarget,
   NPCEntity,
   PersistedGameState,
+  PlayerActionState,
   PlayerId,
   RIVER,
   TREES,
@@ -167,7 +180,7 @@ function getFloatingActionLabel(target: InteractTarget): string {
       return 'Talk';
     case 'interior_npc':
       if (target.isMissionAction) return 'Talk (Misi)';
-      return target.npcId === 'shopkeeper' ? 'Shop' : 'Talk';
+      return 'Talk';
     case 'animal':
       return target.isMissionAction ? 'Feed (Misi)' : 'Greet';
     case 'furniture':
@@ -372,6 +385,7 @@ interface WorldViewportProps {
   untilBubble: UntilSpeechBubbleData | null;
   remotePlayersRef: React.MutableRefObject<Map<PlayerId, RemotePlayerSyncState>>;
   localTransformRef: React.MutableRefObject<LocalWorldTransformSample>;
+  activeChatBubblesRef: React.MutableRefObject<Map<PlayerId, ActivePlayerChatBubbleData>>;
   onInteract: (target: InteractTarget) => void;
   onTouchUntil: () => void;
   onPositionChange: (x: number, y: number) => void;
@@ -392,6 +406,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       untilBubble,
       remotePlayersRef,
       localTransformRef,
+      activeChatBubblesRef,
       onInteract,
       onTouchUntil,
       onPositionChange,
@@ -411,6 +426,33 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
     const untilBubbleRef = useRef<HTMLDivElement | null>(null);
 
     const [interactTarget, setInteractTarget] = useState<InteractTarget | null>(null);
+    const [sprintActive, setSprintActive] = useState(false);
+    const [isSittingUi, setIsSittingUi] = useState(false);
+    const [emoteMenuOpen, setEmoteMenuOpen] = useState(false);
+    const [activeEmoteUi, setActiveEmoteUi] = useState<'wave' | 'cheer' | null>(null);
+
+    // Live player movement & emote state ref (mutated smoothly inside Three.js loop without re-renders)
+    const playerActionRef = useRef<{
+      sprintToggle: boolean;
+      isSitting: boolean;
+      sitSeatOffsetY: number;
+      jumpY: number;
+      jumpVy: number;
+      emoteType: 'wave' | 'cheer' | null;
+      emoteTimer: number;
+      sprintDustTimer: number;
+      actionState: PlayerActionState;
+    }>({
+      sprintToggle: false,
+      isSitting: false,
+      sitSeatOffsetY: 0,
+      jumpY: 0,
+      jumpVy: 0,
+      emoteType: null,
+      emoteTimer: 0,
+      sprintDustTimer: 0,
+      actionState: 'idle',
+    });
 
     // Keep fresh props in refs for the 3D render loop
     const stateRef = useRef(state);
@@ -419,6 +461,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
     const untilBubbleDataRef = useRef<UntilSpeechBubbleData | null>(untilBubble);
     const remotePlayersMapRef = useRef(remotePlayersRef);
     const localTransformOutRef = useRef(localTransformRef);
+    const chatBubblesOutRef = useRef(activeChatBubblesRef);
     const onInteractRef = useRef(onInteract);
     const onTouchUntilRef = useRef(onTouchUntil);
     const onPositionChangeRef = useRef(onPositionChange);
@@ -437,6 +480,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
     untilBubbleDataRef.current = untilBubble;
     remotePlayersMapRef.current = remotePlayersRef;
     localTransformOutRef.current = localTransformRef;
+    chatBubblesOutRef.current = activeChatBubblesRef;
     onInteractRef.current = onInteract;
     onTouchUntilRef.current = onTouchUntil;
     onPositionChangeRef.current = onPositionChange;
@@ -614,6 +658,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         wait: 0,
         yaw: 0,
       },
+      ...createUpperZoneInteractiveNPCs(),
     ]);
 
     const animalsRef = useRef<(AnimalEntity & { yaw: number })[]>(
@@ -751,11 +796,25 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         if (
           (e.code === 'Space' || e.code === 'Enter') &&
           !pausedRef.current &&
-          !dialogOpenRef.current &&
-          currentTargetRef.current
+          !dialogOpenRef.current
         ) {
-          e.preventDefault();
-          onInteractRef.current(currentTargetRef.current);
+          if (currentTargetRef.current) {
+            e.preventDefault();
+            onInteractRef.current(currentTargetRef.current);
+          } else if (e.code === 'Space' && !stateRef.current.ridingVehicle) {
+            e.preventDefault();
+            const act = playerActionRef.current;
+            if (act.jumpY <= 0.02) {
+              act.isSitting = false;
+              act.sitSeatOffsetY = 0;
+              setIsSittingUi(false);
+              act.emoteType = null;
+              act.emoteTimer = 0;
+              setActiveEmoteUi(null);
+              act.jumpVy = 9.8;
+              AudioMgr.playSFX('step');
+            }
+          }
         }
       };
 
@@ -806,12 +865,12 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       pmremGenerator.dispose();
 
       // Perspective Camera (near=0.15 prevents close-range wall/furniture near-plane clipping;
-      // far=2600 ensures the distant 3x PRO Golden Citadel, upper towers & Sky Dome stay crystal clear from Spawn Valley)
+      // far=3800 ensures the distant PRO Golden Citadel, upper landmarks & Sky Dome stay crystal clear across 1,400+ units)
       const camera = new THREE.PerspectiveCamera(
         52,
         Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
         0.15,
-        2600,
+        3800,
       );
 
       // Unified Global Lighting & Sky Atmosphere Engine (shared across all 4 Rank Regions)
@@ -902,9 +961,11 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         untilZ: number;
         untilYaw: number;
         untilBobOffset: number;
+        chatBubble: PlayerChatBubble3D | null;
       }
       const remotePlayerRigs = new Map<PlayerId, RemotePlayerVisual>();
       const minimapRemoteMarkers: MinimapRemotePlayerMarker[] = [];
+      let localChatBubble: PlayerChatBubble3D | null = null;
 
       const getShadowScaleForBody = (
         bodyId: string | null | undefined,
@@ -962,6 +1023,10 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         }
         scene.remove(visual.untilHolder);
         disposeObject3D(visual.untilRig.root);
+        if (visual.chatBubble) {
+          disposePlayerChatBubble3D(visual.chatBubble);
+          visual.chatBubble = null;
+        }
         remotePlayerRigs.delete(pid);
       };
 
@@ -1179,9 +1244,14 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         const worldCoord = gameToWorld(nx, ny, 'outside');
         if (!isInsideUnifiedOutsideWorld(worldCoord.x, worldCoord.z)) return true;
 
-        // Spawn Valley buildings, river channel & trees only occupy wz > -162 (3x scale)
-        if (worldCoord.z > -162) {
-          // Comfortable collision padding around all 3x outdoor buildings while keeping door mat reachable
+        // Spawn Valley buildings, central plaza fountain, river channel & perimeter trees occupy wz > -170
+        if (worldCoord.z > -170) {
+          // Central Alun-Alun stone fountain basin at (wx = 0, wz = -24)
+          if (Math.hypot(worldCoord.x, worldCoord.z + 24) < 8.4) {
+            return true;
+          }
+
+          // Comfortable collision padding around all outdoor buildings while keeping door mat reachable
           for (const b of BUILDINGS) {
             if (nx > b.x - 10 && nx < b.x + b.w + 10 && ny > b.y - 10 && ny < b.y + b.h + 8) {
               return true;
@@ -1275,6 +1345,16 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           applyOutsideRegionTheme(outsideWorld, st.currentRegion);
 
           if (zoneChanged) {
+            const act = playerActionRef.current;
+            act.isSitting = false;
+            act.sitSeatOffsetY = 0;
+            act.jumpY = 0;
+            act.jumpVy = 0;
+            act.emoteType = null;
+            act.emoteTimer = 0;
+            setIsSittingUi(false);
+            setActiveEmoteUi(null);
+            setEmoteMenuOpen(false);
             // Reset all interior wall fade segments to crisp solid opacity on zone transition
             (['house', 'school', 'market'] as const).forEach((zKey) => {
               const segs = interiorWorlds[zKey].wallFadeSegments;
@@ -1344,6 +1424,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
         // ==================== PLAYER & WORLD SIMULATION ====================
         let isPlayerMoving = false;
+        const pAct = playerActionRef.current;
         if (!pausedRef.current && !dialogOpenRef.current) {
           let ix = joyRef.current.dx;
           let iy = joyRef.current.dy;
@@ -1353,9 +1434,25 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           if (k['ArrowUp'] || k['KeyW']) iy -= 1;
           if (k['ArrowDown'] || k['KeyS']) iy += 1;
 
+          const shiftHeld = Boolean(k['ShiftLeft'] || k['ShiftRight']);
+          const isSprintingNow =
+            !localPlayer.ridingVehicle && (pAct.sprintToggle || shiftHeld);
+
           const mag = Math.hypot(ix, iy);
           if (mag > 0.08) {
             isPlayerMoving = true;
+            // Automatically stand up & clear idle emotes the moment joystick/keys move
+            if (pAct.isSitting) {
+              pAct.isSitting = false;
+              pAct.sitSeatOffsetY = 0;
+              setIsSittingUi(false);
+            }
+            if (pAct.emoteType) {
+              pAct.emoteType = null;
+              pAct.emoteTimer = 0;
+              setActiveEmoteUi(null);
+            }
+
             const norm = mag > 1 ? 1 / mag : 1;
             const inX = ix * norm;
             const inY = iy * norm;
@@ -1374,9 +1471,10 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             const totalSpeedBonus = localPlayer.ridingVehicle
               ? vehicleBonus + activeBuffs.speedBonusPct * 0.35
               : activeBuffs.speedBonusPct;
-            // Snappy responsive traversal speed in the 3x outdoor world (~14.7 3D units/sec) while keeping interiors cozy (~9.25)
+            // Snappy responsive traversal speed (~14.7 3D units/sec walking, 1.65x when sprinting!)
             const baseSpeed = st.currentZone === 'outside' ? 98 : player.speed;
-            const effectiveSpeed = baseSpeed * (1 + totalSpeedBonus / 100);
+            const sprintMultiplier = isSprintingNow ? 1.65 : 1.0;
+            const effectiveSpeed = baseSpeed * (1 + totalSpeedBonus / 100) * sprintMultiplier;
 
             const vx = worldMoveX * effectiveSpeed;
             const vy = worldMoveY * effectiveSpeed;
@@ -1437,9 +1535,30 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             const targetPlayerYaw = Math.atan2(worldMoveX, worldMoveY);
             player.yaw += shortestAngleDiff(player.yaw, targetPlayerYaw) * Math.min(1, dt * 14);
 
-            player.walkPhase += dt * (11 * (1 + totalSpeedBonus / 200));
+            const phaseMult = isSprintingNow ? 1.52 : 1.0;
+            player.walkPhase += dt * (11 * (1 + totalSpeedBonus / 200) * phaseMult);
             player.stepTimer += dt;
             wasMovingRef.current = true;
+
+            // Subtle running dust puffs while sprinting on ground
+            if (isSprintingNow && pAct.jumpY <= 0.05) {
+              pAct.sprintDustTimer += dt;
+              if (pAct.sprintDustTimer >= 0.14) {
+                pAct.sprintDustTimer = 0;
+                const wpDust = gameToWorld(player.x, player.y, st.currentZone);
+                const dustGroundY =
+                  st.currentZone === 'outside'
+                    ? getWalkableGroundY(wpDust.x, wpDust.z, false)
+                    : 0;
+                spawnParticles3D(
+                  wpDust.x - Math.sin(player.yaw) * 0.45,
+                  dustGroundY + 0.16,
+                  wpDust.z - Math.cos(player.yaw) * 0.45,
+                  '#E2E8F0',
+                  2,
+                );
+              }
+            }
 
             const rx = Math.round(player.x);
             const ry = Math.round(player.y);
@@ -1476,7 +1595,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               onTriggerVehicleMilestoneRef.current('boat_to_east_island');
             }
 
-            if (player.stepTimer > 0.32 / (1 + totalSpeedBonus / 180)) {
+            const stepCadence = (isSprintingNow ? 0.21 : 0.32) / (1 + totalSpeedBonus / 180);
+            if (player.stepTimer > stepCadence && pAct.jumpY <= 0.05) {
               player.stepTimer = 0;
               AudioMgr.playSFX('step');
               const wp = gameToWorld(player.x, player.y, st.currentZone);
@@ -1511,6 +1631,48 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                 }
               }
             }
+          }
+
+          // Smooth Jump Vertical Gravity Physics
+          if (pAct.jumpY > 0 || pAct.jumpVy !== 0) {
+            pAct.jumpVy -= 24.5 * dt;
+            pAct.jumpY += pAct.jumpVy * dt;
+            if (pAct.jumpY <= 0) {
+              pAct.jumpY = 0;
+              pAct.jumpVy = 0;
+              const wpLand = gameToWorld(player.x, player.y, st.currentZone);
+              const landGy =
+                st.currentZone === 'outside'
+                  ? getWalkableGroundY(wpLand.x, wpLand.z, false)
+                  : 0;
+              spawnParticles3D(wpLand.x, landGy + 0.14, wpLand.z, '#E2E8F0', 4);
+              AudioMgr.playSFX('step');
+            }
+          }
+
+          // Emote countdown timer
+          if (pAct.emoteType) {
+            pAct.emoteTimer -= dt;
+            if (pAct.emoteTimer <= 0) {
+              pAct.emoteType = null;
+              pAct.emoteTimer = 0;
+              setActiveEmoteUi(null);
+            }
+          }
+
+          // Resolve canonical PlayerActionState for local animations + Multiplayer sync
+          if (localPlayer.ridingVehicle) {
+            pAct.actionState = isPlayerMoving ? 'walk' : 'idle';
+          } else if (pAct.jumpY > 0.04) {
+            pAct.actionState = 'jump';
+          } else if (pAct.isSitting) {
+            pAct.actionState = 'sit';
+          } else if (isPlayerMoving) {
+            pAct.actionState = isSprintingNow ? 'sprint' : 'walk';
+          } else if (pAct.emoteType) {
+            pAct.actionState = pAct.emoteType;
+          } else {
+            pAct.actionState = 'idle';
           }
 
           // Smooth southward energy bounce-back when touching a locked Rank Forcefield Gate
@@ -1589,15 +1751,29 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                 bot.wait = 1.2 + Math.random() * 2.2;
                 const homeX = bot.homeX ?? bot.x;
                 const homeY = bot.homeY ?? bot.y;
-                let nextTx = homeX + (Math.random() - 0.5) * 95;
-                const nextTy = Math.max(420, Math.min(WORLD_H - 420, homeY + (Math.random() - 0.5) * 80));
-                if (homeX < RIVER.x) {
-                  nextTx = Math.min(RIVER.x - 40, Math.max(380, nextTx));
+                if (homeY < 400) {
+                  // Upper-tier plateau NPCs (Explorer Ridge, Tech Plaza, PRO Citadel): roam gently near home landmark
+                  const candX = homeX + (Math.random() - 0.5) * 66;
+                  const candY = homeY + (Math.random() - 0.5) * 56;
+                  const candW = gameToWorld(candX, candY, 'outside');
+                  if (isInsideUnifiedOutsideWorld(candW.x, candW.z)) {
+                    bot.tx = candX;
+                    bot.ty = candY;
+                  } else {
+                    bot.tx = homeX;
+                    bot.ty = homeY;
+                  }
                 } else {
-                  nextTx = Math.max(RIVER.x + RIVER.w + 40, Math.min(WORLD_W - 380, nextTx));
+                  let nextTx = homeX + (Math.random() - 0.5) * 95;
+                  const nextTy = Math.max(420, Math.min(WORLD_H - 420, homeY + (Math.random() - 0.5) * 80));
+                  if (homeX < RIVER.x) {
+                    nextTx = Math.min(RIVER.x - 40, Math.max(380, nextTx));
+                  } else {
+                    nextTx = Math.max(RIVER.x + RIVER.w + 40, Math.min(WORLD_W - 380, nextTx));
+                  }
+                  bot.tx = nextTx;
+                  bot.ty = nextTy;
                 }
-                bot.tx = nextTx;
-                bot.ty = nextTy;
               } else {
                 bot.isMoving = true;
                 bot.x += (dx / dist) * 18 * dt;
@@ -1715,7 +1891,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               ) {
                 label = 'Give Blue Book: Luna';
               } else if (room.npc.id === 'shopkeeper') {
-                label = 'LexBux Shop (Luna)';
+                label = 'Talk: Luna';
               }
               nearest = { type: 'interior_npc', npcId: room.npc.id, label };
             }
@@ -1893,49 +2069,63 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             ? getWalkableGroundY(playerWorldPos.x, playerWorldPos.z, st.ridingVehicle === 'boat')
             : 0;
         const boatWave = st.ridingVehicle === 'boat' ? Math.sin(timeSec * 3.2) * 0.05 : 0;
-        const playerWorldY = playerGroundY + boatWave;
+        const playerWorldY = playerGroundY + boatWave + pAct.jumpY;
         kenzoHolder.position.set(playerWorldPos.x, playerWorldY, playerWorldPos.z);
         kenzoHolder.rotation.y = player.yaw;
         kenzoShadowDisc.visible = st.ridingVehicle !== 'boat';
+        kenzoShadowDisc.position.y = Math.max(0.04, 0.04 - pAct.jumpY);
+        const airShadowShrink = Math.max(0.45, 1 - pAct.jumpY * 0.22);
+        const baseShadowS = getShadowScaleForBody(
+          localPlayer.avatarAppearance.body,
+          localPlayer.avatarAppearance.starterBody,
+        );
+        kenzoShadowDisc.scale.set(baseShadowS * airShadowShrink, baseShadowS * airShadowShrink, 1);
 
-        // Publish local player's live 3D transform to Multiplayer Realtime broadcaster (zero allocations)
+        // Publish local player's live 3D transform + actionState to Multiplayer Realtime broadcaster (zero allocations)
         const localSample = localTransformOutRef.current.current;
         localSample.x = playerWorldPos.x;
         localSample.y = playerWorldY;
         localSample.z = playerWorldPos.z;
         localSample.rotationY = player.yaw;
         localSample.isMoving = isPlayerMoving;
+        localSample.actionState = pAct.actionState;
         localSample.ready = true;
 
         if (kenzoRig) {
-          const swing = isPlayerMoving ? Math.sin(player.walkPhase) * 0.65 : 0;
-          const bob = isPlayerMoving ? Math.abs(Math.cos(player.walkPhase)) * 0.08 : 0;
-
           if (st.ridingVehicle === 'bicycle') {
+            kenzoRig.bodyGroup.rotation.set(0, 0, 0);
+            kenzoRig.headGroup.rotation.set(0, 0, 0);
             kenzoRig.bodyGroup.position.set(0, 0.56, -0.14);
-            kenzoRig.leftLegPivot.rotation.x = Math.sin(player.walkPhase * 1.4) * 0.55 - 0.3;
-            kenzoRig.rightLegPivot.rotation.x = -Math.sin(player.walkPhase * 1.4) * 0.55 - 0.3;
-            kenzoRig.leftArmPivot.rotation.x = -0.82;
-            kenzoRig.rightArmPivot.rotation.x = -0.82;
+            kenzoRig.leftLegPivot.rotation.set(Math.sin(player.walkPhase * 1.4) * 0.55 - 0.3, 0, 0);
+            kenzoRig.rightLegPivot.rotation.set(-Math.sin(player.walkPhase * 1.4) * 0.55 - 0.3, 0, 0);
+            kenzoRig.leftArmPivot.rotation.set(-0.82, 0, 0);
+            kenzoRig.rightArmPivot.rotation.set(-0.82, 0, 0);
           } else if (st.ridingVehicle === 'scooter') {
+            kenzoRig.bodyGroup.rotation.set(0, 0, 0);
+            kenzoRig.headGroup.rotation.set(0, 0, 0);
             kenzoRig.bodyGroup.position.set(0, 0.36, -0.05);
-            kenzoRig.leftLegPivot.rotation.x = 0.05;
-            kenzoRig.rightLegPivot.rotation.x = -0.08;
-            kenzoRig.leftArmPivot.rotation.x = -0.78;
-            kenzoRig.rightArmPivot.rotation.x = -0.78;
+            kenzoRig.leftLegPivot.rotation.set(0.05, 0, 0);
+            kenzoRig.rightLegPivot.rotation.set(-0.08, 0, 0);
+            kenzoRig.leftArmPivot.rotation.set(-0.78, 0, 0);
+            kenzoRig.rightArmPivot.rotation.set(-0.78, 0, 0);
           } else if (st.ridingVehicle === 'boat') {
+            kenzoRig.bodyGroup.rotation.set(0, 0, 0);
+            kenzoRig.headGroup.rotation.set(0, 0, 0);
             kenzoRig.bodyGroup.position.set(0, 0.16, -0.12);
-            kenzoRig.leftLegPivot.rotation.x = -0.95;
-            kenzoRig.rightLegPivot.rotation.x = -0.95;
+            kenzoRig.leftLegPivot.rotation.set(-0.95, 0, 0);
+            kenzoRig.rightLegPivot.rotation.set(-0.95, 0, 0);
             const rowSwing = isPlayerMoving ? Math.sin(timeSec * 6) * 0.35 : 0;
-            kenzoRig.leftArmPivot.rotation.x = -0.55 + rowSwing;
-            kenzoRig.rightArmPivot.rotation.x = -0.55 + rowSwing;
+            kenzoRig.leftArmPivot.rotation.set(-0.55 + rowSwing, 0, 0);
+            kenzoRig.rightArmPivot.rotation.set(-0.55 + rowSwing, 0, 0);
           } else {
-            kenzoRig.bodyGroup.position.set(0, bob, 0);
-            kenzoRig.leftLegPivot.rotation.x = swing;
-            kenzoRig.rightLegPivot.rotation.x = -swing;
-            kenzoRig.leftArmPivot.rotation.x = -swing * 0.78;
-            kenzoRig.rightArmPivot.rotation.x = localPlayer.heldItem ? -0.62 + swing * 0.15 : swing * 0.78;
+            applyCharacterActionPose(
+              kenzoRig,
+              pAct.actionState,
+              player.walkPhase,
+              timeSec,
+              localPlayer.heldItem,
+              pAct.isSitting ? pAct.sitSeatOffsetY : 0,
+            );
           }
 
           updateKenzoVfxAnimations(kenzoRig, timeSec, dt, isPlayerMoving);
@@ -2087,6 +2277,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                 untilZ: initUntilPos.z,
                 untilYaw: remote.rotationY,
                 untilBobOffset: bobOffset,
+                chatBubble: null,
               };
               remotePlayerRigs.set(pid, visual);
             } else {
@@ -2223,42 +2414,50 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
             const residualDist = Math.hypot(remote.x - visual.currX, remote.z - visual.currZ);
             const remoteMoving = remote.isMoving || residualDist > 0.08;
-            if (remoteMoving) {
-              visual.walkPhase += dt * 11.5;
+            const remoteAction: PlayerActionState =
+              remote.actionState ?? (remoteMoving ? 'walk' : 'idle');
+            if (remoteMoving || remoteAction === 'sprint' || remoteAction === 'walk') {
+              visual.walkPhase += dt * (remoteAction === 'sprint' ? 17.2 : 11.5);
             } else {
               visual.walkPhase = 0;
             }
 
-            const rSwing = remoteMoving ? Math.sin(visual.walkPhase) * 0.65 : 0;
-            const rBob = remoteMoving ? Math.abs(Math.cos(visual.walkPhase)) * 0.08 : 0;
-
             if (visual.vehicleId === 'bicycle') {
+              visual.rig.bodyGroup.rotation.set(0, 0, 0);
+              visual.rig.headGroup.rotation.set(0, 0, 0);
               visual.rig.bodyGroup.position.set(0, 0.56, -0.14);
-              visual.rig.leftLegPivot.rotation.x = Math.sin(visual.walkPhase * 1.4) * 0.55 - 0.3;
-              visual.rig.rightLegPivot.rotation.x = -Math.sin(visual.walkPhase * 1.4) * 0.55 - 0.3;
-              visual.rig.leftArmPivot.rotation.x = -0.82;
-              visual.rig.rightArmPivot.rotation.x = -0.82;
+              visual.rig.leftLegPivot.rotation.set(Math.sin(visual.walkPhase * 1.4) * 0.55 - 0.3, 0, 0);
+              visual.rig.rightLegPivot.rotation.set(-Math.sin(visual.walkPhase * 1.4) * 0.55 - 0.3, 0, 0);
+              visual.rig.leftArmPivot.rotation.set(-0.82, 0, 0);
+              visual.rig.rightArmPivot.rotation.set(-0.82, 0, 0);
             } else if (visual.vehicleId === 'scooter') {
+              visual.rig.bodyGroup.rotation.set(0, 0, 0);
+              visual.rig.headGroup.rotation.set(0, 0, 0);
               visual.rig.bodyGroup.position.set(0, 0.36, -0.05);
-              visual.rig.leftLegPivot.rotation.x = 0.05;
-              visual.rig.rightLegPivot.rotation.x = -0.08;
-              visual.rig.leftArmPivot.rotation.x = -0.78;
-              visual.rig.rightArmPivot.rotation.x = -0.78;
+              visual.rig.leftLegPivot.rotation.set(0.05, 0, 0);
+              visual.rig.rightLegPivot.rotation.set(-0.08, 0, 0);
+              visual.rig.leftArmPivot.rotation.set(-0.78, 0, 0);
+              visual.rig.rightArmPivot.rotation.set(-0.78, 0, 0);
             } else if (visual.vehicleId === 'boat') {
+              visual.rig.bodyGroup.rotation.set(0, 0, 0);
+              visual.rig.headGroup.rotation.set(0, 0, 0);
               visual.rig.bodyGroup.position.set(0, 0.16, -0.12);
-              visual.rig.leftLegPivot.rotation.x = -0.95;
-              visual.rig.rightLegPivot.rotation.x = -0.95;
+              visual.rig.leftLegPivot.rotation.set(-0.95, 0, 0);
+              visual.rig.rightLegPivot.rotation.set(-0.95, 0, 0);
               const rowSwing = remoteMoving ? Math.sin(timeSec * 6) * 0.35 : 0;
-              visual.rig.leftArmPivot.rotation.x = -0.55 + rowSwing;
-              visual.rig.rightArmPivot.rotation.x = -0.55 + rowSwing;
+              visual.rig.leftArmPivot.rotation.set(-0.55 + rowSwing, 0, 0);
+              visual.rig.rightArmPivot.rotation.set(-0.55 + rowSwing, 0, 0);
             } else {
-              visual.rig.bodyGroup.position.set(0, rBob, 0);
-              visual.rig.leftLegPivot.rotation.x = rSwing;
-              visual.rig.rightLegPivot.rotation.x = -rSwing;
-              visual.rig.leftArmPivot.rotation.x = -rSwing * 0.78;
-              visual.rig.rightArmPivot.rotation.x = remote.heldItem
-                ? -0.62 + rSwing * 0.15
-                : rSwing * 0.78;
+              const effectiveRemoteAction: PlayerActionState =
+                remoteAction === 'idle' && remoteMoving ? 'walk' : remoteAction;
+              applyCharacterActionPose(
+                visual.rig,
+                effectiveRemoteAction,
+                visual.walkPhase,
+                timeSec + visual.untilBobOffset,
+                remote.heldItem,
+                0,
+              );
             }
 
             updateKenzoVfxAnimations(visual.rig, timeSec, dt, remoteMoving);
@@ -2354,6 +2553,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             timeSec,
             dt,
             st.completedMainMissions,
+            playerWorldPos.z,
           );
 
           // Treasure chest lid open/closed
@@ -2819,6 +3019,76 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           }
         }
 
+        // Update 5-second Floating 3D Chat Bubbles above local & remote players' heads
+        const nowEpochMs = Date.now();
+        const chatMap = chatBubblesOutRef.current.current;
+
+        const localBubbleData = chatMap.get(st.localPlayerId);
+        if (localBubbleData) {
+          if (localBubbleData.expiresAt <= nowEpochMs) {
+            chatMap.delete(st.localPlayerId);
+            if (localChatBubble) {
+              disposePlayerChatBubble3D(localChatBubble);
+              localChatBubble = null;
+            }
+          } else {
+            if (!localChatBubble || localChatBubble.id !== localBubbleData.id) {
+              if (localChatBubble) disposePlayerChatBubble3D(localChatBubble);
+              localChatBubble = createPlayerChatBubble3D(localBubbleData, nowEpochMs);
+              kenzoHolder.add(localChatBubble.sprite);
+            }
+            const stillAlive = updatePlayerChatBubble3D(
+              localChatBubble,
+              nowEpochMs,
+              camera,
+              3.55,
+              dialogOpenRef.current,
+            );
+            if (!stillAlive) {
+              disposePlayerChatBubble3D(localChatBubble);
+              localChatBubble = null;
+              chatMap.delete(st.localPlayerId);
+            }
+          }
+        } else if (localChatBubble) {
+          disposePlayerChatBubble3D(localChatBubble);
+          localChatBubble = null;
+        }
+
+        remotePlayerRigs.forEach((visual, pid) => {
+          const rBubbleData = chatMap.get(pid);
+          if (rBubbleData) {
+            if (rBubbleData.expiresAt <= nowEpochMs) {
+              chatMap.delete(pid);
+              if (visual.chatBubble) {
+                disposePlayerChatBubble3D(visual.chatBubble);
+                visual.chatBubble = null;
+              }
+            } else {
+              if (!visual.chatBubble || visual.chatBubble.id !== rBubbleData.id) {
+                if (visual.chatBubble) disposePlayerChatBubble3D(visual.chatBubble);
+                visual.chatBubble = createPlayerChatBubble3D(rBubbleData, nowEpochMs);
+                visual.holder.add(visual.chatBubble.sprite);
+              }
+              const stillAlive = updatePlayerChatBubble3D(
+                visual.chatBubble,
+                nowEpochMs,
+                camera,
+                3.55,
+                dialogOpenRef.current,
+              );
+              if (!stillAlive) {
+                disposePlayerChatBubble3D(visual.chatBubble);
+                visual.chatBubble = null;
+                chatMap.delete(pid);
+              }
+            }
+          } else if (visual.chatBubble) {
+            disposePlayerChatBubble3D(visual.chatBubble);
+            visual.chatBubble = null;
+          }
+        });
+
         // Update ALL 3D nameplates: zoom-locked compact screen scale, proximity fade, hide Until & deduplicate [MISI] target
         const activeMissionOwnerId =
           activeMissionTarget && activeMissionTarget.zone === st.currentZone
@@ -2886,6 +3156,10 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         if (timerId !== null) window.clearTimeout(timerId);
 
         Array.from(remotePlayerRigs.keys()).forEach(removeRemoteVisual);
+        if (localChatBubble) {
+          disposePlayerChatBubble3D(localChatBubble);
+          localChatBubble = null;
+        }
         remoteShadowGeo.dispose();
 
         particles3D.forEach((p) => {
@@ -3283,6 +3557,175 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               ref={joyKnobRef}
               className="pointer-events-none h-12 w-12 rounded-full border-2 border-white bg-gradient-to-br from-sky-400 to-blue-600 shadow-md"
             />
+          </div>
+        )}
+
+        {/* Mobile-Friendly Player Action Bar (Right side, neatly above Chat/Mic & clear of Minimap & Joystick) */}
+        {!dialogOpen && !paused && !state.ridingVehicle && (
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            className="absolute right-3 bottom-[114px] z-25 flex flex-col items-end gap-1.5 sm:right-5 sm:bottom-[122px]"
+          >
+            {/* Compact Emote Picker Popover (Wave / Cheer) */}
+            {emoteMenuOpen && (
+              <div className="flex items-center gap-1.5 rounded-2xl border-2 border-amber-300/80 bg-slate-950/95 p-1.5 shadow-xl backdrop-blur-md">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const act = playerActionRef.current;
+                    act.isSitting = false;
+                    act.sitSeatOffsetY = 0;
+                    setIsSittingUi(false);
+                    act.emoteType = 'wave';
+                    act.emoteTimer = 2.4;
+                    setActiveEmoteUi('wave');
+                    setEmoteMenuOpen(false);
+                    AudioMgr.playSFX('click');
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-sky-500/25 px-2.5 py-1.5 text-[11px] font-black text-sky-100 transition-transform hover:bg-sky-500/40 active:scale-95"
+                >
+                  <span>👋</span>
+                  <span>Wave</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const act = playerActionRef.current;
+                    act.isSitting = false;
+                    act.sitSeatOffsetY = 0;
+                    setIsSittingUi(false);
+                    act.emoteType = 'cheer';
+                    act.emoteTimer = 2.6;
+                    setActiveEmoteUi('cheer');
+                    setEmoteMenuOpen(false);
+                    AudioMgr.playSFX('correct');
+                    const p = playerRef.current;
+                    const wp = gameToWorld(p.x, p.y, stateRef.current.currentZone);
+                    const gy =
+                      stateRef.current.currentZone === 'outside'
+                        ? getWalkableGroundY(wp.x, wp.z, false)
+                        : 0;
+                    pendingBurstsRef.current.push(
+                      { wx: wp.x, wy: gy + 2.1, wz: wp.z, color: '#FACC15', count: 10 },
+                      { wx: wp.x, wy: gy + 2.3, wz: wp.z, color: '#38BDF8', count: 8 },
+                    );
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-amber-400/25 px-2.5 py-1.5 text-[11px] font-black text-amber-100 transition-transform hover:bg-amber-400/40 active:scale-95"
+                >
+                  <span>🎉</span>
+                  <span>Cheer</span>
+                </button>
+              </div>
+            )}
+
+            {/* Compact 2x2 Action Grid: Lari (Sprint), Lompat (Jump), Duduk (Sit), Sapa (Emote) */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !playerActionRef.current.sprintToggle;
+                  playerActionRef.current.sprintToggle = next;
+                  setSprintActive(next);
+                  AudioMgr.playSFX('click');
+                }}
+                aria-label="Lari Cepat (Sprint)"
+                title="Toggle Lari Cepat (1.65x)"
+                className={`flex h-11 min-w-[66px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 px-2 text-[10px] leading-none font-black shadow-lg transition-transform active:scale-95 ${
+                  sprintActive
+                    ? 'border-amber-200 bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 shadow-[0_3px_0_#9a3412,0_0_16px_rgba(251,191,36,0.55)]'
+                    : 'border-slate-500/85 bg-slate-950/88 text-white shadow-[0_3px_0_#0f172a] hover:bg-slate-900'
+                }`}
+              >
+                <span className="text-sm leading-none">🏃</span>
+                <span className="mt-0.5">{sprintActive ? 'Lari ON' : 'Lari'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const act = playerActionRef.current;
+                  if (act.jumpY > 0.05) return;
+                  act.isSitting = false;
+                  act.sitSeatOffsetY = 0;
+                  setIsSittingUi(false);
+                  act.emoteType = null;
+                  act.emoteTimer = 0;
+                  setActiveEmoteUi(null);
+                  setEmoteMenuOpen(false);
+                  act.jumpVy = 9.8;
+                  AudioMgr.playSFX('step');
+                }}
+                aria-label="Lompat (Jump)"
+                title="Lompat ke atas (Space)"
+                className="flex h-11 min-w-[66px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-emerald-300/85 bg-gradient-to-b from-emerald-500 to-teal-600 px-2 text-[10px] leading-none font-black text-white shadow-[0_3px_0_#065f46] transition-transform hover:brightness-105 active:scale-95"
+              >
+                <span className="text-sm leading-none">⬆️</span>
+                <span className="mt-0.5">Lompat</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const act = playerActionRef.current;
+                  const nextSit = !act.isSitting;
+                  setEmoteMenuOpen(false);
+                  if (nextSit) {
+                    act.emoteType = null;
+                    act.emoteTimer = 0;
+                    setActiveEmoteUi(null);
+                    const p = playerRef.current;
+                    const zone = stateRef.current.currentZone;
+                    const wp = gameToWorld(p.x, p.y, zone);
+                    const snap = findNearbySeatSpot(zone, wp.x, wp.z, p.x, p.y);
+                    if (snap) {
+                      p.x = snap.gx;
+                      p.y = snap.gy;
+                      p.yaw = snap.yaw;
+                      act.sitSeatOffsetY = snap.seatHeightOffset;
+                    } else {
+                      act.sitSeatOffsetY = 0;
+                    }
+                    act.isSitting = true;
+                    setIsSittingUi(true);
+                  } else {
+                    act.isSitting = false;
+                    act.sitSeatOffsetY = 0;
+                    setIsSittingUi(false);
+                  }
+                  AudioMgr.playSFX('click');
+                }}
+                aria-label="Duduk (Sit)"
+                title="Duduk rapi di bangku/dermaga terdekat atau duduk santai"
+                className={`flex h-11 min-w-[66px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 px-2 text-[10px] leading-none font-black shadow-lg transition-transform active:scale-95 ${
+                  isSittingUi
+                    ? 'border-sky-200 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-[0_3px_0_#1e3a8a,0_0_16px_rgba(56,189,248,0.55)]'
+                    : 'border-slate-500/85 bg-slate-950/88 text-white shadow-[0_3px_0_#0f172a] hover:bg-slate-900'
+                }`}
+              >
+                <span className="text-sm leading-none">🪑</span>
+                <span className="mt-0.5">{isSittingUi ? 'Berdiri' : 'Duduk'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  AudioMgr.playSFX('click');
+                  setEmoteMenuOpen((prev) => !prev);
+                }}
+                aria-label="Sapa / Emote"
+                title="Pilih Emote Wave atau Cheer"
+                className={`flex h-11 min-w-[66px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 px-2 text-[10px] leading-none font-black shadow-lg transition-transform active:scale-95 ${
+                  emoteMenuOpen || activeEmoteUi
+                    ? 'border-fuchsia-200 bg-gradient-to-b from-fuchsia-500 to-purple-600 text-white shadow-[0_3px_0_#581c87]'
+                    : 'border-slate-500/85 bg-slate-950/88 text-white shadow-[0_3px_0_#0f172a] hover:bg-slate-900'
+                }`}
+              >
+                <span className="text-sm leading-none">
+                  {activeEmoteUi === 'cheer' ? '🎉' : '👋'}
+                </span>
+                <span className="mt-0.5">Sapa</span>
+              </button>
+            </div>
           </div>
         )}
 

@@ -15,10 +15,12 @@ import {
   type CarryItemId,
   type EquippedLoadout,
   type PersistedGameState,
+  type PlayerActionState,
   type PlayerId,
   type VehicleId,
 } from '../types/game';
 import { defaultLoadout, getLocalPlayer } from '../utils/storage';
+import { filterSafeChatText, type ChatVoiceLang } from '../utils/chatFilter';
 
 const BROADCAST_INTERVAL_MS = 67; // ~15 updates/second
 const HEARTBEAT_IDLE_MS = 1200; // keep late-joiners synced even while standing still
@@ -30,6 +32,7 @@ export interface LocalWorldTransformSample {
   z: number;
   rotationY: number;
   isMoving: boolean;
+  actionState: PlayerActionState;
   ready: boolean;
 }
 
@@ -41,6 +44,7 @@ export interface RemotePlayerSyncState {
   z: number;
   rotationY: number;
   isMoving: boolean;
+  actionState: PlayerActionState;
   avatarAppearance: EquippedLoadout;
   heldItem: CarryItemId | null;
   ridingVehicle: VehicleId | null;
@@ -58,6 +62,7 @@ interface PlayerRealtimePayload {
   z: number;
   rotationY: number;
   isMoving: boolean;
+  actionState?: PlayerActionState;
   avatarAppearance: EquippedLoadout;
   heldItem: CarryItemId | null;
   ridingVehicle: VehicleId | null;
@@ -65,6 +70,33 @@ interface PlayerRealtimePayload {
   rank?: (typeof RANKS)[number];
   completedMainMissions?: number;
   ts: number;
+}
+
+export interface PlayerChatMessage {
+  id: string;
+  playerId: PlayerId;
+  displayName: string;
+  text: string;
+  lang: ChatVoiceLang;
+  x: number;
+  y: number;
+  z: number;
+  isVoice: boolean;
+  timestamp: number;
+  isLocal?: boolean;
+}
+
+interface PlayerChatPayload {
+  id?: string;
+  playerId?: string;
+  displayName?: string;
+  text?: string;
+  lang?: string;
+  x?: number;
+  y?: number;
+  z?: number;
+  isVoice?: boolean;
+  ts?: number;
 }
 
 function sanitizeLoadout(raw: unknown): EquippedLoadout {
@@ -85,6 +117,21 @@ function sanitizeLoadout(raw: unknown): EquippedLoadout {
     auraVfx: typeof obj.auraVfx === 'string' ? (obj.auraVfx as EquippedLoadout['auraVfx']) : null,
     ...starter,
   };
+}
+
+function parseActionState(raw: unknown, isMoving: boolean): PlayerActionState {
+  if (
+    raw === 'idle' ||
+    raw === 'walk' ||
+    raw === 'sprint' ||
+    raw === 'jump' ||
+    raw === 'sit' ||
+    raw === 'wave' ||
+    raw === 'cheer'
+  ) {
+    return raw;
+  }
+  return isMoving ? 'walk' : 'idle';
 }
 
 function parseRemotePayload(raw: unknown): RemotePlayerSyncState | null {
@@ -123,6 +170,7 @@ function parseRemotePayload(raw: unknown): RemotePlayerSyncState | null {
     if (idx >= 0) rankIndex = idx;
   }
   const rank = RANKS[Math.min(rankIndex, RANKS.length - 1)];
+  const moving = Boolean(p.isMoving);
 
   return {
     playerId: p.playerId.trim(),
@@ -131,7 +179,8 @@ function parseRemotePayload(raw: unknown): RemotePlayerSyncState | null {
     y: p.y,
     z: p.z,
     rotationY,
-    isMoving: Boolean(p.isMoving),
+    isMoving: moving,
+    actionState: parseActionState(p.actionState, moving),
     avatarAppearance: sanitizeLoadout(p.avatarAppearance),
     heldItem: typeof p.heldItem === 'string' ? (p.heldItem as CarryItemId) : null,
     ridingVehicle: typeof p.ridingVehicle === 'string' ? (p.ridingVehicle as VehicleId) : null,
@@ -152,12 +201,54 @@ function buildAppearanceSignature(
   return `${displayName}|${getAvatarAppearanceSignature(eq)}|${heldItem ?? ''}|${ridingVehicle ?? ''}|${rankIndex}`;
 }
 
+function parseIncomingChatPayload(raw: unknown): PlayerChatMessage | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const p = raw as PlayerChatPayload;
+  if (typeof p.playerId !== 'string' || !p.playerId.trim()) return null;
+  if (typeof p.text !== 'string' || !p.text.trim()) return null;
+
+  const isVoice = Boolean(p.isVoice);
+  // Defensive local filtering so untrusted clients can never bypass kid-safe filter
+  const safety = filterSafeChatText(p.text, isVoice);
+  if (!safety.allowed || !safety.filteredText) return null;
+
+  const displayName =
+    typeof p.displayName === 'string' && p.displayName.trim().length > 0
+      ? p.displayName.trim().slice(0, 20)
+      : 'Pemain';
+  const lang: ChatVoiceLang = p.lang === 'en-US' ? 'en-US' : 'id-ID';
+  const x = typeof p.x === 'number' && Number.isFinite(p.x) ? p.x : 0;
+  const y = typeof p.y === 'number' && Number.isFinite(p.y) ? p.y : 0;
+  const z = typeof p.z === 'number' && Number.isFinite(p.z) ? p.z : 0;
+  const timestamp =
+    typeof p.ts === 'number' && Number.isFinite(p.ts) ? p.ts : Date.now();
+  const id =
+    typeof p.id === 'string' && p.id.trim().length > 0
+      ? p.id.trim().slice(0, 64)
+      : `chat_${p.playerId}_${timestamp}`;
+
+  return {
+    id,
+    playerId: p.playerId.trim(),
+    displayName,
+    text: safety.filteredText,
+    lang,
+    x,
+    y,
+    z,
+    isVoice,
+    timestamp,
+    isLocal: false,
+  };
+}
+
 export function useMultiplayerWorldSync(params: {
   enabled: boolean;
   state: PersistedGameState;
   localTransformRef: React.MutableRefObject<LocalWorldTransformSample>;
+  onPlayerChat?: (message: PlayerChatMessage) => void;
 }) {
-  const { enabled, state, localTransformRef } = params;
+  const { enabled, state, localTransformRef, onPlayerChat } = params;
 
   const remotePlayersRef = useRef<Map<PlayerId, RemotePlayerSyncState>>(new Map());
   const [onlineCount, setOnlineCount] = useState<number>(1);
@@ -165,6 +256,9 @@ export function useMultiplayerWorldSync(params: {
 
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  const onPlayerChatRef = useRef(onPlayerChat);
+  onPlayerChatRef.current = onPlayerChat;
 
   const channelRef = useRef<RealtimeChannel | null>(null);
   const isSubscribedRef = useRef(false);
@@ -199,6 +293,7 @@ export function useMultiplayerWorldSync(params: {
       z: t.ready ? t.z : 0,
       rotationY: t.ready ? t.rotationY : 0,
       isMoving: t.ready ? t.isMoving : false,
+      actionState: t.ready ? t.actionState : 'idle',
       avatarAppearance: lp.avatarAppearance,
       heldItem: lp.heldItem,
       ridingVehicle: lp.ridingVehicle,
@@ -359,6 +454,14 @@ export function useMultiplayerWorldSync(params: {
       }
     });
 
+    // 5. Real-time Player Chat & Voice-to-Chat broadcasts (with strict local safety check)
+    channel.on('broadcast', { event: 'player_chat' }, ({ payload }) => {
+      if (disposed) return;
+      const msg = parseIncomingChatPayload(payload);
+      if (!msg || msg.playerId === localPlayerId) return;
+      onPlayerChatRef.current?.(msg);
+    });
+
     let trackedRealTransform = false;
 
     channel.subscribe((status) => {
@@ -384,6 +487,7 @@ export function useMultiplayerWorldSync(params: {
     let lastSentZ = Number.NaN;
     let lastSentYaw = Number.NaN;
     let lastSentMoving = false;
+    let lastSentAction: PlayerActionState = 'idle';
     let lastSentSig = '';
     let lastSentAt = 0;
 
@@ -409,6 +513,7 @@ export function useMultiplayerWorldSync(params: {
         Math.abs(t.z - lastSentZ) > 0.015 ||
         Math.abs(t.rotationY - lastSentYaw) > 0.02 ||
         t.isMoving !== lastSentMoving ||
+        t.actionState !== lastSentAction ||
         currentSig !== lastSentSig;
 
       if (movedEnough || now - lastSentAt >= HEARTBEAT_IDLE_MS) {
@@ -418,6 +523,7 @@ export function useMultiplayerWorldSync(params: {
         lastSentZ = payload.z;
         lastSentYaw = payload.rotationY;
         lastSentMoving = payload.isMoving;
+        lastSentAction = payload.actionState ?? 'idle';
         lastSentSig = currentSig;
         lastSentAt = now;
 
@@ -477,10 +583,58 @@ export function useMultiplayerWorldSync(params: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, channelName, state.localPlayerId]);
 
+  // Send filtered player chat/voice message to everyone in the same server/zone channel
+  const sendPlayerChat = (
+    cleanText: string,
+    lang: ChatVoiceLang,
+    isVoice: boolean,
+  ): PlayerChatMessage => {
+    const st = stateRef.current;
+    const lp = getLocalPlayer(st);
+    const t = localTransformRef.current;
+    const now = Date.now();
+    const id = `chat_${st.localPlayerId}_${now}_${Math.floor(Math.random() * 9999)}`;
+    const payload: PlayerChatPayload = {
+      id,
+      playerId: st.localPlayerId,
+      displayName: lp.displayName,
+      text: cleanText,
+      lang,
+      x: t.ready ? t.x : 0,
+      y: t.ready ? t.y : 0,
+      z: t.ready ? t.z : 0,
+      isVoice,
+      ts: now,
+    };
+
+    if (enabled && isSubscribedRef.current && channelRef.current) {
+      void channelRef.current.send({
+        type: 'broadcast',
+        event: 'player_chat',
+        payload,
+      });
+    }
+
+    return {
+      id,
+      playerId: st.localPlayerId,
+      displayName: lp.displayName,
+      text: cleanText,
+      lang,
+      x: payload.x ?? 0,
+      y: payload.y ?? 0,
+      z: payload.z ?? 0,
+      isVoice,
+      timestamp: now,
+      isLocal: true,
+    };
+  };
+
   return {
     remotePlayersRef,
     onlineCount,
     connectionStatus,
     channelName,
+    sendPlayerChat,
   };
 }

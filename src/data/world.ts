@@ -1667,6 +1667,245 @@ export const ROAMING_NPC_PROFILES: Record<string, RoamingNpcProfile> = {
       },
     ],
   },
+  bot_ranger_kai: {
+    id: 'bot_ranger_kai',
+    name: 'Ranger Kai',
+    roleLabel: 'Penjelajah Explorer Ridge · Jembatan & Kincir Angin',
+    voiceProfile: 'adult_male',
+    accentColor: '#16A34A',
+    conversations: [
+      {
+        topicEn: 'Explorer Ridge & Highland Stream',
+        topicId: 'Explorer Ridge & Sungai Pegunungan',
+        npcPromptEn: 'Welcome to Explorer Ridge, Kenzo! Look at our wooden bridge over the blue highland stream and the spinning windmill. Are you ready to explore?',
+        npcPromptId: 'Selamat datang di Explorer Ridge, Kenzo! Lihat jembatan kayu di atas sungai biru pegunungan dan kincir angin yang berputar. Siap menjelajah?',
+        options: [
+          {
+            id: 'kai_1a',
+            kenzoEn: 'Yes, Ranger Kai! The blue river and wooden bridge look amazing!',
+            kenzoId: 'Siap, Ranger Kai! Sungai biru dan jembatan kayunya keren sekali!',
+            npcReplyEn: 'That is the Explorer spirit! Walk across the wooden bridge and visit our expedition tents up ahead!',
+            npcReplyId: 'Itulah semangat Explorer! Seberangi jembatan kayu dan kunjungi tenda ekspedisi kita di depan!',
+          },
+          {
+            id: 'kai_1b',
+            kenzoEn: 'How does the tall windmill keep spinning so smoothly?',
+            kenzoId: 'Bagaimana kincir angin tinggi itu bisa terus berputar dengan halus?',
+            npcReplyEn: 'Fresh mountain wind turns the wooden blades to generate clean energy for Explorer Ridge!',
+            npcReplyId: 'Angin pegunungan yang segar memutar bilah kayu untuk menghasilkan energi bersih bagi Explorer Ridge!',
+          },
+        ],
+      },
+      {
+        topicEn: 'Campfire & Nature Safety',
+        topicId: 'Perkemahan & Cinta Alam',
+        npcPromptEn: 'When we camp near the highland pine hills, what is the golden rule of a smart Explorer?',
+        npcPromptId: 'Saat kita berkemah dekat bukit pinus pegunungan, apa aturan emas seorang Explorer pintar?',
+        options: [
+          {
+            id: 'kai_2a',
+            kenzoEn: 'Keep nature clean and protect the trees and animals!',
+            kenzoId: 'Jaga kebersihan alam serta lindungi pepohonan dan hewan!',
+            npcReplyEn: 'Spot on, Kenzo! Clean forests and rivers keep Explorer Ridge bright and healthy for everyone!',
+            npcReplyId: 'Tepat sekali, Kenzo! Hutan dan sungai yang bersih menjaga Explorer Ridge tetap indah dan sehat untuk semua!',
+          },
+          {
+            id: 'kai_2b',
+            kenzoEn: 'Always check the compass and help our fellow explorers!',
+            kenzoId: 'Selalu cek kompas dan bantu sesama penjelajah!',
+            npcReplyEn: 'Great teamwork! Helping friends makes every climb up the mountain twice as fun!',
+            npcReplyId: 'Kerja sama yang hebat! Membantu teman membuat setiap pendakian gunung terasa dua kali lebih seru!',
+          },
+        ],
+      },
+    ],
+  },
+  bot_captain_zara: {
+    id: 'bot_captain_zara',
+    name: 'Captain Zara',
+    roleLabel: 'Penjaga Mercusuar Explorer Ridge · Pemandu Arah',
+    voiceProfile: 'female',
+    accentColor: '#0EA5E9',
+    conversations: [
+      {
+        topicEn: 'Lookout Lighthouse & Horizon',
+        topicId: 'Mercusuar Pandang & Cakrawala',
+        npcPromptEn: 'Ahoy, Kenzo! From this Lookout Lighthouse, you can see Spawn Valley far below and Adventurer Tech Plaza shining above us!',
+        npcPromptId: 'Ahoy, Kenzo! Dari Mercusuar Pandang ini, kamu bisa melihat Spawn Valley jauh di bawah dan Adventurer Tech Plaza bersinar di atas kita!',
+        options: [
+          {
+            id: 'zara_1a',
+            kenzoEn: 'The view from Explorer Ridge is breathtaking, Captain Zara!',
+            kenzoId: 'Pemandangan dari Explorer Ridge luar biasa indah, Captain Zara!',
+            npcReplyEn: 'Wait until you unlock fifty missions and walk up the neon cyber ramp to Adventurer Tech Plaza!',
+            npcReplyId: 'Tunggu sampai kamu menuntaskan lima puluh misi dan naik tanjakan siber neon ke Adventurer Tech Plaza!',
+          },
+          {
+            id: 'zara_1b',
+            kenzoEn: 'Why does the lighthouse beacon spin around at the top?',
+            kenzoId: 'Kenapa lampu mercusuar di puncak terus berputar?',
+            npcReplyEn: 'A bright rotating beacon guides every explorer safely home, day or night!',
+            npcReplyId: 'Lampu suar terang yang berputar memandu setiap penjelajah pulang dengan aman, siang maupun malam!',
+          },
+        ],
+      },
+    ],
+  },
+  bot_tech_aria: {
+    id: 'bot_tech_aria',
+    name: 'Tech Aria',
+    roleLabel: 'Insinyur Adventurer Tech Plaza · Monumen Globe',
+    voiceProfile: 'female',
+    accentColor: '#06B6D4',
+    conversations: [
+      {
+        topicEn: 'Holographic Globe & Future Tech',
+        topicId: 'Globe Hologram & Teknologi Masa Depan',
+        npcPromptEn: 'Greetings, Adventurer Kenzo! Welcome to Adventurer Tech Plaza! Look at our spinning Holographic Globe—English connects people across the entire planet!',
+        npcPromptId: 'Salam, Adventurer Kenzo! Selamat datang di Adventurer Tech Plaza! Lihat Globe Hologram yang berputar—Bahasa Inggris menghubungkan orang di seluruh planet!',
+        options: [
+          {
+            id: 'aria_1a',
+            kenzoEn: 'That glowing globe and the cyan reflection pools look futuristic!',
+            kenzoId: 'Globe bercahaya dan kolam pantul biru cyan itu terlihat futuristik sekali!',
+            npcReplyEn: 'Yes! Here in Tech Plaza, clean geometric architecture meets luminous crystal gardens and bright ideas!',
+            npcReplyId: 'Benar! Di Tech Plaza, arsitektur geometris bersih berpadu dengan taman kristal bercahaya dan ide-ide cemerlang!',
+          },
+          {
+            id: 'aria_1b',
+            kenzoEn: 'I want to learn English so I can build smart technology too!',
+            kenzoId: 'Aku ingin belajar Bahasa Inggris agar bisa membuat teknologi pintar juga!',
+            npcReplyEn: 'Awesome dream, Kenzo! English is the main language of science, coding, and global innovation!',
+            npcReplyId: 'Impian hebat, Kenzo! Bahasa Inggris adalah bahasa utama sains, pemrograman, dan inovasi global!',
+          },
+        ],
+      },
+    ],
+  },
+  bot_prof_pixel: {
+    id: 'bot_prof_pixel',
+    name: 'Prof. Pixel',
+    roleLabel: 'Ilmuwan Robot Tech Plaza · Taman Kristal',
+    voiceProfile: 'robot',
+    accentColor: '#38BDF8',
+    conversations: [
+      {
+        topicEn: 'Energy Crystals & Smart Science',
+        topicId: 'Kristal Energi & Sains Cerdas',
+        npcPromptEn: 'Beep-boop! Welcome to the Crystal Gardens, Kenzo! My sensors show your English vocabulary energy is rising rapidly!',
+        npcPromptId: 'Bip-bup! Selamat datang di Taman Kristal, Kenzo! Sensorku mendeteksi energi kosakata Bahasa Inggrismu meningkat pesat!',
+        options: [
+          {
+            id: 'pixel_1a',
+            kenzoEn: 'Thank you, Prof. Pixel! What powers these glowing energy pillars?',
+            kenzoId: 'Terima kasih, Prof. Pixel! Apa yang menyalakan pilar energi bercahaya ini?',
+            npcReplyEn: 'Pure curiosity and smart learning! Complete seventy-five missions to unlock the Golden Citadel above the clouds!',
+            npcReplyId: 'Rasa ingin tahu murni dan semangat belajar cerdas! Selesaikan tujuh puluh lima misi untuk membuka Istana Emas di atas awan!',
+          },
+          {
+            id: 'pixel_1b',
+            kenzoEn: 'Look at my robot cat Until—it evolved as my Rank went up!',
+            kenzoId: 'Lihat kucing robotku Until—dia berevolusi saat Rank-ku naik!',
+            npcReplyEn: 'Fascinating! At Rank PRO, Until awakens golden royal armor and a shining crystal halo!',
+            npcReplyId: 'Menakjubkan! Di Rank PRO, Until membangkitkan zirah emas megah dan halo kristal bercahaya!',
+          },
+        ],
+      },
+    ],
+  },
+  bot_guard_aurelia: {
+    id: 'bot_guard_aurelia',
+    name: 'Captain Aurelia',
+    roleLabel: 'Pengawal Kehormatan PRO Golden Citadel · Balkon',
+    voiceProfile: 'female',
+    accentColor: '#F59E0B',
+    conversations: [
+      {
+        topicEn: 'Honor Balcony Above the Clouds',
+        topicId: 'Balkon Kehormatan di Atas Awan',
+        npcPromptEn: 'Hail, PRO Champion Kenzo! Stand upon the Golden Honor Balcony and look down through the clouds at Spawn Valley—look how far your hard work brought you!',
+        npcPromptId: 'Salam, Juara PRO Kenzo! Berdirilah di Balkon Kehormatan Emas dan pandang ke bawah menembus awan ke arah Spawn Valley—lihat betapa jauh kerja kerasmu membawamu!',
+        options: [
+          {
+            id: 'aurelia_1a',
+            kenzoEn: 'I can see all four zones from up here! Every mission was worth it!',
+            kenzoId: 'Aku bisa melihat keempat zona dari sini! Setiap misi benar-benar sepadan!',
+            npcReplyEn: 'Indeed! From NOOB in Spawn Valley to PRO above the clouds, you are an inspiration to every young learner!',
+            npcReplyId: 'Benar sekali! Dari NOOB di Spawn Valley hingga PRO di atas awan, kamu adalah inspirasi bagi setiap pelajar muda!',
+          },
+          {
+            id: 'aurelia_1b',
+            kenzoEn: 'Thank you, Captain Aurelia! I will keep practicing until Mission 100!',
+            kenzoId: 'Terima kasih, Captain Aurelia! Aku akan terus berlatih sampai Misi ke-100!',
+            npcReplyEn: 'Walk proudly down the crimson red carpet toward Grand Sage Orion and the Golden Palace!',
+            npcReplyId: 'Melangkahlah dengan bangga di atas karpet merah menuju Grand Sage Orion dan Istana Emas!',
+          },
+        ],
+      },
+    ],
+  },
+  bot_sage_orion: {
+    id: 'bot_sage_orion',
+    name: 'Grand Sage Orion',
+    roleLabel: 'Mahaguru Istana Emas · PRO Golden Citadel',
+    voiceProfile: 'adult_male',
+    accentColor: '#EAB308',
+    conversations: [
+      {
+        topicEn: 'Mastery of English & Kindness',
+        topicId: 'Penguasaan Bahasa Inggris & Kebaikan',
+        npcPromptEn: 'Welcome to the Golden Palace, Kenzo! Only the most dedicated learners climb seventy-five meters into the sky. Tell me, what makes a true PRO Champion?',
+        npcPromptId: 'Selamat datang di Istana Emas, Kenzo! Hanya pelajar paling tekun yang mendaki tujuh puluh lima meter ke langit. Katakan, apa ciri seorang Juara PRO sejati?',
+        options: [
+          {
+            id: 'orion_1a',
+            kenzoEn: 'Speaking kindly, never giving up, and helping new players learn!',
+            kenzoId: 'Berbicara santun, pantang menyerah, dan membantu pemain baru belajar!',
+            npcReplyEn: 'Magnificent wisdom, Kenzo! True mastery shines brightest when we share knowledge with a kind heart!',
+            npcReplyId: 'Kebijaksanaan yang luar biasa, Kenzo! Kepintaran sejati bersinar paling terang saat kita berbagi ilmu dengan hati yang baik!',
+          },
+          {
+            id: 'orion_1b',
+            kenzoEn: 'Practicing English every day with curiosity and joy!',
+            kenzoId: 'Berlatih Bahasa Inggris setiap hari dengan rasa ingin tahu dan gembira!',
+            npcReplyEn: 'Bravo, Champion! May your journey in Si Utuh Pintar stay bright and full of wonderful discoveries!',
+            npcReplyId: 'Luar biasa, Juara! Semoga perjalananmu di Si Utuh Pintar selalu cerah dan penuh penemuan menakjubkan!',
+          },
+        ],
+      },
+    ],
+  },
+  shopkeeper_luna: {
+    id: 'shopkeeper_luna',
+    name: 'Luna',
+    roleLabel: 'Pemilik Town Market · Penjaga Toko LexBux',
+    voiceProfile: 'female',
+    accentColor: '#F59E0B',
+    conversations: [
+      {
+        topicEn: 'Welcome to Town Market',
+        topicId: 'Selamat Datang di Town Market',
+        npcPromptEn: 'Welcome to Town Market, Kenzo! We have fresh red apples, cool outfits, and shiny LexBux accessories. How can I help you today?',
+        npcPromptId: 'Selamat datang di Town Market, Kenzo! Kami punya apel merah segar, kostum keren, dan aksesori LexBux berkilau. Ada yang bisa kubantu hari ini?',
+        options: [
+          {
+            id: 'luna_1a',
+            kenzoEn: 'Hi Luna! I am saving LexBux coins from my English missions!',
+            kenzoId: 'Hai Luna! Aku sedang menabung koin LexBux dari misi Bahasa Inggrisku!',
+            npcReplyEn: 'Smart shopper, Kenzo! You can tap the Shop button anytime to try on hats, wings, and outfits in 3D!',
+            npcReplyId: 'Pembeli cerdas, Kenzo! Kamu bisa ketuk tombol Shop kapan saja untuk mencoba topi, sayap, dan kostum secara 3D!',
+          },
+          {
+            id: 'luna_1b',
+            kenzoEn: 'Your market looks so neat and colorful, Luna!',
+            kenzoId: 'Tokomu terlihat sangat rapi dan penuh warna, Luna!',
+            npcReplyEn: 'Thank you so much, Kenzo! Remember to check the fruit stand for red apples if Ms. Clara or the brown horse needs one!',
+            npcReplyId: 'Terima kasih banyak, Kenzo! Jangan lupa cek rak buah untuk apel merah jika Ms. Clara atau kuda cokelat membutuhkannya!',
+          },
+        ],
+      },
+    ],
+  },
 };
 
 const REGIONAL_NPC_CONVERSATIONS: Record<
@@ -2040,21 +2279,41 @@ export function getRoamingNpcSession(
   // and if player is in Spawn Island at a higher Rank after meeting this NPC before, still keep it fresh!
   const regionTag = REGION_CHAT_BADGES[currentRegion];
 
+  const isZoneSpecialist =
+    npcId === 'bot_ranger_kai' ||
+    npcId === 'bot_captain_zara' ||
+    npcId === 'bot_tech_aria' ||
+    npcId === 'bot_prof_pixel' ||
+    npcId === 'bot_guard_aurelia' ||
+    npcId === 'bot_sage_orion' ||
+    npcId === 'shopkeeper_luna';
+
+  if (isZoneSpecialist && talkCountBefore < profile.conversations.length) {
+    return {
+      profile,
+      conversation: applyPlayerDisplayName(
+        profile.conversations[talkCountBefore],
+        playerDisplayName,
+      ),
+      regionTag,
+    };
+  }
+
   if (currentRegion !== 'spawn_island') {
     const regionalPool = REGIONAL_NPC_CONVERSATIONS[currentRegion];
-    // Combine an NPC-specific offset so Maya, Rafi, Leo, Sara, and Nova don't all open with the exact same question!
+    // Combine an NPC-specific offset so NPCs don't all open with the exact same question!
     const npcSeed =
-      npcId === 'bot_maya'
+      npcId === 'bot_maya' || npcId === 'bot_ranger_kai' || npcId === 'bot_tech_aria'
         ? 0
-        : npcId === 'bot_rafi'
+        : npcId === 'bot_rafi' || npcId === 'bot_captain_zara' || npcId === 'bot_prof_pixel'
           ? 1
-          : npcId === 'bot_leo'
+          : npcId === 'bot_leo' || npcId === 'bot_guard_aurelia'
             ? 2
-            : npcId === 'bot_sara'
+            : npcId === 'bot_sara' || npcId === 'bot_sage_orion'
               ? 3
               : 1;
     const baseConv = regionalPool[(talkCountBefore + npcSeed) % regionalPool.length];
-    // Add subtle robot persona flair when Bot Leo or Cyber Nova speaks in advanced regions
+    // Add subtle robot persona flair when Bot Leo, Cyber Nova, or Prof. Pixel speaks
     const conversation: RoamingNpcConversation =
       profile.voiceProfile === 'robot' && !baseConv.npcPromptEn.startsWith('Beep')
         ? {

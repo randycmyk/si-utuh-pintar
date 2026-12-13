@@ -168,6 +168,15 @@ export interface VehiclePositions {
 
 export type PlayerId = string;
 
+export type PlayerActionState =
+  | 'idle'
+  | 'walk'
+  | 'sprint'
+  | 'jump'
+  | 'sit'
+  | 'wave'
+  | 'cheer';
+
 export interface PlayerRecord {
   playerId: PlayerId;
   displayName: string;
@@ -1129,40 +1138,13 @@ export const CHEST = { x: 1600, y: 800 };
 export const RANK_GATE = { x: 1900, y: 2670 };
 
 export const TREES = [
-  // Southwest District (around Kenzo's House & Garden)
-  { x: 470, y: 2140 },
-  { x: 520, y: 2510 },
-  { x: 960, y: 2490 },
-  { x: 640, y: 1920 },
-  { x: 840, y: 1760 },
-  // West-Central Highway & Groves
-  { x: 1160, y: 1960 },
-  { x: 1080, y: 1560 },
-  { x: 1360, y: 1680 },
-  { x: 1380, y: 1210 },
-  { x: 1150, y: 1140 },
-  // North-Center District (Smart School & Town Market perimeter)
-  { x: 1120, y: 740 },
-  { x: 1250, y: 500 },
-  { x: 1610, y: 520 },
-  { x: 1980, y: 580 },
-  { x: 1960, y: 920 },
-  { x: 1420, y: 1010 },
-  // West Riverbank Groves
-  { x: 1960, y: 1230 },
-  { x: 1970, y: 1580 },
-  { x: 1960, y: 1990 },
-  // East Island District (Officer Bob & East Overlook)
-  { x: 2440, y: 1180 },
-  { x: 2640, y: 1320 },
-  { x: 2790, y: 1640 },
-  { x: 2770, y: 1990 },
-  { x: 2450, y: 2050 },
-  { x: 2590, y: 2380 },
-  // South Adventure Hills District
-  { x: 1210, y: 2520 },
-  { x: 1480, y: 2430 },
-  { x: 1640, y: 2760 },
-  { x: 2150, y: 2640 },
-  { x: 1540, y: 2110 },
+  // Outer-perimeter & park-border framing trees only (fields, roads, plazas & building fronts kept 100% open)
+  { x: 420, y: 2140 },
+  { x: 470, y: 2560 },
+  { x: 980, y: 2660 },
+  { x: 1020, y: 620 },
+  { x: 2680, y: 1220 },
+  { x: 2860, y: 1660 },
+  { x: 2840, y: 2040 },
+  { x: 2580, y: 2480 },
 ];

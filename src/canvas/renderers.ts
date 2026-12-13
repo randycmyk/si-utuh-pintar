@@ -27,7 +27,6 @@ import {
 } from '../three/terrain';
 import {
   RANK_FORCEFIELD_GATES,
-  TIER_SCALE,
   UNIFIED_MAX_WZ,
   UNIFIED_MIN_WZ,
 } from '../three/tieredWorld';
@@ -2336,14 +2335,14 @@ export function renderMinimapScene(
   mCtx.fillStyle = '#0369A1';
   mCtx.fillRect(0, 0, mw, mh);
 
-  // World-to-minimap projection covering 3x Spawn Valley + all 3 Northern Tiered Rank Zones
-  const minWz = UNIFIED_MIN_WZ - 6 * TIER_SCALE;
-  const maxWz = UNIFIED_MAX_WZ + 6 * TIER_SCALE;
+  // World-to-minimap projection covering Spawn Valley + all 3 long-span Northern Tiered Rank Zones (1,407u Z span)
+  const minWz = UNIFIED_MIN_WZ - 25;
+  const maxWz = UNIFIED_MAX_WZ + 25;
   const spanZ = maxWz - minWz;
   const padX = mw * 0.08;
-  const padY = mh * 0.05;
+  const padY = mh * 0.04;
   const mapScaleZ = (mh - padY * 2) / spanZ;
-  const mapScaleX = Math.min((mw - padX * 2) / (ISLAND_RX * 2.16), mapScaleZ * 1.48);
+  const mapScaleX = Math.min((mw - padX * 2) / (ISLAND_RX * 2.15), mapScaleZ * 2.15);
 
   const worldXToMini = (wx: number) => mw / 2 + wx * mapScaleX;
   const worldZToMini = (wz: number) => padY + (wz - minWz) * mapScaleZ;
@@ -2366,12 +2365,12 @@ export function renderMinimapScene(
     mCtx.closePath();
   };
 
-  // Helper to draw rectangular tiered zone landmass (local tier coordinates scaled by TIER_SCALE)
+  // Helper to draw rectangular tiered zone landmass in exact 1:1 world coordinates
   const fillTierRect = (wx1: number, wx2: number, wz1: number, wz2: number, fill: string, stroke?: string) => {
-    const x1 = worldXToMini(wx1 * TIER_SCALE);
-    const x2 = worldXToMini(wx2 * TIER_SCALE);
-    const y1 = worldZToMini(wz1 * TIER_SCALE);
-    const y2 = worldZToMini(wz2 * TIER_SCALE);
+    const x1 = worldXToMini(wx1);
+    const x2 = worldXToMini(wx2);
+    const y1 = worldZToMini(wz1);
+    const y2 = worldZToMini(wz2);
     mCtx.fillStyle = fill;
     mCtx.fillRect(x1, y1, x2 - x1, y2 - y1);
     if (stroke) {
@@ -2407,15 +2406,33 @@ export function renderMinimapScene(
   mCtx.lineTo(toMiniX(1600), toMiniY(2235));
   mCtx.stroke();
 
+  // Central Alun-Alun Open Plaza & Fountain at (0, -24)
+  mCtx.fillStyle = '#E2E8F0';
+  mCtx.beginPath();
+  mCtx.ellipse(
+    worldXToMini(0),
+    worldZToMini(-24),
+    Math.max(4 * uiScale, 28 * mapScaleX),
+    Math.max(2.5 * uiScale, 28 * mapScaleZ),
+    0,
+    0,
+    Math.PI * 2,
+  );
+  mCtx.fill();
+  mCtx.fillStyle = '#38BDF8';
+  mCtx.beginPath();
+  mCtx.arc(worldXToMini(0), worldZToMini(-24), Math.max(1.8 * uiScale, 7 * mapScaleZ), 0, Math.PI * 2);
+  mCtx.fill();
+
   // River inside Spawn Valley
   const rx = toMiniX(RIVER.x);
   const rw = Math.max(2.6 * uiScale, RIVER.w * OUTSIDE_WORLD_SCALE * mapScaleX);
   mCtx.fillStyle = '#38BDF8';
   mCtx.fillRect(
     rx,
-    worldZToMini(-54 * TIER_SCALE),
+    worldZToMini(-170),
     rw,
-    worldZToMini(88 * TIER_SCALE) - worldZToMini(-54 * TIER_SCALE),
+    worldZToMini(246) - worldZToMini(-170),
   );
 
   // Signal Bridge & South Bridge
@@ -2435,24 +2452,36 @@ export function renderMinimapScene(
   );
   mCtx.restore();
 
-  // Spawn Valley Northern Approach Avenue to Gate 1
-  fillTierRect(-10, 10, -54, -44, '#CBD5E1');
+  // Spawn Valley Northern Ceremonial Avenue to Gate 1
+  fillTierRect(-25, 25, -170, -126, '#CBD5E1');
 
-  // Zona 2: Explorer Ridge (Grand Wooden Bridge + Emerald Highland Plateau)
-  fillTierRect(-7.5, 7.5, -68, -54, '#B45309');
-  fillTierRect(-35, 35, -98, -68, '#16A34A', '#4ADE80');
+  // Zona 2: Explorer Ridge (Grand Stone Ascent + South/North Plateaus + Blue Stream + Wooden Bridge)
+  fillTierRect(-24, 24, -240, -170, '#94A3B8');
+  fillTierRect(-115, 115, -322, -240, '#16A34A', '#4ADE80');
+  fillTierRect(-115, 115, -352, -322, '#38BDF8');
+  fillTierRect(-24, 24, -354, -320, '#B45309');
+  fillTierRect(-115, 115, -460, -352, '#15803D', '#4ADE80');
 
-  // Zona 3: Adventurer Tech Plaza (Cyber Ramp + Neon Cyan District)
-  fillTierRect(-7.5, 7.5, -110, -98, '#0284C7');
-  fillTierRect(-31, 31, -142, -110, '#1E293B', '#38BDF8');
+  // Zona 3: Adventurer Tech Plaza (Cyber Ascent Ramp + Geometric Tech Plaza + 4 Reflecting Pools + Globe)
+  fillTierRect(-24, 24, -550, -460, '#0284C7');
+  fillTierRect(-112, 112, -800, -550, '#1E293B', '#38BDF8');
+  fillTierRect(-53, -33, -635, -575, '#06B6D4');
+  fillTierRect(33, 53, -635, -575, '#06B6D4');
+  fillTierRect(-53, -33, -775, -715, '#06B6D4');
+  fillTierRect(33, 53, -775, -715, '#06B6D4');
+  mCtx.fillStyle = '#67E8F9';
+  mCtx.beginPath();
+  mCtx.arc(worldXToMini(0), worldZToMini(-675), 2.4 * uiScale, 0, Math.PI * 2);
+  mCtx.fill();
 
-  // Zona 4: PRO Golden Citadel (Arrival Pad + Twin Golden Ramps + Honor Balcony + Golden Palace)
-  fillTierRect(-17.5, 17.5, -145.5, -142, '#CBD5E1');
-  fillTierRect(-17.0, -10.0, -156, -145.5, '#F59E0B');
-  fillTierRect(10.0, 17.0, -156, -145.5, '#F59E0B');
-  fillTierRect(-8.5, 8.5, -156, -147.8, '#FDE047', '#FFFFFF');
-  fillTierRect(-27, 27, -184, -156, '#FEF3C7', '#FACC15');
-  fillTierRect(-13.5, 13.5, -183, -173, '#F59E0B');
+  // Zona 4: PRO Golden Citadel (Arrival Pad + Twin Golden Ramps + Honor Balcony + Courtyard + Red Carpet + Palace)
+  fillTierRect(-54, 54, -815, -800, '#CBD5E1');
+  fillTierRect(-48, -28, -915, -815, '#F59E0B');
+  fillTierRect(28, 48, -915, -815, '#F59E0B');
+  fillTierRect(-25, 25, -915, -874, '#FDE047', '#FFFFFF');
+  fillTierRect(-102, 102, -1145, -915, '#FEF3C7', '#FACC15');
+  fillTierRect(-8, 8, -1065, -878, '#BE123C');
+  fillTierRect(-40, 40, -1135, -1066, '#F59E0B');
 
   // 3 Glowing Rank Forcefield Gate Bars across the unified tier borders
   RANK_FORCEFIELD_GATES.forEach((gate) => {
@@ -2469,20 +2498,20 @@ export function renderMinimapScene(
 
   // Highlight active tier border subtly so player immediately reads which tier they occupy
   const activeTierBounds: Record<WorldRegionId, [number, number, number, number, string]> = {
-    spawn_island: [-45, 45, -54, 65, 'rgba(74, 222, 128, 0.35)'],
-    emerald_river: [-35, 35, -98, -68, 'rgba(52, 211, 153, 0.7)'],
-    metro_town: [-31, 31, -142, -110, 'rgba(56, 189, 248, 0.78)'],
-    sky_citadel: [-27, 27, -184, -147.8, 'rgba(250, 204, 21, 0.85)'],
+    spawn_island: [-135, 135, -170, 195, 'rgba(74, 222, 128, 0.35)'],
+    emerald_river: [-115, 115, -460, -240, 'rgba(52, 211, 153, 0.75)'],
+    metro_town: [-112, 112, -800, -550, 'rgba(56, 189, 248, 0.82)'],
+    sky_citadel: [-102, 102, -1145, -874, 'rgba(250, 204, 21, 0.9)'],
   };
   const [tx1, tx2, tz1, tz2, tierStroke] = activeTierBounds[currentRegion];
   if (currentRegion !== 'spawn_island') {
     mCtx.strokeStyle = tierStroke;
-    mCtx.lineWidth = 1.3 * uiScale;
+    mCtx.lineWidth = 1.35 * uiScale;
     mCtx.strokeRect(
-      worldXToMini(tx1 * TIER_SCALE),
-      worldZToMini(tz1 * TIER_SCALE),
-      worldXToMini(tx2 * TIER_SCALE) - worldXToMini(tx1 * TIER_SCALE),
-      worldZToMini(tz2 * TIER_SCALE) - worldZToMini(tz1 * TIER_SCALE),
+      worldXToMini(tx1),
+      worldZToMini(tz1),
+      worldXToMini(tx2) - worldXToMini(tx1),
+      worldZToMini(tz2) - worldZToMini(tz1),
     );
   }
 

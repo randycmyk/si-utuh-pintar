@@ -797,14 +797,14 @@ function buildPickupVisual(
 export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   const group = new THREE.Group();
 
-  // Extended Horizon Ocean / Cloud Sea Floor Plane spanning far past the 3x unified world
+  // Extended Horizon Ocean / Cloud Sea Floor Plane spanning past the >1,400-unit 4-tier world
   const oceanMat = makeStdMat('#0284C7', 0.28, 0.12, {
     emissive: '#0369A1',
     emissiveIntensity: 0.14,
   });
-  const oceanMesh = new THREE.Mesh(new THREE.PlaneGeometry(3400, 3400), oceanMat);
+  const oceanMesh = new THREE.Mesh(new THREE.PlaneGeometry(5600, 5600), oceanMat);
   oceanMesh.rotation.x = -Math.PI / 2;
-  oceanMesh.position.y = -0.95;
+  oceanMesh.position.set(0, -0.95, -460);
   oceanMesh.receiveShadow = true;
   group.add(oceanMesh);
 
@@ -1250,7 +1250,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   addDirectionSignpost(1535, 2245, ['→ SOUTH BRIDGE', '↓ RANK GATE HILLS'], 0.08);
   addDirectionSignpost(2455, 1735, ['↑ SIGNAL BRIDGE', '↓ SOUTH BRIDGE'], -0.18);
 
-  // 6) Scenic Roadside Streetlights & Natural Boulders (InstancedMesh for silky FPS)
+  // 6) Classic Wrought-Iron Streetlights (Lampu Jalan Klasik) & Natural Boulders (InstancedMesh)
   const lampPoints: Array<[number, number]> = [
     [820, 2120],
     [1180, 2120],
@@ -1273,14 +1273,25 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
     [2485, 1980],
     [2440, 2180],
   ];
+  const classicIronMat = makeStdMat('#1E293B', 0.42, 0.58);
+  const lampBaseInst = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.32, 0.46, 0.9, 8),
+    classicIronMat,
+    lampPoints.length,
+  );
   const lampPoleInst = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.15, 0.22, 5.2, 6),
-    makeStdMat('#334155', 0.55, 0.35),
+    new THREE.CylinderGeometry(0.14, 0.22, 5.6, 8),
+    classicIronMat,
     lampPoints.length,
   );
   const lampBulbInst = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.62, 0.72, 0.62),
+    new THREE.CylinderGeometry(0.46, 0.34, 0.95, 6),
     warmLanternMat,
+    lampPoints.length,
+  );
+  const lampCapInst = new THREE.InstancedMesh(
+    new THREE.ConeGeometry(0.62, 0.55, 6),
+    classicIronMat,
     lampPoints.length,
   );
   lampPoleInst.castShadow = true;
@@ -1288,21 +1299,34 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   lampPoints.forEach(([gx, gy], i) => {
     const wp = gameToWorld(gx, gy, 'outside');
     const wy = Math.max(0, getGroundHeight(wp.x, wp.z));
-    propDummy.position.set(wp.x, wy + 2.6, wp.z);
     propDummy.rotation.set(0, 0, 0);
     propDummy.scale.setScalar(1);
+
+    propDummy.position.set(wp.x, wy + 0.45, wp.z);
+    propDummy.updateMatrix();
+    lampBaseInst.setMatrixAt(i, propDummy.matrix);
+
+    propDummy.position.set(wp.x, wy + 3.2, wp.z);
     propDummy.updateMatrix();
     lampPoleInst.setMatrixAt(i, propDummy.matrix);
 
-    propDummy.position.set(wp.x, wy + 5.4, wp.z);
+    propDummy.position.set(wp.x, wy + 6.35, wp.z);
     propDummy.updateMatrix();
     lampBulbInst.setMatrixAt(i, propDummy.matrix);
+
+    propDummy.position.set(wp.x, wy + 7.05, wp.z);
+    propDummy.updateMatrix();
+    lampCapInst.setMatrixAt(i, propDummy.matrix);
   });
+  lampBaseInst.instanceMatrix.needsUpdate = true;
   lampPoleInst.instanceMatrix.needsUpdate = true;
   lampBulbInst.instanceMatrix.needsUpdate = true;
+  lampCapInst.instanceMatrix.needsUpdate = true;
+  lampBaseInst.computeBoundingSphere();
   lampPoleInst.computeBoundingSphere();
   lampBulbInst.computeBoundingSphere();
-  group.add(lampPoleInst, lampBulbInst);
+  lampCapInst.computeBoundingSphere();
+  group.add(lampBaseInst, lampPoleInst, lampBulbInst, lampCapInst);
 
   const boulderSpots: Array<[number, number, number]> = [
     [540, 2020, 1.3],
@@ -1369,34 +1393,37 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   chestGroup.add(chestBase, chestBand, chestLock, chestLidPivot);
   group.add(chestGroup);
 
-  // Core Village Blocky Trees (scaled grandly alongside the 3x Spawn Valley)
+  // Curated Outer-Perimeter Framing Trees (varied sizes & light-green / emerald / pine foliage)
   const trunkMat = makeStdMat('#78350F', 0.88);
-  const leafDarkMat = makeStdMat('#15803D', 0.75);
-  const leafLightMat = makeStdMat('#22C55E', 0.72);
-  const trunkGeo = new THREE.BoxGeometry(0.7, 2.2, 0.7);
-  const canopy1Geo = new THREE.BoxGeometry(2.6, 1.8, 2.6);
-  const canopy2Geo = new THREE.BoxGeometry(1.8, 1.3, 1.8);
+  const foliagePalette = [
+    makeStdMat('#4ADE80', 0.72), // Light green
+    makeStdMat('#10B981', 0.74), // Emerald
+    makeStdMat('#15803D', 0.78), // Deep pine
+  ];
+  const trunkGeo = new THREE.CylinderGeometry(0.32, 0.48, 2.5, 7);
+  const canopy1Geo = new THREE.ConeGeometry(2.35, 3.2, 7);
+  const canopy2Geo = new THREE.ConeGeometry(1.6, 2.4, 7);
 
   TREES.forEach((tr, idx) => {
     const tp = gameToWorld(tr.x, tr.y, 'outside');
     const ty = Math.max(0, getGroundHeight(tp.x, tp.z));
     const tree = new THREE.Group();
-    const scaleVar = (0.9 + ((idx * 37) % 25) * 0.01) * 2.15;
+    const scaleVar = (0.85 + ((idx * 37) % 45) * 0.012) * 2.1;
     tree.position.set(tp.x, ty, tp.z);
     tree.scale.setScalar(scaleVar);
 
     const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-    trunk.position.y = 1.1;
+    trunk.position.y = 1.25;
     trunk.castShadow = true;
     trunk.receiveShadow = true;
 
-    const c1 = new THREE.Mesh(canopy1Geo, leafDarkMat);
-    c1.position.y = 2.75;
+    const c1 = new THREE.Mesh(canopy1Geo, foliagePalette[idx % foliagePalette.length]);
+    c1.position.y = 3.55;
     c1.castShadow = true;
     c1.receiveShadow = true;
 
-    const c2 = new THREE.Mesh(canopy2Geo, leafLightMat);
-    c2.position.y = 3.95;
+    const c2 = new THREE.Mesh(canopy2Geo, foliagePalette[(idx + 1) % foliagePalette.length]);
+    c2.position.y = 5.35;
     c2.castShadow = true;
 
     tree.add(trunk, c1, c2);

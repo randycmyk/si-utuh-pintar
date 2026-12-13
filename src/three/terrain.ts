@@ -84,7 +84,7 @@ export function isInsideOrganicIsland(wx: number, wz: number, marginRatio = 0.94
  * (Explorer Ridge, Adventurer Tech Plaza, PRO Golden Citadel & Honor Balcony).
  */
 export function isInsideUnifiedOutsideWorld(wx: number, wz: number): boolean {
-  if (wz <= -54 * OUTSIDE_SCALE_FACTOR) {
+  if (wz <= -170) {
     return isInsideNorthernTieredWalkable(wx, wz);
   }
   if (isInsideNorthernTieredWalkable(wx, wz)) {
@@ -115,8 +115,10 @@ const FLAT_PADS: Array<{ x: number; z: number; innerR: number; outerR: number }>
     outerR: 18.5 * S,
   },
   { x: (1600 - WORLD_W / 2) * OUTSIDE_WORLD_SCALE, z: (890 - WORLD_H / 2) * OUTSIDE_WORLD_SCALE, innerR: 11.0 * S, outerR: 17.5 * S },
-  // Central Island Hub Crossroads
-  { x: 0, z: (1440 - WORLD_H / 2) * OUTSIDE_WORLD_SCALE, innerR: 10.0 * S, outerR: 16.5 * S },
+  // Grand Central Open Plaza & Fountain (Alun-alun Spawn Valley)
+  { x: 0, z: (1440 - WORLD_H / 2) * OUTSIDE_WORLD_SCALE, innerR: 16.5 * S, outerR: 25.0 * S },
+  // Scenic West Park Lawn & Wooden Gazebo
+  { x: (1190 - WORLD_W / 2) * OUTSIDE_WORLD_SCALE, z: (1690 - WORLD_H / 2) * OUTSIDE_WORLD_SCALE, innerR: 9.0 * S, outerR: 15.0 * S },
   // River Bridges & Boat Piers
   {
     x: (BRIDGE.x + BRIDGE.w / 2 - WORLD_W / 2) * OUTSIDE_WORLD_SCALE,
@@ -133,8 +135,8 @@ const FLAT_PADS: Array<{ x: number; z: number; innerR: number; outerR: number }>
   { x: RIVER_CENTER_WX, z: (1800 - WORLD_H / 2) * OUTSIDE_WORLD_SCALE, innerR: 10.5 * S, outerR: 16.5 * S },
   // East Island District: Officer Bob & Outpost Plaza
   { x: (2550 - WORLD_W / 2) * OUTSIDE_WORLD_SCALE, z: (1800 - WORLD_H / 2) * OUTSIDE_WORLD_SCALE, innerR: 12.5 * S, outerR: 20.0 * S },
-  // North Ceremonial Approach to Explorer Ridge Forcefield Gate 1 (wx=0, wz=-144)
-  { x: 0, z: -48 * S, innerR: 12.5 * S, outerR: 20.0 * S },
+  // North Ceremonial Approach to Explorer Ridge Forcefield Gate 1 (wx=0, wz=-155)
+  { x: 0, z: -155, innerR: 38, outerR: 56 },
   // South Adventure Hills: Next-Rank Gate Outpost Pad
   {
     x: (RANK_GATE.x - WORLD_W / 2) * OUTSIDE_WORLD_SCALE,

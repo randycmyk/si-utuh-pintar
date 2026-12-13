@@ -36,6 +36,7 @@ export interface BiomeAnimatedRefs {
     yellowMat: THREE.MeshStandardMaterial;
     greenMat: THREE.MeshStandardMaterial;
   }>;
+  spawnFountainSpray: THREE.Group | null;
   fountainSpray: THREE.Group | null;
   citadelHalo: THREE.Group | null;
   citadelTechRings: THREE.Group[];
@@ -126,13 +127,17 @@ function addContouredRoadStrip(
   parent.add(mesh);
 }
 
-/** Check if a 3D world point (wx, wz) sits too close to any main road, building plaza, or river */
+/** Check if a 3D world point (wx, wz) sits too close to any main road, open plaza, building, or river */
 function isTooCloseToRoadOrDistrict(wx: number, wz: number): boolean {
   // River clearance
-  if (Math.abs(wx - RIVER_CENTER_WX) < RIVER_HALF_W + 7.5) return true;
+  if (Math.abs(wx - RIVER_CENTER_WX) < RIVER_HALF_W + 14.0) return true;
 
-  // Keep the North Ceremonial Avenue leading to Explorer Ridge Gate 1 clear
-  if (wz < -118 && Math.abs(wx) < 58) return true;
+  // Keep the entire Northern Vista corridor toward Explorer Ridge, Tech Plaza & PRO Citadel 100% open!
+  if (wz < -105 && Math.abs(wx) < 92) return true;
+
+  // Keep Central Open Plaza & West Gazebo Park clear of stray trees
+  if (Math.hypot(wx, wz + 24) < 58) return true;
+  if (Math.hypot(wx + 61.5, wz - 13.5) < 34) return true;
 
   // Convert to game coords for road & landmark exclusion
   const gx = wx / OUTSIDE_WORLD_SCALE + 1600;
@@ -141,22 +146,26 @@ function isTooCloseToRoadOrDistrict(wx: number, wz: number): boolean {
   // Exclude main road corridors
   for (let i = 0; i < DISTRICT_HIGHWAYS.length; i++) {
     const r = DISTRICT_HIGHWAYS[i];
-    if (gx >= r.gx - 55 && gx <= r.gx + r.gw + 55 && gy >= r.gy - 55 && gy <= r.gy + r.gh + 55) {
+    if (gx >= r.gx - 85 && gx <= r.gx + r.gw + 85 && gy >= r.gy - 85 && gy <= r.gy + r.gh + 85) {
       return true;
     }
   }
 
   // Exclude 4 district centers (House, School/Market, Officer Bob, Rank Gate/Horse)
-  if (Math.hypot(gx - 720, gy - 2310) < 250) return true;
-  if (Math.hypot(gx - 1600, gy - 790) < 330) return true;
-  if (Math.hypot(gx - 2550, gy - 1800) < 230) return true;
-  if (Math.hypot(gx - 1870, gy - 2600) < 230) return true;
-  if (Math.hypot(gx - 960, gy - 2160) < 150) return true;
+  if (Math.hypot(gx - 720, gy - 2310) < 310) return true;
+  if (Math.hypot(gx - 1600, gy - 790) < 380) return true;
+  if (Math.hypot(gx - 2550, gy - 1800) < 280) return true;
+  if (Math.hypot(gx - 1870, gy - 2600) < 280) return true;
+  if (Math.hypot(gx - 960, gy - 2160) < 190) return true;
 
   return false;
 }
 
-/** Populate dense instanced trees across the wide 3200 x 3200 organic island hills */
+/**
+ * Populate curated natural perimeter trees ONLY along the outer coastline & park rim
+ * (zero random trees in central fields, roads, or building fronts).
+ * Features varied heights and light-green, emerald, and deep-pine foliage hues.
+ */
 function buildInstancedIslandTrees(
   count: number,
   seedOffset: number,
@@ -167,32 +176,37 @@ function buildInstancedIslandTrees(
   const g = new THREE.Group();
   const trunkGeo = isPalm
     ? new THREE.CylinderGeometry(0.18, 0.34, 4.4, 6)
-    : new THREE.BoxGeometry(0.7, 2.5, 0.7);
+    : new THREE.CylinderGeometry(0.32, 0.48, 2.7, 7);
   const canopyGeo = isPalm
-    ? new THREE.ConeGeometry(2.3, 1.35, 6)
-    : new THREE.BoxGeometry(2.75, 1.95, 2.75);
+    ? new THREE.ConeGeometry(2.35, 1.4, 6)
+    : new THREE.ConeGeometry(2.45, 3.3, 7);
+  const topCanopyGeo = isPalm
+    ? new THREE.ConeGeometry(1.5, 0.9, 6)
+    : new THREE.ConeGeometry(1.65, 2.5, 7);
 
   const trunkMat = makeStdMat(trunkHex, 0.85, 0.02);
   const canopyMat = makeStdMat('#FFFFFF', 0.72, 0.02);
 
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, count);
   const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, count);
+  const topCanopies = new THREE.InstancedMesh(topCanopyGeo, canopyMat, count);
   trunks.castShadow = true;
   trunks.receiveShadow = true;
   canopies.castShadow = true;
   canopies.receiveShadow = true;
+  topCanopies.castShadow = true;
 
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
 
   let placed = 0;
-  for (let i = 0; i < count * 5 && placed < count; i++) {
-    const angle = seeded(i + seedOffset) * Math.PI * 2;
+  for (let i = 0; i < count * 8 && placed < count; i++) {
+    const angle = (i / (count * 1.45)) * Math.PI * 2 + seeded(i + seedOffset) * 0.35;
     const coast = getOrganicCoastFactor(angle);
-    // Distribute across both inner scenic meadows (0.28..0.90) and outer hills!
+    // Strictly frame the outer island edge (0.80..0.91) so central meadows & plazas remain grand and open
     const rFrac = isPalm
-      ? 0.74 + seeded(i + seedOffset + 71) * 0.17
-      : 0.25 + seeded(i + seedOffset + 71) * 0.65;
+      ? 0.84 + seeded(i + seedOffset + 71) * 0.08
+      : 0.79 + seeded(i + seedOffset + 71) * 0.12;
     const wx = Math.cos(angle) * ISLAND_RX * coast * rFrac;
     const wz = Math.sin(angle) * ISLAND_RZ * coast * rFrac;
 
@@ -201,35 +215,49 @@ function buildInstancedIslandTrees(
     const wy = getGroundHeight(wx, wz);
     if (wy < -0.1) continue;
 
-    const sc = (0.86 + seeded(i + seedOffset + 193) * 0.46) * 2.15;
+    // Distinct natural size variety (small saplings, medium evergreens, tall coastal pines)
+    const sizeVar = 0.74 + seeded(i + seedOffset + 193) * 0.78;
+    const sc = sizeVar * 2.05;
     const yaw = seeded(i + seedOffset + 317) * Math.PI * 2;
 
-    dummy.position.set(wx, wy + (isPalm ? 2.1 * sc : 1.2 * sc), wz);
+    dummy.position.set(wx, wy + (isPalm ? 2.1 * sc : 1.3 * sc), wz);
     dummy.rotation.set(isPalm ? 0.14 : 0, yaw, 0);
     dummy.scale.setScalar(sc);
     dummy.updateMatrix();
     trunks.setMatrixAt(placed, dummy.matrix);
 
-    dummy.position.set(wx, wy + (isPalm ? 4.35 * sc : 3.05 * sc), wz);
+    dummy.position.set(wx, wy + (isPalm ? 4.25 * sc : 3.65 * sc), wz);
     dummy.rotation.set(0, yaw, 0);
     dummy.scale.setScalar(sc);
     dummy.updateMatrix();
     canopies.setMatrixAt(placed, dummy.matrix);
 
+    dummy.position.set(wx, wy + (isPalm ? 4.85 * sc : 5.45 * sc), wz);
+    dummy.rotation.set(0, yaw + 0.45, 0);
+    dummy.scale.setScalar(sc);
+    dummy.updateMatrix();
+    topCanopies.setMatrixAt(placed, dummy.matrix);
+
     color.set(canopyColors[placed % canopyColors.length]);
     canopies.setColorAt(placed, color);
+    color.set(canopyColors[(placed + 1) % canopyColors.length]);
+    topCanopies.setColorAt(placed, color);
     placed++;
   }
 
   trunks.count = placed;
   canopies.count = placed;
+  topCanopies.count = placed;
   trunks.instanceMatrix.needsUpdate = true;
   canopies.instanceMatrix.needsUpdate = true;
+  topCanopies.instanceMatrix.needsUpdate = true;
   if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
+  if (topCanopies.instanceColor) topCanopies.instanceColor.needsUpdate = true;
   trunks.computeBoundingSphere();
   canopies.computeBoundingSphere();
+  topCanopies.computeBoundingSphere();
 
-  g.add(trunks, canopies);
+  g.add(trunks, canopies, topCanopies);
   return g;
 }
 
@@ -285,8 +313,8 @@ function buildCoastalRocksAndIslets(
   return g;
 }
 
-/* ==================== BIOME 1: SPAWN ISLAND (NOOB) ==================== */
-function buildSpawnIslandBiome(maxAnisotropy: number): THREE.Group {
+/* ==================== BIOME 1: SPAWN VALLEY (NOOB · Y = 0) ==================== */
+function buildSpawnIslandBiome(maxAnisotropy: number, anim: BiomeAnimatedRefs): THREE.Group {
   const g = new THREE.Group();
 
   // Warm coastal village cobblestone roads connecting all 4 districts
@@ -300,23 +328,203 @@ function buildSpawnIslandBiome(maxAnisotropy: number): THREE.Group {
   });
   DISTRICT_HIGHWAYS.forEach((seg) => addContouredRoadStrip(g, seg, pavingMat));
 
-  // Colorful Flower Gardens across Southwest, North Town Square, East Island & South Hills
+  // 1) ALUN-ALUN PLAZA TERBUKA LUAS + AIR MANCUR TENGAH (Central Hub at gx=1600, gy=1440 -> wx=0, wz=-24)
+  const plazaPos = gameToWorld(1600, 1440, 'outside');
+  const plazaGroup = new THREE.Group();
+  plazaGroup.position.set(plazaPos.x, 0, plazaPos.z);
+
+  const stoneTileMat = makeStdMat('#E2E8F0', 0.72, 0.06);
+  const stoneTrimMat = makeStdMat('#94A3B8', 0.78, 0.08);
+  const marbleLightMat = makeStdMat('#F8FAFC', 0.58, 0.08);
+  const woodBenchMat = makeStdMat('#92400E', 0.78, 0.04);
+  const ironMat = makeStdMat('#1E293B', 0.45, 0.65);
+
+  // Expansive circular stone-paved Alun-Alun floor (radius = 30 3D units = 60m wide!)
+  const outerPlazaDisc = new THREE.Mesh(new THREE.CylinderGeometry(30.5, 31.2, 0.24, 32), stoneTrimMat);
+  outerPlazaDisc.position.y = 0.12;
+  outerPlazaDisc.receiveShadow = true;
+  const innerPlazaDisc = new THREE.Mesh(new THREE.CylinderGeometry(28.6, 28.8, 0.26, 32), stoneTileMat);
+  innerPlazaDisc.position.y = 0.14;
+  innerPlazaDisc.receiveShadow = true;
+  const compassRing = new THREE.Mesh(
+    new THREE.RingGeometry(14.5, 16.2, 32),
+    makeStdMat('#CBD5E1', 0.65, 0.08, { side: THREE.DoubleSide }),
+  );
+  compassRing.rotation.x = -Math.PI / 2;
+  compassRing.position.y = 0.285;
+  plazaGroup.add(outerPlazaDisc, innerPlazaDisc, compassRing);
+
+  // Grand 3-Tier Central Stone Fountain (Air Mancur Tengah)
+  const fBaseRim = new THREE.Mesh(new THREE.CylinderGeometry(7.8, 8.5, 1.35, 24), marbleLightMat);
+  fBaseRim.position.y = 0.85;
+  fBaseRim.castShadow = true;
+  fBaseRim.receiveShadow = true;
+  const fWaterPool = new THREE.Mesh(
+    new THREE.CylinderGeometry(7.1, 7.1, 0.25, 24),
+    makeStdMat('#38BDF8', 0.12, 0.22, { emissive: '#0284C7', emissiveIntensity: 0.32 }),
+  );
+  fWaterPool.position.y = 1.48;
+  const fPedestal1 = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 2.2, 3.2, 16), marbleLightMat);
+  fPedestal1.position.y = 2.6;
+  fPedestal1.castShadow = true;
+  const fBowl1 = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 2.2, 0.85, 20), marbleLightMat);
+  fBowl1.position.y = 4.15;
+  fBowl1.castShadow = true;
+  const fBowlWater1 = new THREE.Mesh(
+    new THREE.CylinderGeometry(3.8, 3.8, 0.15, 20),
+    makeStdMat('#7DD3FC', 0.12, 0.2, { emissive: '#0EA5E9', emissiveIntensity: 0.35 }),
+  );
+  fBowlWater1.position.y = 4.55;
+  const fPedestal2 = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.15, 2.5, 12), marbleLightMat);
+  fPedestal2.position.y = 5.65;
+  const fBowl2 = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 1.1, 0.62, 16), marbleLightMat);
+  fBowl2.position.y = 6.9;
+  const fFinial = new THREE.Mesh(
+    new THREE.SphereGeometry(0.62, 12, 12),
+    makeStdMat('#FACC15', 0.22, 0.82, { emissive: '#F59E0B', emissiveIntensity: 0.35 }),
+  );
+  fFinial.position.y = 7.75;
+
+  // Animated sparkling fountain spray droplets
+  const spawnSpray = new THREE.Group();
+  spawnSpray.position.set(0, 8.2, 0);
+  const sprayMat = makeStdMat('#E0F2FE', 0.1, 0.1, {
+    emissive: '#38BDF8',
+    emissiveIntensity: 0.72,
+  });
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), sprayMat);
+    drop.position.set(Math.cos(a) * 1.45, (i % 2 === 0 ? 0.45 : -0.35), Math.sin(a) * 1.45);
+    spawnSpray.add(drop);
+  }
+  anim.spawnFountainSpray = spawnSpray;
+  plazaGroup.add(
+    fBaseRim,
+    fWaterPool,
+    fPedestal1,
+    fBowl1,
+    fBowlWater1,
+    fPedestal2,
+    fBowl2,
+    fFinial,
+    spawnSpray,
+  );
+
+  // Classic wooden park benches & wrought-iron lamps framing the open plaza diagonally (roads stay wide open!)
+  for (const ang of [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75]) {
+    const bx = Math.cos(ang) * 22.5;
+    const bz = Math.sin(ang) * 22.5;
+    const bench = new THREE.Group();
+    bench.position.set(bx, 0.26, bz);
+    bench.rotation.y = -ang + Math.PI / 2;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.22, 1.15), woodBenchMat);
+    seat.position.y = 0.85;
+    seat.castShadow = true;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.95, 0.18), woodBenchMat);
+    back.position.set(0, 1.4, -0.52);
+    back.rotation.x = -0.14;
+    for (const lx of [-1.65, 1.65]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.85, 0.95), ironMat);
+      leg.position.set(lx, 0.42, 0);
+      bench.add(leg);
+    }
+    bench.add(seat, back);
+    plazaGroup.add(bench);
+  }
+
+  const plazaLabel = createNameplateSprite(
+    'ALUN-ALUN SPAWN VALLEY',
+    '#E0F2FE',
+    'rgba(15, 23, 42, 0.88)',
+    2.4,
+    { kind: 'landmark', showRadius: 72 },
+  );
+  plazaLabel.position.set(0, 10.6, 0);
+  plazaGroup.add(plazaLabel);
+  g.add(plazaGroup);
+
+  // 2) GAZEBO KAYU (Charming Octagonal Wooden Park Gazebo in the West Park Meadow)
+  const gazeboPos = gameToWorld(1190, 1690, 'outside');
+  const gazeboY = Math.max(0, getGroundHeight(gazeboPos.x, gazeboPos.z));
+  const gazebo = new THREE.Group();
+  gazebo.position.set(gazeboPos.x, gazeboY, gazeboPos.z);
+
+  const cedarMat = makeStdMat('#9A3412', 0.76, 0.04);
+  const timberMat = makeStdMat('#78350F', 0.82, 0.04);
+  const deckWoodMat = makeStdMat('#B45309', 0.78, 0.04);
+  const gazStep = new THREE.Mesh(new THREE.CylinderGeometry(8.8, 9.4, 0.45, 8), stoneTrimMat);
+  gazStep.position.y = 0.22;
+  gazStep.receiveShadow = true;
+  const gazFloor = new THREE.Mesh(new THREE.CylinderGeometry(7.9, 8.2, 0.42, 8), deckWoodMat);
+  gazFloor.position.y = 0.66;
+  gazFloor.receiveShadow = true;
+  const gazRoof = new THREE.Mesh(new THREE.ConeGeometry(9.6, 4.4, 8), cedarMat);
+  gazRoof.position.y = 8.4;
+  gazRoof.castShadow = true;
+  const gazTrim = new THREE.Mesh(new THREE.CylinderGeometry(8.9, 9.2, 0.45, 8), timberMat);
+  gazTrim.position.y = 6.2;
+  const gazFinial = new THREE.Mesh(
+    new THREE.SphereGeometry(0.55, 10, 10),
+    makeStdMat('#FACC15', 0.25, 0.8),
+  );
+  gazFinial.position.y = 10.85;
+  const gazLantern = new THREE.Mesh(
+    new THREE.SphereGeometry(0.52, 10, 10),
+    makeStdMat('#FEF08A', 0.2, 0.1, { emissive: '#F59E0B', emissiveIntensity: 1.0 }),
+  );
+  gazLantern.position.y = 5.45;
+  gazebo.add(gazStep, gazFloor, gazRoof, gazTrim, gazFinial, gazLantern);
+
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const px = Math.cos(a) * 7.1;
+    const pz = Math.sin(a) * 7.1;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 5.5, 8), timberMat);
+    post.position.set(px, 3.5, pz);
+    post.castShadow = true;
+    gazebo.add(post);
+
+    // Low wooden railing on 6 sides (leaving South & East walk-in openings clear)
+    if (i !== 1 && i !== 2) {
+      const aNext = ((i + 1) / 8) * Math.PI * 2 + Math.PI / 8;
+      const mx = (px + Math.cos(aNext) * 7.1) * 0.5;
+      const mz = (pz + Math.sin(aNext) * 7.1) * 0.5;
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.28, 0.24), timberMat);
+      rail.position.set(mx, 1.85, mz);
+      rail.rotation.y = -((a + aNext) * 0.5) + Math.PI / 2;
+      gazebo.add(rail);
+    }
+  }
+  const gazeboTag = createNameplateSprite('TAMAN GAZEBO KAYU', '#FEF3C7', 'rgba(120, 53, 15, 0.9)', 2.0, {
+    kind: 'landmark',
+    showRadius: 56,
+  });
+  gazeboTag.position.set(0, 12.1, 0);
+  gazebo.add(gazeboTag);
+  g.add(gazebo);
+
+  // 3) TAMAN BUNGA RENDAH (Low Manicured Colorful Flower Beds framing the Plaza, Gazebo & Parks)
   const gardenSpots = [
-    { gx: 860, gy: 2435, w: 5.2, d: 2.4 },
-    { gx: 620, gy: 2435, w: 4.8, d: 2.4 },
-    { gx: 1525, gy: 755, w: 4.6, d: 2.2 },
-    { gx: 1685, gy: 755, w: 4.6, d: 2.2 },
-    { gx: 1490, gy: 1495, w: 5.0, d: 2.4 },
-    { gx: 2435, gy: 1655, w: 5.0, d: 2.4 },
-    { gx: 2435, gy: 1945, w: 5.0, d: 2.4 },
-    { gx: 1710, gy: 2475, w: 5.2, d: 2.4 },
+    { gx: 860, gy: 2435, w: 7.4, d: 3.2 },
+    { gx: 620, gy: 2435, w: 7.0, d: 3.2 },
+    { gx: 1525, gy: 755, w: 6.4, d: 2.8 },
+    { gx: 1685, gy: 755, w: 6.4, d: 2.8 },
+    { gx: 1410, gy: 1320, w: 7.2, d: 3.0 },
+    { gx: 1790, gy: 1320, w: 7.2, d: 3.0 },
+    { gx: 1410, gy: 1560, w: 7.2, d: 3.0 },
+    { gx: 1790, gy: 1560, w: 7.2, d: 3.0 },
+    { gx: 1190, gy: 1810, w: 7.6, d: 3.0 },
+    { gx: 2435, gy: 1655, w: 6.8, d: 3.0 },
+    { gx: 2435, gy: 1945, w: 6.8, d: 3.0 },
+    { gx: 1710, gy: 2475, w: 7.2, d: 3.0 },
   ];
-  const borderMat = makeStdMat('#78350F', 0.85);
+  const borderMat = makeStdMat('#CBD5E1', 0.82);
   const soilMat = makeStdMat('#5C3A21', 0.92);
   const flowerColors = ['#F43F5E', '#FACC15', '#EC4899', '#38BDF8', '#FB923C', '#A855F7'];
-  const flowerGeo = new THREE.BoxGeometry(0.28, 0.24, 0.28);
+  const flowerGeo = new THREE.BoxGeometry(0.42, 0.34, 0.42);
   const flowerMat = makeStdMat('#FFFFFF', 0.55);
-  const flowers = new THREE.InstancedMesh(flowerGeo, flowerMat, gardenSpots.length * 16);
+  const flowers = new THREE.InstancedMesh(flowerGeo, flowerMat, gardenSpots.length * 18);
   const dummy = new THREE.Object3D();
   const col = new THREE.Color();
   let fIdx = 0;
@@ -324,17 +532,17 @@ function buildSpawnIslandBiome(maxAnisotropy: number): THREE.Group {
   gardenSpots.forEach((spot, sIdx) => {
     const c = gameToWorld(spot.gx, spot.gy, 'outside');
     const gy0 = Math.max(0, getGroundHeight(c.x, c.z));
-    const bed = new THREE.Mesh(new THREE.BoxGeometry(spot.w, 0.22, spot.d), borderMat);
-    bed.position.set(c.x, gy0 + 0.11, c.z);
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(spot.w, 0.32, spot.d), borderMat);
+    bed.position.set(c.x, gy0 + 0.16, c.z);
     bed.receiveShadow = true;
-    const dirt = new THREE.Mesh(new THREE.BoxGeometry(spot.w - 0.35, 0.24, spot.d - 0.35), soilMat);
-    dirt.position.set(c.x, gy0 + 0.12, c.z);
+    const dirt = new THREE.Mesh(new THREE.BoxGeometry(spot.w - 0.5, 0.34, spot.d - 0.5), soilMat);
+    dirt.position.set(c.x, gy0 + 0.17, c.z);
     g.add(bed, dirt);
 
-    for (let k = 0; k < 16; k++) {
-      const fx = c.x - (spot.w - 0.7) / 2 + ((k % 8) / 7) * (spot.w - 0.7);
-      const fz = c.z + (k < 8 ? -spot.d * 0.22 : spot.d * 0.22);
-      dummy.position.set(fx, gy0 + 0.35, fz);
+    for (let k = 0; k < 18; k++) {
+      const fx = c.x - (spot.w - 1.1) / 2 + ((k % 9) / 8) * (spot.w - 1.1);
+      const fz = c.z + (k < 9 ? -spot.d * 0.24 : spot.d * 0.24);
+      dummy.position.set(fx, gy0 + 0.48, fz);
       dummy.rotation.set(0, k * 0.6, 0);
       dummy.scale.setScalar(0.85 + seeded(sIdx * 20 + k) * 0.4);
       dummy.updateMatrix();
@@ -349,20 +557,52 @@ function buildSpawnIslandBiome(maxAnisotropy: number): THREE.Group {
   flowers.computeBoundingSphere();
   g.add(flowers);
 
-  // Scenic Coastal Wooden Pier extending Southwest into the ocean bay
+  // 4) DERMAGA KECIL DI TEPI AIR (Charming Waterfront Wooden Jetty extending Southwest into the Bay)
   const plankMat = new THREE.MeshStandardMaterial({
     map: createWoodPlankTexture(maxAnisotropy),
     roughness: 0.78,
   });
-  const southPier = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.42, 32.0), plankMat);
-  southPier.position.set(-46 * OUTSIDE_SCALE_FACTOR, 0.22, 62 * OUTSIDE_SCALE_FACTOR);
+  const jettyGroup = new THREE.Group();
+  jettyGroup.position.set(-46 * OUTSIDE_SCALE_FACTOR, 0, 62 * OUTSIDE_SCALE_FACTOR);
+  const southPier = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.48, 36.0), plankMat);
+  southPier.position.y = 0.26;
   southPier.castShadow = true;
   southPier.receiveShadow = true;
-  g.add(southPier);
+  const pierHead = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.5, 9.6), plankMat);
+  pierHead.position.set(0, 0.28, 18.0);
+  pierHead.castShadow = true;
+  pierHead.receiveShadow = true;
+  jettyGroup.add(southPier, pierHead);
 
-  // Dense lush green village trees & coastal palms across the 3x Spawn Valley island
-  g.add(buildInstancedIslandTrees(175, 10, '#78350F', ['#22C55E', '#16A34A', '#4ADE80'], false));
-  g.add(buildInstancedIslandTrees(64, 220, '#92400E', ['#15803D', '#22C55E'], true));
+  for (const sx of [-4.4, 4.4]) {
+    for (const sz of [-14, -4, 6, 15, 22]) {
+      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 2.2, 8), timberMat);
+      bollard.position.set(sx, 0.45, sz);
+      bollard.castShadow = true;
+      jettyGroup.add(bollard);
+    }
+  }
+  const pierLampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 4.6, 8), ironMat);
+  pierLampPole.position.set(-6.4, 2.5, 21.2);
+  const pierLampBulb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.45, 10, 10),
+    makeStdMat('#FEF08A', 0.2, 0.1, { emissive: '#F59E0B', emissiveIntensity: 1.0 }),
+  );
+  pierLampBulb.position.set(-6.4, 4.95, 21.2);
+  jettyGroup.add(pierLampPole, pierLampBulb);
+  g.add(jettyGroup);
+
+  // 5) Curated Outer-Perimeter Trees ONLY (>80% fewer trees, varied sizes & light green / emerald / pine hues)
+  g.add(
+    buildInstancedIslandTrees(
+      32,
+      10,
+      '#78350F',
+      ['#86EFAC', '#4ADE80', '#10B981', '#16A34A', '#15803D', '#065F46'],
+      false,
+    ),
+  );
+  g.add(buildInstancedIslandTrees(12, 220, '#92400E', ['#15803D', '#22C55E', '#4ADE80'], true));
   g.add(buildCoastalRocksAndIslets('#78716C', '#22C55E', '#FDE68A'));
 
   return g;
@@ -1066,6 +1306,7 @@ export function buildAllFourBiomes(maxAnisotropy: number): FourBiomesBundle {
   const animated: BiomeAnimatedRefs = {
     windmillBlades: null,
     trafficLights: [],
+    spawnFountainSpray: null,
     fountainSpray: null,
     citadelHalo: null,
     citadelTechRings: [],
@@ -1073,7 +1314,7 @@ export function buildAllFourBiomes(maxAnisotropy: number): FourBiomesBundle {
   };
 
   const groups: Record<WorldRegionId, THREE.Group> = {
-    spawn_island: buildSpawnIslandBiome(maxAnisotropy),
+    spawn_island: buildSpawnIslandBiome(maxAnisotropy, animated),
     emerald_river: buildEmeraldFarmBiome(maxAnisotropy, animated),
     metro_town: buildMetroTownBiome(maxAnisotropy, animated),
     sky_citadel: buildSkyCitadelBiome(maxAnisotropy, animated),
@@ -1088,6 +1329,10 @@ export function updateBiomeAnimations(
   timeSec: number,
   dt: number,
 ): void {
+  if (anim.spawnFountainSpray) {
+    anim.spawnFountainSpray.rotation.y = timeSec * 1.9;
+    anim.spawnFountainSpray.position.y = 8.15 + Math.sin(timeSec * 5.2) * 0.28;
+  }
   if (regionId === 'emerald_river' && anim.windmillBlades) {
     anim.windmillBlades.rotation.z -= dt * 1.15;
   } else if (regionId === 'metro_town') {
