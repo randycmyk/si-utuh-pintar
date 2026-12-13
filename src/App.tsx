@@ -636,7 +636,7 @@ export default function App() {
       flashAutoSaved();
       AudioMgr.playSFX('coin');
       worldRef.current?.spawnBurst('player', '#F472B6', 18);
-      showToast('Bonus Obrolan Keluarga di Rumah: +5 LexBux!', 2800);
+      showToast('Family Chat Bonus at Home: +5 LexBux!', 2800);
       return bonus;
     }
 
@@ -657,7 +657,7 @@ export default function App() {
     flashAutoSaved();
     AudioMgr.playSFX('coin');
     worldRef.current?.spawnBurst('player', '#FACC15', 18);
-    showToast('Bonus Obrolan Pertama Hari Ini: +5 LexBux!', 2800);
+    showToast('First Chat Bonus Today: +5 LexBux!', 2800);
     return bonus;
   }, [flashAutoSaved, showToast]);
 
@@ -697,7 +697,7 @@ export default function App() {
         ),
       );
       showToast(
-        landingEast ? 'Mendarat di East Island!' : 'Turun dari Wooden Boat ke daratan Barat!',
+        landingEast ? 'Landed on East Island!' : 'Dismounted Wooden Boat on the West shore!',
         2600,
       );
       if (landingEast && !curr.completedWorldQuests.includes('boat_to_east_island')) {
@@ -721,7 +721,7 @@ export default function App() {
         },
       ),
     );
-    showToast(`Turun dari ${vMeta.nameEn}!`, 2200);
+    showToast(`Dismounted ${vMeta.nameEn}!`, 2200);
   }, [completeWorldQuest, showToast]);
 
   const handleTriggerVehicleMilestone = useCallback(
@@ -781,11 +781,11 @@ export default function App() {
         );
         if (validatedState.missionInProgress || validatedState.activeLessonIdx > 0) {
           showToast(
-            `Sesi dilanjutkan! Misi aktif siap dilanjutkan dari Lesson ${validatedState.activeLessonIdx + 1}/10 di Officer Bob.`,
+            `Session resumed! Continue your active mission from Lesson ${validatedState.activeLessonIdx + 1}/10 with Officer Bob.`,
             3400,
           );
         } else {
-          showToast('Melanjutkan sesi petualangan terakhirmu! Semua progres otomatis tersimpan.', 3000);
+          showToast(`Welcome back, ${playerName}! Your adventure progress is auto-saved.`, 3000);
         }
       } else {
         VoiceMgr.speak(
@@ -793,7 +793,7 @@ export default function App() {
           'en-US',
           { interrupt: true, voiceProfile: 'robot' },
         );
-        showToast('Ikuti panah kuning menuju Officer Bob untuk memulai Misi Utama Bahasa Inggris!', 3200);
+        showToast('Follow the golden arrow to Officer Bob to start your English Main Missions!', 3200);
       }
     },
     [showToast],
@@ -871,7 +871,7 @@ export default function App() {
 
         if (isHouse) {
           showToast(
-            `Selamat datang di Rumah ${playerName}! (Pulang #${nextHomeVisitCount} · Sapa Papa & Mama!)`,
+            `Welcome to ${playerName}'s House! (Visit #${nextHomeVisitCount} · Say hi to Mom & Dad!)`,
             3400,
           );
           VoiceMgr.speak(
@@ -880,7 +880,7 @@ export default function App() {
             { interrupt: true, voiceProfile: 'robot' },
           );
         } else {
-          showToast(`Masuk ke ${building.nameEn} (${building.nameId})!`);
+          showToast(`Entered ${building.nameEn}!`);
           VoiceMgr.speak(`Welcome inside ${building.nameEn}!`, 'en-US', {
             interrupt: true,
             voiceProfile: 'robot',
@@ -898,7 +898,7 @@ export default function App() {
             y: prev.outsideY,
           }),
         );
-        showToast(`Keluar ke ${activeRegion.name}!`);
+        showToast(`Exited to ${activeRegion.name}!`);
         return;
       }
 
@@ -924,7 +924,7 @@ export default function App() {
           });
           setSessionCoinsEarned((prev) => prev + vocabBonus);
           AudioMgr.playSFX('coin');
-          showToast(`Kosakata Baru: ${furn.nameEn} (+${vocabBonus} LexBux)`, 2600);
+          showToast(`New Vocabulary: ${furn.nameEn} (+${vocabBonus} LexBux)`, 2600);
         }
         const badgeLabel =
           lp.currentZone === 'house' && furn.roomLabel
@@ -1266,12 +1266,12 @@ export default function App() {
       );
     } else if (newestUnlockedRegion) {
       showToast(
-        `Naik Rank ${nextRankName}! Wilayah Baru Terbuka: ${newestUnlockedRegion.name}!`,
+        `Rank Up to ${nextRankName}! New Zone Unlocked: ${newestUnlockedRegion.name}!`,
         4400,
       );
     } else if (starredUp) {
       showToast(
-        `Naik Bintang! Sekarang ${nextRankName} ★${nextProgress.star} (${nextCompletedMain}/${MAX_MAIN_MISSIONS} Misi Utama)`,
+        `Star Up! Now ${nextRankName} ★${nextProgress.star} (${nextCompletedMain}/${MAX_MAIN_MISSIONS} Missions)`,
         3800,
       );
     }
@@ -1295,8 +1295,8 @@ export default function App() {
     if (justFinishedGame) {
       setCelebration({
         emoji: '👑',
-        title: '100/100 MISI UTAMA TAMAT!',
-        desc: `Luar biasa, ${playerName}! Kamu telah menamatkan seluruh 100 Misi Utama Bahasa Inggris sebagai PRO ★5 bersama ${nextUntilMeta.title}!`,
+        title: '100/100 MAIN MISSIONS COMPLETE!',
+        desc: `Incredible work, ${playerName}! You mastered all 100 English Main Missions as PRO ★5 with ${nextUntilMeta.title}!`,
         reward: rewardSummary,
       });
       VoiceMgr.speak(
@@ -1307,8 +1307,8 @@ export default function App() {
     } else if (dailyJustFinished) {
       setCelebration({
         emoji: '🎉',
-        title: rankedUp ? `UNTIL BEREVOLUSI: ${nextUntilMeta.title.toUpperCase()}!` : 'DAILY TARGET COMPLETE!',
-        desc: `Awesome job, ${playerName}! You completed 10/10 missions today! Misi Utama: ${nextCompletedMain}/${MAX_MAIN_MISSIONS} (${nextRankName} ★${nextProgress.star}).`,
+        title: rankedUp ? `UNTIL EVOLVED: ${nextUntilMeta.title.toUpperCase()}!` : 'DAILY TARGET COMPLETE!',
+        desc: `Awesome job, ${playerName}! You completed 10/10 missions today! Main Missions: ${nextCompletedMain}/${MAX_MAIN_MISSIONS} (${nextRankName} ★${nextProgress.star}).`,
         reward: rewardSummary,
       });
       VoiceMgr.speak(
@@ -1320,15 +1320,15 @@ export default function App() {
       setCelebration({
         emoji: rankedUp ? '✨' : isPerfect && perfectCoins > 0 ? '🌟' : justFixedBridge ? '🌉' : '🏆',
         title: rankedUp
-          ? `UNTIL BEREVOLUSI: ${nextUntilMeta.title.toUpperCase()}!`
+          ? `UNTIL EVOLVED: ${nextUntilMeta.title.toUpperCase()}!`
           : justFixedBridge
             ? 'SIGNAL BRIDGE FIXED!'
             : isPerfect && perfectCoins > 0
               ? 'PERFECT MISSION!'
               : 'MISSION COMPLETE!',
         desc: rankedUp
-          ? `Selamat naik ke Rank ${nextRankName}! Until berevolusi menjadi ${nextUntilMeta.title} — ${nextUntilMeta.desc}.`
-          : `Misi Utama selesai: ${nextCompletedMain}/${MAX_MAIN_MISSIONS} (${nextRankName} ★${nextProgress.star}). Daily Progress: ${nextDailyCount}/10 Missions Today.`,
+          ? `Congrats on reaching Rank ${nextRankName}, ${playerName}! Until evolved into ${nextUntilMeta.title} — ${nextUntilMeta.desc}.`
+          : `Main Missions: ${nextCompletedMain}/${MAX_MAIN_MISSIONS} (${nextRankName} ★${nextProgress.star}). Daily Progress: ${nextDailyCount}/10 Missions Today.`,
         reward: rewardSummary,
       });
       VoiceMgr.speak(
@@ -1377,13 +1377,13 @@ export default function App() {
         voiceProfile: 'robot',
       });
     }
-    showToast(`Peta Aktif: ${region.name} (${region.rankName})`, 2800);
+    showToast(`Active Zone: ${region.name} (${region.rankName})`, 2800);
   };
 
   const handleGateLocked = useCallback(
     (gate: RankForcefieldGateDef, remainingMissions: number) => {
       showToast(
-        `Gerbang Terkunci! Selesaikan ${remainingMissions} Misi untuk membuka wilayah ${gate.rankName}`,
+        `Gate Locked! Complete ${remainingMissions} more mission${remainingMissions === 1 ? '' : 's'} to unlock ${gate.rankName}`,
         3600,
       );
     },
@@ -1420,7 +1420,7 @@ export default function App() {
       });
       flashAutoSaved();
       AudioMgr.playSFX('coin');
-      showToast(`${item.name} dipakai! (${item.buffLabel})`);
+      showToast(`${item.name} equipped! (${item.buffLabel})`);
       VoiceMgr.speak(`Awesome! You bought and equipped the ${item.name}!`, 'en-US', {
         voiceProfile: 'adult_male',
       });
@@ -1752,7 +1752,7 @@ export default function App() {
       <ShopModal
         open={shopOpen}
         state={gameState}
-        closeLabel={screen === 'SPLASH' ? 'Kembali ke Lobi' : 'Kembali ke Pulau'}
+        closeLabel={screen === 'SPLASH' ? 'Back to Lobby' : 'Back to World'}
         onClose={() => {
           AudioMgr.playSFX('click');
           setShopOpen(false);

@@ -120,7 +120,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               <div className="mb-1.5 flex items-center justify-between text-xs font-bold text-slate-200">
                 <span className="inline-flex items-center gap-1.5">
                   <User className="h-3.5 w-3.5 text-amber-400" />
-                  Nama Avatar Pemain
+                  Player Avatar Name
                 </span>
                 <span className="font-[var(--font-mono)] text-[10px] text-slate-400">
                   ID: {localPlayer.playerId}
@@ -132,7 +132,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                   maxLength={20}
                   value={nameDraft}
                   onChange={(e) => setNameDraft(e.target.value)}
-                  placeholder="Nama karakter..."
+                  placeholder="Enter player name..."
                   className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-bold text-white outline-none focus:border-sky-400"
                 />
                 <button
@@ -140,7 +140,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                   disabled={!nameDraft.trim() || nameDraft.trim() === localPlayer.displayName}
                   className="cursor-pointer rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-extrabold text-slate-950 transition-colors hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-45"
                 >
-                  Simpan
+                  Save
                 </button>
               </div>
             </form>
@@ -189,7 +189,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           {/* Read-Only Main Mission Rank Progress */}
           <div className="rounded-xl border border-blue-500/40 bg-blue-950/35 p-3">
             <div className="mb-1.5 flex items-center justify-between text-xs font-extrabold text-sky-300">
-              <span>Progres Rank Misi Utama</span>
+              <span>Main Mission Rank Progress</span>
               <span className="font-[var(--font-mono)] text-amber-300 tabular-nums">
                 {rankName} ★{state.star} · {state.completedMainMissions}/100
               </span>
@@ -201,14 +201,14 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               />
             </div>
             <div className="mt-2 grid grid-cols-2 gap-1.5 text-[10px] font-bold text-slate-300">
-              <div className="rounded-lg bg-slate-950/80 px-2 py-1">0–24 Misi: NOOB</div>
-              <div className="rounded-lg bg-slate-950/80 px-2 py-1">25–49 Misi: EXPLORER</div>
-              <div className="rounded-lg bg-slate-950/80 px-2 py-1">50–74 Misi: ADVENTURER</div>
-              <div className="rounded-lg bg-slate-950/80 px-2 py-1">75–100 Misi: PRO</div>
+              <div className="rounded-lg bg-slate-950/80 px-2 py-1">0–24 Missions: NOOB</div>
+              <div className="rounded-lg bg-slate-950/80 px-2 py-1">25–49 Missions: EXPLORER</div>
+              <div className="rounded-lg bg-slate-950/80 px-2 py-1">50–74 Missions: ADVENTURER</div>
+              <div className="rounded-lg bg-slate-950/80 px-2 py-1">75–100 Missions: PRO</div>
             </div>
             <p className="mt-1.5 text-[10px] leading-snug text-slate-400">
-              Rank dan wilayah baru hanya naik dari Misi Utama bersama Officer Bob. Obrolan warga,
-              keluarga, &amp; kosakata rumah memberikan bonus LexBux.
+              Rank and new zones unlock through Main Missions with Officer Bob. NPC chats, family
+              talks, and home vocabulary give bonus LexBux.
             </p>
           </div>
 
@@ -316,8 +316,8 @@ export const EvoGalleryModal: React.FC<EvoGalleryModalProps> = ({
         </div>
 
         <p className="mb-4 text-xs leading-relaxed text-sky-200">
-          Until berevolusi otomatis seiring kenaikan Rank pemain dan membuka Passive Skill baru yang
-          membantu menyelesaikan misi Bahasa Inggris lebih mudah!
+          Until evolves automatically as you climb player Ranks and unlocks new Passive Skills that
+          help you master English missions faster!
         </p>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -433,7 +433,7 @@ const FRONT_FOCUS_ITEMS = new Set<ShopItemId>([
 export const ShopModal: React.FC<ShopModalProps> = ({
   open,
   state,
-  closeLabel = 'Kembali ke Pulau',
+  closeLabel = 'Back to World',
   onClose,
   onBuyItem,
   onToggleEquip,
@@ -591,11 +591,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   };
 
   const equippedFaceName =
-    SHOP_CATALOG.find((i) => i.id === previewLoadout.face)?.name ?? 'Wajah Standar';
+    SHOP_CATALOG.find((i) => i.id === previewLoadout.face)?.name ?? 'Standard Face';
   const equippedHairName =
-    SHOP_CATALOG.find((i) => i.id === previewLoadout.hair)?.name ?? 'Rambut Standar';
+    SHOP_CATALOG.find((i) => i.id === previewLoadout.hair)?.name ?? 'Standard Hair';
   const equippedOutfitName =
-    SHOP_CATALOG.find((i) => i.id === previewLoadout.outfit)?.name ?? "Classic Blue 'K' Tee";
+    SHOP_CATALOG.find((i) => i.id === previewLoadout.outfit)?.name ?? 'Classic Adventurer Tee';
   const equippedPantsName =
     SHOP_CATALOG.find((i) => i.id === previewLoadout.pants)?.name ?? 'Dark Navy Pants';
   const equippedShoesName =
@@ -608,21 +608,21 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
           <div className="min-w-0">
             <h2 className="font-[var(--font-display)] text-lg font-bold text-white sm:text-xl">
-              LexBux Shop · Ruang Pas 3D
+              LexBux Shop · 3D Fitting Room
             </h2>
             <p className="truncate text-[11px] text-slate-400 sm:text-xs">
-              Ketuk &ldquo;Coba&rdquo; pada item mana saja untuk pratinjau langsung tanpa batas koin
+              Tap &ldquo;Try&rdquo; on any item for unlimited 3D preview
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/60 bg-amber-500/15 px-2.5 py-1.5 font-[var(--font-mono)] text-xs font-extrabold text-amber-200 tabular-nums sm:px-3">
               <Coins className="h-3.5 w-3.5 text-amber-400" />
-              <span>{state.coins.toLocaleString('id-ID')}</span>
+              <span>{state.coins.toLocaleString('en-US')}</span>
             </div>
             <button
               type="button"
               onClick={handleRequestClose}
-              aria-label="Tutup Shop"
+              aria-label="Close Shop"
               className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl bg-slate-800 text-slate-200 hover:bg-slate-700"
             >
               <X className="h-4 w-4" />
@@ -633,21 +633,21 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         {/* Active / Preview Buffs Summary Bar */}
         <div className="mb-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-800 bg-slate-950 px-3 py-1.5 text-[11px] font-bold">
           <span className={hasPreviewChanges ? 'text-sky-300' : 'text-slate-400'}>
-            {hasPreviewChanges ? 'Simulasi Buff:' : 'Buff Aktif:'}
+            {hasPreviewChanges ? 'Preview Buffs:' : 'Active Buffs:'}
           </span>
           <span className="inline-flex items-center gap-1 text-amber-300">
             <Coins className="h-3.5 w-3.5" />+{displayBuffs.coinBonusPct}% LexBux
           </span>
           <span className="inline-flex items-center gap-1 text-rose-300">
             <Heart className="h-3.5 w-3.5" />
-            {displayBuffs.maxHearts} Hati
+            {displayBuffs.maxHearts} Hearts
           </span>
           <span className="inline-flex items-center gap-1 text-emerald-300">
-            <Zap className="h-3.5 w-3.5" />+{displayBuffs.speedBonusPct}% Lari
+            <Zap className="h-3.5 w-3.5" />+{displayBuffs.speedBonusPct}% Speed
           </span>
           <span className="inline-flex items-center gap-1 text-sky-300">
             <Shield className="h-3.5 w-3.5" />
-            {displayBuffs.hasMistakeShield ? 'Perisai 1x' : 'Tanpa Perisai'}
+            {displayBuffs.hasMistakeShield ? '1x Shield' : 'No Shield'}
           </span>
         </div>
 
@@ -674,10 +674,10 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               {hasPreviewChanges ? (
                 <span className="inline-flex items-center gap-1 text-[10.5px] font-extrabold text-sky-300">
                   <Eye className="h-3.5 w-3.5 shrink-0" />
-                  <span>Sedang Dicoba ({activePreviewItems.length})</span>
+                  <span>Trying ({activePreviewItems.length})</span>
                 </span>
               ) : (
-                <span className="text-[10.5px] font-semibold text-slate-400">Tampilan Resmi</span>
+                <span className="text-[10.5px] font-semibold text-slate-400">Official Look</span>
               )}
             </div>
 
@@ -697,15 +697,15 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   className="h-full w-full"
                 />
 
-                {/* Bottom-right Putar Front/Back Button */}
+                {/* Bottom-right Rotate Front/Back Button */}
                 <button
                   type="button"
                   onClick={handleFlipView}
-                  aria-label="Putar karakter depan atau belakang"
+                  aria-label="Rotate avatar front or back"
                   className="absolute right-1.5 bottom-1.5 inline-flex cursor-pointer items-center gap-1 rounded-lg border border-sky-400/50 bg-slate-950/90 px-2 py-1 text-[10px] font-extrabold whitespace-nowrap text-sky-100 shadow-md transition-colors hover:bg-sky-600/80 active:scale-95"
                 >
                   <RotateCw className="h-3 w-3 shrink-0" />
-                  <span>{viewSide === 'front' ? 'Putar' : 'Depan'}</span>
+                  <span>{viewSide === 'front' ? 'Rotate' : 'Front'}</span>
                 </button>
               </div>
 
@@ -713,37 +713,37 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               <div className="flex min-w-0 flex-1 flex-col justify-between gap-1.5 text-[11px] md:flex-none md:border-t md:border-slate-800/80 md:pt-2.5">
                 <div className="space-y-0.5">
                   <div className="truncate text-slate-300">
-                    Wajah:{' '}
+                    Face:{' '}
                     <strong className={previewOverrides.face ? 'text-sky-300' : 'text-white'}>
                       {equippedFaceName}
                     </strong>
                   </div>
                   <div className="truncate text-slate-300">
-                    Rambut:{' '}
+                    Hair:{' '}
                     <strong className={previewOverrides.hair ? 'text-sky-300' : 'text-white'}>
                       {equippedHairName}
                     </strong>
                   </div>
                   <div className="truncate text-slate-300">
-                    Baju:{' '}
+                    Outfit:{' '}
                     <strong className={previewOverrides.outfit ? 'text-sky-300' : 'text-white'}>
                       {equippedOutfitName}
                     </strong>
                   </div>
                   <div className="truncate text-slate-300">
-                    Celana:{' '}
+                    Pants:{' '}
                     <strong className={previewOverrides.pants ? 'text-sky-300' : 'text-white'}>
                       {equippedPantsName}
                     </strong>
                   </div>
                   <div className="truncate text-slate-300">
-                    Sepatu:{' '}
+                    Shoes:{' '}
                     <strong className={previewOverrides.shoes ? 'text-sky-300' : 'text-white'}>
                       {equippedShoesName}
                     </strong>
                   </div>
                   <div className="truncate text-amber-300/95">
-                    Efek:{' '}
+                    Effects:{' '}
                     <strong>
                       {[
                         previewLoadout.hat === 'vfx_sparkle_crown' ? 'Crown' : null,
@@ -751,17 +751,17 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         previewLoadout.auraVfx ? 'Aura' : null,
                       ]
                         .filter(Boolean)
-                        .join(' + ') || 'Belum Aktif'}
+                        .join(' + ') || 'None'}
                     </strong>
                   </div>
                   {hasPreviewChanges && (
                     <p className="truncate pt-0.5 text-[10px] font-semibold text-sky-300/90">
-                      Dicoba: {activePreviewItems.map((i) => i.name).join(', ')}
+                      Trying: {activePreviewItems.map((i) => i.name).join(', ')}
                     </p>
                   )}
                 </div>
 
-                {/* Reset Tampilan & Putar Actions */}
+                {/* Reset Look Action */}
                 <div className="flex items-center gap-1.5 pt-1">
                   <button
                     type="button"
@@ -774,7 +774,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                     }`}
                   >
                     <RotateCcw className="h-3 w-3 shrink-0" />
-                    <span>Reset Tampilan</span>
+                    <span>Reset Look</span>
                   </button>
                 </div>
               </div>
@@ -786,7 +786,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             {/* Scrollable Category Filter Tabs */}
             <div
               role="tablist"
-              aria-label="Kategori LexBux Shop"
+              aria-label="LexBux Shop Categories"
               className="mb-2 flex shrink-0 items-center gap-1 overflow-x-auto rounded-xl bg-slate-950 p-1"
             >
               {SHOP_TAB_ORDER.map((tabKey) => {
@@ -946,7 +946,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
                       {isPreviewing && (
                         <div className="mt-1 text-[10px] font-extrabold text-sky-300">
-                          Sedang Dicoba · Preview
+                          Trying On · Preview
                         </div>
                       )}
                     </button>
@@ -964,7 +964,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                         }`}
                       >
                         <Eye className="h-3 w-3 shrink-0" />
-                        <span>{isPreviewing ? 'Dicoba' : 'Coba'}</span>
+                        <span>{isPreviewing ? 'Trying' : 'Try'}</span>
                       </button>
 
                       <button
@@ -990,16 +990,16 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                           <>
                             <Coins className="h-3 w-3 shrink-0" />
                             <span className="truncate font-[var(--font-mono)] tabular-nums">
-                              {item.price.toLocaleString('id-ID')}
+                              {item.price.toLocaleString('en-US')}
                             </span>
                           </>
                         ) : equippedOfficially ? (
                           <>
                             <Check className="h-3 w-3 shrink-0" />
-                            <span>{item.isDefaultFree ? 'Default' : 'Dipakai'}</span>
+                            <span>{item.isDefaultFree ? 'Default' : 'Equipped'}</span>
                           </>
                         ) : (
-                          <span>Pakai</span>
+                          <span>Equip</span>
                         )}
                       </button>
                     </div>
@@ -1014,9 +1014,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         {confirmCloseOpen ? (
           <div className="mt-2.5 flex shrink-0 flex-col gap-2 rounded-xl border border-amber-400/50 bg-amber-950/40 p-2.5 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs leading-snug font-semibold text-amber-100">
-              Kamu sedang mencoba <strong>{unownedPreviewItems.length} item</strong> yang belum
-              dibeli. Saat Shop ditutup, tampilan {localPlayer.displayName} kembali ke item resmi
-              milikmu.
+              You are previewing <strong>{unownedPreviewItems.length} unowned item(s)</strong>.
+              When you close the Shop, {localPlayer.displayName}&apos;s look will revert to your
+              owned gear.
             </p>
             <div className="flex shrink-0 items-center gap-2">
               <button
@@ -1027,7 +1027,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 }}
                 className="flex-1 cursor-pointer rounded-xl bg-slate-800 px-3 py-2 text-xs font-extrabold whitespace-nowrap text-white hover:bg-slate-700 sm:flex-none"
               >
-                Lanjut Coba
+                Keep Trying
               </button>
               <button
                 type="button"
@@ -1038,7 +1038,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 }}
                 className="flex-1 cursor-pointer rounded-xl bg-amber-500 px-3 py-2 text-xs font-extrabold whitespace-nowrap text-slate-950 hover:bg-amber-400 sm:flex-none"
               >
-                Tutup &amp; Kembalikan
+                Close &amp; Revert
               </button>
             </div>
           </div>
@@ -1090,10 +1090,10 @@ export const ExitSummaryModal: React.FC<ExitSummaryModalProps> = ({
               <AlertTriangle className="h-6 w-6" />
             </div>
             <h2 className="font-[var(--font-display)] text-xl font-bold text-white">
-              Tunggu Sebentar, {playerDisplayName}!
+              Hold On, {playerDisplayName}!
             </h2>
             <p className="mt-1.5 rounded-xl border border-amber-400/35 bg-amber-500/12 px-3 py-2 text-xs leading-relaxed font-semibold text-amber-200">
-              Kamu belum menyelesaikan misi hari ini. Sebaiknya selesaikan misi untuk kemajuanmu!
+              You still have daily missions left today. Finish a few more to boost your Rank!
             </p>
           </>
         ) : (
@@ -1102,17 +1102,17 @@ export const ExitSummaryModal: React.FC<ExitSummaryModalProps> = ({
               <CheckCircle2 className="h-6 w-6" />
             </div>
             <h2 className="font-[var(--font-display)] text-xl font-bold text-white">
-              Hebat Sekali Hari Ini, {playerDisplayName}!
+              Awesome Job Today, {playerDisplayName}!
             </h2>
             <p className="mt-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/12 px-3 py-2 text-xs leading-relaxed font-semibold text-emerald-200">
-              Awesome job today! Seluruh progresmu sudah tersimpan aman. Sampai jumpa lagi!
+              All your progress and LexBux are safely saved. See you next adventure!
             </p>
           </>
         )}
 
         <div className="my-4 space-y-2 text-left text-sm">
           <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2.5">
-            <span className="font-semibold text-slate-300">LexBux Sesi Ini</span>
+            <span className="font-semibold text-slate-300">Session LexBux</span>
             <span className="font-[var(--font-mono)] font-bold text-emerald-400 tabular-nums">
               +{sessionCoinsEarned} LexBux
             </span>
@@ -1124,23 +1124,23 @@ export const ExitSummaryModal: React.FC<ExitSummaryModalProps> = ({
             </span>
           </div>
           <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2.5">
-            <span className="font-semibold text-slate-300">Progres Misi Harian</span>
+            <span className="font-semibold text-slate-300">Daily Missions</span>
             <span className="font-[var(--font-mono)] font-bold text-white tabular-nums">
-              {state.dailyCount}/10 Hari Ini
+              {state.dailyCount}/10 Today
             </span>
           </div>
           <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2.5">
-            <span className="font-semibold text-slate-300">Sisa Target Harian</span>
+            <span className="font-semibold text-slate-300">Daily Target Left</span>
             <span className="font-bold text-sky-300">
-              {remaining === 0 ? 'Selesai!' : `${remaining} Misi Lagi`}
+              {remaining === 0 ? 'Complete!' : `${remaining} More Missions`}
             </span>
           </div>
         </div>
 
         {unfinishedLessonNumber !== null && (
           <div className="mb-4 rounded-xl border border-sky-400/40 bg-sky-500/12 px-3.5 py-2 text-left text-xs leading-relaxed text-sky-200">
-            <strong>Catatan:</strong> Kamu sedang di <strong>Lesson {unfinishedLessonNumber}/10</strong>{' '}
-            misi aktif. Progres pelajaran &amp; koin LexBux tetap <strong>tersimpan aman</strong>.
+            <strong>Note:</strong> You are on <strong>Lesson {unfinishedLessonNumber}/10</strong>{' '}
+            of your active mission. Your progress &amp; LexBux are <strong>safely saved</strong>.
           </div>
         )}
 
@@ -1152,7 +1152,7 @@ export const ExitSummaryModal: React.FC<ExitSummaryModalProps> = ({
               className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-emerald-400 to-green-600 px-4 py-3 text-sm font-extrabold text-white shadow-[0_3px_0_#15803d] transition-transform active:translate-y-0.5"
             >
               <Play className="h-4 w-4 fill-current" />
-              <span>Lanjut Bermain</span>
+              <span>Keep Playing</span>
             </button>
             <button
               type="button"
@@ -1160,7 +1160,7 @@ export const ExitSummaryModal: React.FC<ExitSummaryModalProps> = ({
               className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-sm font-bold text-slate-200 hover:bg-slate-700"
             >
               <Home className="h-4 w-4" />
-              <span>Tetap Keluar</span>
+              <span>Save &amp; Exit Anyway</span>
             </button>
           </div>
         ) : (
@@ -1171,14 +1171,14 @@ export const ExitSummaryModal: React.FC<ExitSummaryModalProps> = ({
               className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-emerald-400 to-green-600 px-4 py-3 text-sm font-extrabold text-white shadow-[0_3px_0_#15803d] transition-transform active:translate-y-0.5"
             >
               <Home className="h-4 w-4" />
-              <span>Simpan &amp; Kembali ke Lobi</span>
+              <span>Save &amp; Back to Lobby</span>
             </button>
             <button
               type="button"
               onClick={onCancel}
               className="w-full cursor-pointer rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-extrabold text-white hover:bg-slate-700"
             >
-              Lanjut Bermain
+              Keep Playing
             </button>
           </div>
         )}
@@ -1244,17 +1244,16 @@ export const NewGameConfirmModal: React.FC<NewGameConfirmModalProps> = ({
           <AlertTriangle className="h-6 w-6" />
         </div>
         <h2 className="font-[var(--font-display)] text-xl font-bold text-white">
-          Mulai Ulang Permainan?
+          Start a New Game?
         </h2>
         <p className="mt-2 text-xs leading-relaxed text-slate-300">
-          Semua progres tersimpan saat ini (
+          All current saved progress (
           <strong className="text-white">
             {rankName} ★{state.star}
           </strong>
-          , <strong className="text-amber-300">{state.coins} LexBux</strong>, kostum, evolusi Until,
-          misi harian <strong className="text-emerald-300">{state.dailyCount}/10</strong>, dan Daily
-          Streak) akan <strong className="text-rose-300">dihapus permanen</strong> dan dimulai dari
-          awal.
+          , <strong className="text-amber-300">{state.coins} LexBux</strong>, outfits, Until
+          evolutions, daily missions <strong className="text-emerald-300">{state.dailyCount}/10</strong>,
+          and Daily Streak) will be <strong className="text-rose-300">permanently reset</strong>.
         </p>
 
         <div className="mt-5 flex flex-col gap-2">
@@ -1263,7 +1262,7 @@ export const NewGameConfirmModal: React.FC<NewGameConfirmModalProps> = ({
             onClick={onCancel}
             className="w-full cursor-pointer rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-extrabold text-white transition-colors hover:bg-slate-700"
           >
-            Batal, Simpan Progres Lama
+            Cancel, Keep My Progress
           </button>
           <button
             type="button"
@@ -1271,7 +1270,7 @@ export const NewGameConfirmModal: React.FC<NewGameConfirmModalProps> = ({
             className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-rose-500 to-red-600 px-4 py-3 text-sm font-extrabold text-white shadow-[0_3px_0_#991b1b] transition-transform hover:brightness-105 active:translate-y-0.5"
           >
             <RotateCcw className="h-4 w-4" />
-            <span>Ya, Hapus &amp; Mulai Baru</span>
+            <span>Yes, Reset &amp; Start Fresh</span>
           </button>
         </div>
       </div>
@@ -1300,10 +1299,10 @@ export const BackExitConfirmModal: React.FC<BackExitConfirmModalProps> = ({
           <Shield className="h-6 w-6" />
         </div>
         <h2 className="font-[var(--font-display)] text-xl font-bold text-white">
-          Keluar dari Permainan?
+          Leave the Game?
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-slate-200">
-          Yakin ingin keluar dari permainan? Progresmu sudah tersimpan otomatis.
+          Are you sure you want to return to the lobby? Your progress is saved automatically.
         </p>
 
         <div className="mt-5 flex flex-col gap-2.5">
@@ -1313,7 +1312,7 @@ export const BackExitConfirmModal: React.FC<BackExitConfirmModalProps> = ({
             className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-emerald-400 to-emerald-600 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-[0_3px_0_#047857] transition-transform hover:brightness-105 active:translate-y-0.5"
           >
             <Play className="h-4 w-4 fill-slate-950" />
-            <span>Lanjut Bermain</span>
+            <span>Keep Playing</span>
           </button>
           <button
             type="button"
@@ -1321,7 +1320,7 @@ export const BackExitConfirmModal: React.FC<BackExitConfirmModalProps> = ({
             className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-extrabold text-slate-200 transition-colors hover:bg-rose-600 hover:text-white"
           >
             <Home className="h-4 w-4" />
-            <span>Keluar ke Menu Utama</span>
+            <span>Exit to Main Lobby</span>
           </button>
         </div>
       </div>
@@ -1376,14 +1375,14 @@ export const LearningCardModal: React.FC<LearningCardModalProps> = ({
             className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-sky-400 to-blue-600 px-3 py-2.5 text-xs font-extrabold text-white shadow-[0_3px_0_#1e40af] transition-transform active:translate-y-0.5 sm:text-sm"
           >
             <Volume2 className="h-4 w-4" />
-            <span>Dengarkan (EN)</span>
+            <span>Listen (EN)</span>
           </button>
           <button
             type="button"
             onClick={onClose}
             className="flex-1 cursor-pointer rounded-xl bg-slate-800 px-3 py-2.5 text-xs font-extrabold text-white hover:bg-slate-700 sm:text-sm"
           >
-            Lanjut Jelajah
+            Keep Exploring
           </button>
         </div>
       </div>
@@ -1409,7 +1408,7 @@ interface NpcChatModalProps {
 
 export const NpcChatModal: React.FC<NpcChatModalProps> = ({
   session,
-  playerDisplayName = 'Kenzo',
+  playerDisplayName = 'Explorer',
   onCompleteExchange,
   onClose,
 }) => {
@@ -1521,7 +1520,7 @@ export const NpcChatModal: React.FC<NpcChatModalProps> = ({
                   {profile.name}
                 </h2>
                 <span className="shrink-0 text-[10px] font-extrabold text-amber-300">
-                  · Pertemuan #{meetingNumber}
+                  · Chat #{meetingNumber}
                 </span>
               </div>
               <p className="truncate text-[11px] font-semibold text-slate-400">
@@ -1533,7 +1532,7 @@ export const NpcChatModal: React.FC<NpcChatModalProps> = ({
           <button
             type="button"
             onClick={handleCloseClick}
-            aria-label="Tutup Obrolan"
+            aria-label="Close Chat"
             className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-slate-800 text-slate-200 hover:bg-slate-700"
           >
             <X className="h-4 w-4" />
@@ -1558,7 +1557,7 @@ export const NpcChatModal: React.FC<NpcChatModalProps> = ({
                   className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-[10px] font-extrabold text-sky-200 transition-colors hover:bg-slate-700"
                 >
                   <Volume2 className="h-3 w-3" />
-                  <span>Ulangi</span>
+                  <span>Replay</span>
                 </button>
               </div>
               <p className="text-sm leading-snug font-bold text-white sm:text-[15px]">
@@ -1575,9 +1574,9 @@ export const NpcChatModal: React.FC<NpcChatModalProps> = ({
             <div className="space-y-2 pt-1">
               <div className="flex items-center justify-between px-0.5">
                 <span className="text-[11px] font-extrabold tracking-wide text-sky-300 uppercase">
-                  {playerDisplayName} (You) — Pilih Balasanmu:
+                  {playerDisplayName} (You) — Choose Your Reply:
                 </span>
-                <span className="text-[10px] font-semibold text-slate-400">Tap untuk menjawab</span>
+                <span className="text-[10px] font-semibold text-slate-400">Tap to reply</span>
               </div>
 
               <div className="space-y-2">
@@ -1592,7 +1591,7 @@ export const NpcChatModal: React.FC<NpcChatModalProps> = ({
                       &ldquo;{opt.kenzoEn}&rdquo;
                     </span>
                     <span className="mt-0.5 text-[11px] font-medium text-amber-200/90">
-                      Arti: {opt.kenzoId}
+                      ID: {opt.kenzoId}
                     </span>
                   </button>
                 ))}
@@ -1600,7 +1599,7 @@ export const NpcChatModal: React.FC<NpcChatModalProps> = ({
             </div>
           )}
 
-          {/* Step 3A: Kenzo (You) Selected Reply Bubble */}
+          {/* Step 3A: Player (You) Selected Reply Bubble */}
           {selectedOption && (
             <div className="flex flex-col items-end">
               <div className="w-[92%] rounded-2xl rounded-tr-sm border border-sky-400/60 bg-gradient-to-br from-blue-600/30 to-sky-950/90 p-3.5 shadow-sm">
@@ -1609,7 +1608,7 @@ export const NpcChatModal: React.FC<NpcChatModalProps> = ({
                     <span>{playerDisplayName} (You)</span>
                     {phase === 'kenzo_speaking' && (
                       <span className="animate-pulse text-[10px] font-bold text-amber-300 normal-case">
-                        · Sedang berbicara...
+                        · Speaking...
                       </span>
                     )}
                   </span>
@@ -1624,7 +1623,7 @@ export const NpcChatModal: React.FC<NpcChatModalProps> = ({
                     }`}
                   >
                     <Volume2 className="h-3 w-3" />
-                    <span>Suara {playerDisplayName}</span>
+                    <span>Replay</span>
                   </button>
                 </div>
                 <p className="text-sm leading-snug font-bold text-white sm:text-[15px]">
@@ -1654,7 +1653,7 @@ export const NpcChatModal: React.FC<NpcChatModalProps> = ({
                     className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-slate-800 px-2 py-1 text-[10px] font-extrabold text-emerald-200 transition-colors hover:bg-slate-700"
                   >
                     <Volume2 className="h-3 w-3" />
-                    <span>Ulangi</span>
+                    <span>Replay</span>
                   </button>
                 </div>
                 <p className="text-sm leading-snug font-bold text-white sm:text-[15px]">
@@ -1672,7 +1671,7 @@ export const NpcChatModal: React.FC<NpcChatModalProps> = ({
             <div className="flex items-center justify-center gap-2 rounded-xl border border-amber-400/60 bg-amber-500/15 px-3 py-2 text-xs font-extrabold text-amber-200">
               <Sparkles className="h-4 w-4 shrink-0 text-amber-300" />
               <Coins className="h-4 w-4 shrink-0 text-amber-400" />
-              <span>+{bonusEarned} LexBux · Bonus Obrolan Pertama Hari Ini!</span>
+              <span>+{bonusEarned} LexBux · First Daily Chat Bonus!</span>
             </div>
           )}
 
@@ -1688,18 +1687,18 @@ export const NpcChatModal: React.FC<NpcChatModalProps> = ({
               className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-600 px-4 py-3 text-sm font-extrabold text-white shadow-[0_3px_0_#047857] transition-transform hover:brightness-105 active:translate-y-0.5"
             >
               <CheckCircle2 className="h-4 w-4" />
-              <span>Selesai Bicara</span>
+              <span>Done Talking</span>
             </button>
           ) : phase === 'kenzo_speaking' ? (
             <div className="flex items-center justify-center gap-2 py-1.5 text-xs font-bold text-sky-300">
               <Volume2 className="h-4 w-4 animate-pulse" />
               <span>
-                {playerDisplayName} (You) sedang menjawab {profile.name}...
+                {playerDisplayName} (You) is replying to {profile.name}...
               </span>
             </div>
           ) : (
             <p className="text-center text-[11px] font-semibold text-slate-400">
-              Pilih jawaban Bahasa Inggris di atas untuk berlatih percakapan 2 arah!
+              Choose an English reply above to practice two-way conversation!
             </p>
           )}
         </div>
@@ -1733,7 +1732,8 @@ export const WorldQuestsModal: React.FC<WorldQuestsModalProps> = ({ open, state,
                 Open-World Quests
               </h2>
               <p className="text-xs text-slate-400">
-                Selesai: {doneCount}/{WORLD_QUESTS.length} · Jelajahi bangunan, kendaraan &amp; hewan!
+                Completed: {doneCount}/{WORLD_QUESTS.length} · Explore buildings, vehicles &amp;
+                animals!
               </p>
             </div>
           </div>
@@ -1767,7 +1767,7 @@ export const WorldQuestsModal: React.FC<WorldQuestsModalProps> = ({ open, state,
                       </span>
                       {done && (
                         <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold text-emerald-400">
-                          <Check className="h-3 w-3" /> Selesai
+                          <Check className="h-3 w-3" /> Done
                         </span>
                       )}
                     </div>

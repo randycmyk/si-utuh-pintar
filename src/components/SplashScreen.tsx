@@ -415,11 +415,11 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
             SI UTUH PINTAR
           </h1>
           <p className="animate-splash-sub mt-2 text-base font-semibold tracking-wide text-sky-200 sm:text-xl">
-            Kenzo &amp; Until: English Adventure
+            3D Open-World English Adventure with Until
           </p>
         </div>
 
-        {/* Center: Animated Waving Kenzo & Hovering Glowing Until */}
+        {/* Center: Animated Waving Hero & Hovering Glowing Until */}
         <div className="relative z-10 flex w-full max-w-[420px] flex-1 items-center justify-center">
           <canvas
             ref={introCharCanvasRef}
@@ -443,7 +443,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
               />
             </div>
             <p className="mt-2 text-[11px] font-medium text-slate-300/80">
-              Ketuk layar untuk melanjutkan
+              Tap screen to continue
             </p>
           </div>
         </div>
@@ -490,7 +490,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                 {nameDraft.trim() || localPlayer.displayName} · {rankName} ★{state.star}
               </span>
               <span className="pointer-events-none absolute right-2 bottom-1 text-[10px] font-semibold text-sky-200/75">
-                Geser 360°
+                Drag 360°
               </span>
             </div>
 
@@ -500,22 +500,22 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                 <div className="flex items-center gap-1.5">
                   <Palette className="h-3.5 w-3.5 text-sky-300" />
                   <h2 className="text-[11.5px] font-bold tracking-wide text-white">
-                    Gaya Karakter Awal
+                    Starter Character Style
                   </h2>
                 </div>
                 <span className="rounded bg-emerald-500/18 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
-                  Starter Pack Gratis
+                  Free Starter Pack
                 </span>
               </div>
 
               {/* 4 Compact Category Tabs */}
-              <div className="grid grid-cols-4 gap-1" role="tablist" aria-label="Kategori Gaya Karakter Awal">
+              <div className="grid grid-cols-4 gap-1" role="tablist" aria-label="Starter Character Categories">
                 {(
                   [
-                    { id: 'body', label: 'Tubuh', icon: User },
-                    { id: 'hair', label: 'Rambut', icon: Scissors },
-                    { id: 'outfit', label: 'Baju', icon: Shirt },
-                    { id: 'face', label: 'Wajah', icon: Smile },
+                    { id: 'body', label: 'Body', icon: User },
+                    { id: 'hair', label: 'Hair', icon: Scissors },
+                    { id: 'outfit', label: 'Outfit', icon: Shirt },
+                    { id: 'face', label: 'Face', icon: Smile },
                   ] as const
                 ).map((tab) => {
                   const Icon = tab.icon;
@@ -610,7 +610,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
                   {/* Hair Color Swatches */}
                   <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1.5">
-                    <span className="text-[10.5px] font-semibold text-slate-300">Warna Rambut</span>
+                    <span className="text-[10.5px] font-semibold text-slate-300">Hair Color</span>
                     <div className="flex items-center gap-1.5">
                       {STARTER_HAIR_COLORS.map((c) => {
                         const isSelected =
@@ -727,13 +727,13 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
             {/* Compact Character Status Metadata */}
             <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 border-t border-slate-800/85 px-1 pt-1.5 text-[11px] font-semibold text-slate-300">
               <span className="font-[var(--font-mono)] text-sky-300 tabular-nums">
-                Misi {state.completedMainMissions}/100
+                Missions {state.completedMainMissions}/100
               </span>
               <span className="truncate text-[10.5px] font-medium text-amber-200/90">
                 {untilInfo.shortSkill}
               </span>
               <span className="font-[var(--font-mono)] font-bold text-amber-300 tabular-nums">
-                {state.coins.toLocaleString('id-ID')} LexBux
+                {state.coins.toLocaleString('en-US')} LexBux
               </span>
             </div>
 
@@ -781,10 +781,10 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                   htmlFor="lobby-player-name"
                   className="text-xs font-bold tracking-wide text-white"
                 >
-                  Tulis Nama Pemain
+                  Player Name
                 </label>
                 <span
-                  title="ID unik pemain tersimpan permanen di perangkat ini"
+                  title="Unique player ID saved permanently on this device"
                   className="font-[var(--font-mono)] text-[10.5px] font-semibold text-slate-400"
                 >
                   ID: {state.localPlayerId}
@@ -799,7 +799,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                   onChange={handleNameInputChange}
                   onBlur={handleNameInputBlur}
                   maxLength={20}
-                  placeholder="Tulis Nama Pemain (misal: Kenzo)"
+                  placeholder="Enter Player Name (e.g., Alex)"
                   autoComplete="nickname"
                   className="w-full rounded-xl border border-slate-700 bg-slate-950/85 py-2 pr-3 pl-9 text-sm font-bold text-white placeholder-slate-500 transition-colors focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/30"
                 />
@@ -808,7 +808,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
             {/* Play Mode Buttons: Solo vs Multiplayer Server / Private Room */}
             <div className="mt-3">
-              <p className="mb-1.5 text-xs font-bold tracking-wide text-slate-300">Mode Bermain</p>
+              <p className="mb-1.5 text-xs font-bold tracking-wide text-slate-300">Play Mode</p>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <button
                   type="button"
@@ -821,7 +821,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                   }`}
                 >
                   <User className="h-4 w-4 shrink-0" />
-                  <span className="leading-tight">Main Sendiri (Solo)</span>
+                  <span className="leading-tight">Play Solo</span>
                 </button>
 
                 <button
@@ -836,9 +836,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                 >
                   <Users className="h-4 w-4 shrink-0" />
                   <span className="flex flex-col leading-tight">
-                    <span>Main Bareng</span>
+                    <span>Multiplayer</span>
                     <span className="text-[10px] font-semibold opacity-80">
-                      Server 1 / Server 2 / Room Privat
+                      Server 1 / Server 2 / Private Room
                     </span>
                   </span>
                 </button>
@@ -858,21 +858,21 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                           <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
                         </span>
                         <Wifi className="h-3.5 w-3.5 text-emerald-400" />
-                        <span className="text-emerald-300">Connected to Supabase</span>
+                        <span className="text-emerald-300">Connected to Server</span>
                       </>
                     ) : supabaseStatus === 'error' ? (
                       <>
                         <span className="inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-rose-400" />
                         <WifiOff className="h-3.5 w-3.5 text-rose-400" />
                         <span className="text-rose-300">
-                          {supabaseErrorDetail || 'Gagal terhubung ke Supabase'}
+                          {supabaseErrorDetail || 'Could not connect to server'}
                         </span>
                       </>
                     ) : (
                       <>
                         <span className="inline-flex h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-amber-400" />
                         <Wifi className="h-3.5 w-3.5 text-amber-300" />
-                        <span className="text-amber-200">Connecting to Supabase...</span>
+                        <span className="text-amber-200">Connecting to Server...</span>
                       </>
                     )}
                   </div>
@@ -884,7 +884,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                       className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-600 bg-slate-800 px-2 py-1 text-[11px] font-bold text-slate-200 hover:bg-slate-700"
                     >
                       <RefreshCw className="h-3 w-3" />
-                      <span>Coba Lagi</span>
+                      <span>Retry</span>
                     </button>
                   )}
                 </div>
@@ -913,14 +913,14 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                   })}
                 </div>
 
-                {/* Private Room Code Input (e.g. KELAS4B) */}
+                {/* Private Room Code Input (e.g. CLASS4B) */}
                 <div>
                   <div className="mb-1 flex items-center justify-between gap-2">
                     <label
                       htmlFor="lobby-private-room"
                       className="text-[11px] font-bold text-slate-300"
                     >
-                      Kode Room Privat
+                      Private Room Code
                     </label>
                     <span className="text-[10.5px] font-semibold text-sky-300">
                       {activeRoomLabel}
@@ -934,7 +934,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                       value={state.multiplayer.privateRoomCode}
                       onChange={handlePrivateRoomChange}
                       maxLength={16}
-                      placeholder="Misal: KELAS4B"
+                      placeholder="e.g., CLASS4B"
                       autoComplete="off"
                       spellCheck={false}
                       className="w-full rounded-lg border border-slate-700 bg-slate-900/90 py-1.5 pr-8 pl-8 font-[var(--font-mono)] text-xs font-bold tracking-wider text-amber-100 uppercase placeholder-slate-500 transition-colors focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/25"
@@ -943,7 +943,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                       <button
                         type="button"
                         onClick={() => onUpdateMultiplayer({ privateRoomCode: '' })}
-                        aria-label="Hapus kode room privat"
+                        aria-label="Clear private room code"
                         className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
                       >
                         <X className="h-3.5 w-3.5" />
@@ -984,11 +984,11 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
               <span>
                 Mode: <strong className="text-slate-100">{inputMode}</strong>
               </span>
-              <span className="font-medium text-emerald-300/90">10/10 Misi = +100 LexBux</span>
+              <span className="font-medium text-emerald-300/90">10/10 Missions = +100 LexBux</span>
             </div>
           </div>
 
-          {/* Primary Green CTA: Mulai Bermain (Play) + Compact Secondary New Game Button */}
+          {/* Primary Green CTA: Play Now + Compact Secondary New Game Button */}
           {hasSavedData ? (
             <div className="flex flex-col gap-2">
               <button
@@ -998,7 +998,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
               >
                 <span className="flex items-center gap-2 font-[var(--font-display)] text-base font-bold tracking-wide sm:text-lg">
                   <Play className="h-4 w-4 fill-slate-950 sm:h-5 sm:w-5" />
-                  <span>Mulai Bermain (Play)</span>
+                  <span>Play Now</span>
                 </span>
                 <span className="mt-0.5 flex flex-wrap items-center justify-center gap-x-1.5 text-[10.5px] font-extrabold text-emerald-950/90 sm:text-[11px]">
                   <span>{nameDraft.trim() || localPlayer.displayName}</span>
@@ -1008,7 +1008,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                   </span>
                   <span aria-hidden="true">·</span>
                   <span className="font-[var(--font-mono)] tabular-nums">
-                    {state.completedMainMissions}/100 Misi
+                    {state.completedMainMissions}/100 Missions
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>{isMultiplayer ? activeRoomLabel : 'Solo'}</span>
@@ -1038,7 +1038,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
             >
               <span className="flex items-center gap-2">
                 <Play className="h-5 w-5 fill-slate-950" />
-                <span>Mulai Bermain (Play)</span>
+                <span>Play Now</span>
               </span>
               <span className="mt-0.5 font-sans text-[11px] font-extrabold text-emerald-950/85">
                 {nameDraft.trim() || localPlayer.displayName} ·{' '}

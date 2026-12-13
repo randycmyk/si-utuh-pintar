@@ -466,7 +466,7 @@ export function createKenzoModel(
   heldItem: CarryItemId | null,
   maxAnisotropy: number,
   showNameplate = true,
-  displayName = 'Kenzo',
+  displayName = 'Explorer',
 ): KenzoRig {
   const root = new THREE.Group();
   const bodyGroup = new THREE.Group();
@@ -2162,7 +2162,7 @@ export function createKenzoModel(
 
   // Compact zoom-locked Nameplate reading dynamic player.displayName (hidden in Lobby 3D preview when showNameplate = false)
   if (showNameplate) {
-    const labelText = displayName.trim() || 'Kenzo';
+    const labelText = displayName.trim() || 'Explorer';
     const label = createNameplateSprite(labelText, '#38BDF8', 'rgba(15, 23, 42, 0.86)', 1.6, {
       kind: 'player',
       screenSize: 0.027,

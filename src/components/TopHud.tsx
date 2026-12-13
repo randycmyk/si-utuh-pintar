@@ -191,7 +191,7 @@ export const TopHud: React.FC<TopHudProps> = ({
               ·
             </span>
             <span className="font-[var(--font-mono)] whitespace-nowrap text-slate-200 tabular-nums">
-              Misi {state.completedMainMissions}/100
+              Missions {state.completedMainMissions}/100
             </span>
             <span aria-hidden="true" className="text-slate-600">
               ·
@@ -205,11 +205,11 @@ export const TopHud: React.FC<TopHudProps> = ({
             </span>
             <span className="inline-flex items-center gap-1 font-[var(--font-mono)] whitespace-nowrap text-amber-300 tabular-nums">
               <Coins className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-              {state.coins.toLocaleString('id-ID')} LexBux
+              {state.coins.toLocaleString('en-US')} LexBux
             </span>
           </div>
 
-          {/* Multiplayer Online Server Status Pill (sejajar kanan di Baris 1, tidak pernah menumpuk tombol menu) */}
+          {/* Multiplayer Online Server Status Pill */}
           {isMultiplayer && (
             <div
               aria-live="polite"
@@ -235,7 +235,7 @@ export const TopHud: React.FC<TopHudProps> = ({
               <span>
                 Online:{' '}
                 <strong className="font-[var(--font-mono)] text-white tabular-nums">
-                  {onlinePlayerCount} Pemain
+                  {onlinePlayerCount} {onlinePlayerCount === 1 ? 'Player' : 'Players'}
                 </strong>{' '}
                 <span className="text-emerald-200/95">
                   ({getCompactRoomLabel(state.multiplayer)})
@@ -283,9 +283,9 @@ export const TopHud: React.FC<TopHudProps> = ({
                     e.stopPropagation();
                     handleToggleMission();
                   }}
-                  aria-label={missionExpanded ? 'Sembunyikan Info Misi Aktif' : 'Lihat Info Misi Aktif'}
+                  aria-label={missionExpanded ? 'Hide Active Mission Info' : 'View Active Mission Info'}
                   aria-expanded={missionExpanded}
-                  title="Lihat Info Misi Aktif"
+                  title="View Active Mission Info"
                   className={`absolute -top-2 -right-1.5 z-10 inline-flex h-[18px] w-[18px] cursor-pointer items-center justify-center rounded-full border border-amber-100 text-[11px] leading-none font-black shadow-md transition-transform active:scale-90 focus-visible:outline-2 focus-visible:outline-amber-300 ${
                     missionExpanded
                       ? 'bg-amber-400 text-slate-950'
@@ -343,7 +343,7 @@ export const TopHud: React.FC<TopHudProps> = ({
                     handleDismissCard();
                   }
                 }}
-                aria-label="Kartu Active Mission. Ketuk untuk menutup."
+                aria-label="Active Mission Card. Tap to close."
                 className="animate-mission-in pointer-events-auto relative w-full cursor-pointer overflow-hidden rounded-xl border border-amber-400/55 bg-slate-900/96 px-3.5 pt-2.5 pb-3 text-left shadow-2xl"
               >
                 <div className="flex items-center justify-between gap-2">
@@ -351,7 +351,7 @@ export const TopHud: React.FC<TopHudProps> = ({
                     Active Mission · {activeRegion.name}
                   </div>
                   <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-slate-400">
-                    <span>Ketuk tutup</span>
+                    <span>Tap to close</span>
                     <X className="h-3 w-3" />
                   </span>
                 </div>
@@ -430,11 +430,11 @@ export const TopHud: React.FC<TopHudProps> = ({
                     <button
                       type="button"
                       onClick={onReleaseHeldItem}
-                      aria-label={`Lepas dan kembalikan ${heldItemMeta.nameEn}`}
+                      aria-label={`Drop and return ${heldItemMeta.nameEn}`}
                       className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-400/50 bg-rose-500/20 px-2 py-0.5 text-[10px] font-extrabold text-rose-200 transition-colors hover:bg-rose-500/35 active:scale-95 focus-visible:outline-2 focus-visible:outline-rose-300"
                     >
                       <RotateCcw className="h-2.5 w-2.5" />
-                      <span>Lepas / Kembalikan</span>
+                      <span>Drop / Return</span>
                     </button>
                   </div>
                 )}
@@ -463,13 +463,13 @@ export const TopHud: React.FC<TopHudProps> = ({
               onMouseLeave={() => setMinimapHovered(false)}
               aria-label={
                 minimapZoomed
-                  ? 'Perkecil Minimap Radar'
-                  : 'Perbesar Minimap Radar untuk melihat nama pemain lain'
+                  ? 'Shrink Minimap Radar'
+                  : 'Zoom Minimap Radar to view player names'
               }
               title={
                 minimapZoomed
-                  ? 'Ketuk untuk perkecil Minimap'
-                  : 'Ketuk untuk zoom Minimap & lihat nama teman'
+                  ? 'Tap to shrink Minimap'
+                  : 'Tap to zoom Minimap & see player names'
               }
               className="group block cursor-pointer overflow-hidden rounded-xl border border-slate-600/85 bg-slate-900/92 text-left shadow-lg transition-all hover:border-cyan-400/75 focus-visible:outline-2 focus-visible:outline-cyan-300"
             >

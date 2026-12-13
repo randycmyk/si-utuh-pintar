@@ -35,7 +35,7 @@ const renderMissionStatusBadge = (mission: RegionMissionInfo) => {
     return (
       <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-500/45 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-extrabold text-emerald-300">
         <CheckCircle2 className="h-3 w-3" />
-        <span>Selesai</span>
+        <span>Done</span>
       </span>
     );
   }
@@ -43,14 +43,14 @@ const renderMissionStatusBadge = (mission: RegionMissionInfo) => {
     return (
       <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-400/55 bg-amber-500/20 px-2 py-0.5 text-[10px] font-extrabold text-amber-200">
         <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-300" />
-        <span>Aktif</span>
+        <span>Active</span>
       </span>
     );
   }
   return (
     <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[10px] font-bold text-slate-400">
       <Circle className="h-2.5 w-2.5" />
-      <span>Belum Dikerjakan</span>
+      <span>Not Started</span>
     </span>
   );
 };
@@ -83,11 +83,11 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 World Map &amp; Mission Info
               </h2>
               <p className="truncate text-[11px] font-semibold text-slate-300">
-                Wilayah Terbuka: <span className="text-emerald-300">{unlockedCount}/4</span> · Rank:{' '}
+                Unlocked Zones: <span className="text-emerald-300">{unlockedCount}/4</span> · Rank:{' '}
                 <span className="text-amber-300">
                   {rankName} ★{state.star}
                 </span>{' '}
-                · Misi Utama:{' '}
+                · Main Missions:{' '}
                 <span className="font-[var(--font-mono)] text-sky-300 tabular-nums">
                   {state.completedMainMissions}/100
                 </span>
@@ -98,7 +98,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup World Map"
+            aria-label="Close World Map"
             className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-slate-800 text-slate-200 transition-colors hover:bg-slate-700"
           >
             <X className="h-4 w-4" />
@@ -203,7 +203,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                   <div className="mt-2 flex items-start gap-1.5 rounded-xl border border-slate-800/90 bg-slate-900/85 px-2.5 py-2 text-xs">
                     <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
                     <div className="min-w-0">
-                      <span className="font-bold text-amber-200">Topik Bahasa Inggris: </span>
+                      <span className="font-bold text-amber-200">English Topic: </span>
                       <span className="text-slate-200">{region.englishTopic}</span>
                     </div>
                   </div>
@@ -227,7 +227,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                             className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-b from-emerald-400 to-emerald-600 px-3 py-1.5 text-xs font-extrabold text-slate-950 shadow-[0_2px_0_#047857] transition-transform hover:brightness-105 active:translate-y-0.5"
                           >
                             <Navigation className="h-3.5 w-3.5" />
-                            <span>{isPlaying ? 'Jelajahi Peta Ini' : 'Pilih Peta Aktif'}</span>
+                            <span>{isPlaying ? 'Explore This Zone' : 'Select Active Zone'}</span>
                           </button>
 
                           <button
@@ -241,7 +241,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                             className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-bold text-slate-200 transition-colors hover:bg-slate-800"
                           >
                             <span>
-                              Daftar Misi ({doneMissions}/{missions.length})
+                              Mission List ({doneMissions}/{missions.length})
                             </span>
                             {showMissions ? (
                               <ChevronUp className="h-3.5 w-3.5" />
@@ -258,10 +258,10 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                           <div className="mb-2 flex items-center justify-between">
                             <span className="inline-flex items-center gap-1 text-[11px] font-extrabold tracking-wider text-emerald-300 uppercase">
                               <Sparkles className="h-3 w-3" />
-                              <span>Daftar Misi Wilayah</span>
+                              <span>Zone Missions</span>
                             </span>
                             <span className="font-[var(--font-mono)] text-[11px] font-bold text-slate-300 tabular-nums">
-                              {doneMissions}/{missions.length} Selesai
+                              {doneMissions}/{missions.length} Completed
                             </span>
                           </div>
 
@@ -310,11 +310,11 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                       <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold text-amber-300">
                         <span className="inline-flex items-center gap-1.5">
                           <Lock className="h-3.5 w-3.5" />
-                          <span>Syarat Membuka Wilayah</span>
+                          <span>Unlock Requirement</span>
                         </span>
                         <span className="font-[var(--font-mono)] text-slate-300 tabular-nums">
                           {Math.min(state.completedMainMissions, region.requiredMissions)}/
-                          {region.requiredMissions} Misi
+                          {region.requiredMissions} Missions
                         </span>
                       </div>
                       <p className="mt-1 text-xs font-semibold text-slate-200">
@@ -341,7 +341,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
             onClick={onClose}
             className="w-full cursor-pointer rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-extrabold text-white transition-colors hover:bg-slate-700"
           >
-            {isPlaying ? 'Kembali ke Petualangan 3D' : 'Tutup Peta Dunia'}
+            {isPlaying ? 'Back to 3D World' : 'Close World Map'}
           </button>
         </div>
       </div>

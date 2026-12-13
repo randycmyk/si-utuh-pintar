@@ -51,6 +51,7 @@ export interface RemotePlayerSyncState {
   rankIndex: number;
   rank: (typeof RANKS)[number];
   completedMainMissions: number;
+  coins: number;
   lastSeenAt: number;
 }
 
@@ -69,6 +70,7 @@ interface PlayerRealtimePayload {
   rankIndex?: number;
   rank?: (typeof RANKS)[number];
   completedMainMissions?: number;
+  coins?: number;
   ts: number;
 }
 
@@ -153,13 +155,17 @@ function parseRemotePayload(raw: unknown): RemotePlayerSyncState | null {
   const displayName =
     typeof p.displayName === 'string' && p.displayName.trim().length > 0
       ? p.displayName.trim().slice(0, 20)
-      : 'Pemain';
+      : 'Player';
 
   const hasMainCount =
     typeof p.completedMainMissions === 'number' && Number.isFinite(p.completedMainMissions);
   const completedMainMissions = hasMainCount
     ? Math.max(0, Math.min(100, Math.floor(p.completedMainMissions as number)))
     : 0;
+  const coins =
+    typeof p.coins === 'number' && Number.isFinite(p.coins)
+      ? Math.max(0, Math.floor(p.coins))
+      : 0;
   let rankIndex = 0;
   if (hasMainCount) {
     rankIndex = computeRankFromMainMissions(completedMainMissions).rankIndex;
@@ -187,6 +193,7 @@ function parseRemotePayload(raw: unknown): RemotePlayerSyncState | null {
     rankIndex,
     rank,
     completedMainMissions,
+    coins,
     lastSeenAt: Date.now(),
   };
 }
@@ -197,8 +204,10 @@ function buildAppearanceSignature(
   heldItem: CarryItemId | null,
   ridingVehicle: VehicleId | null,
   rankIndex: number,
+  completedMainMissions: number,
+  coins: number,
 ): string {
-  return `${displayName}|${getAvatarAppearanceSignature(eq)}|${heldItem ?? ''}|${ridingVehicle ?? ''}|${rankIndex}`;
+  return `${displayName}|${getAvatarAppearanceSignature(eq)}|${heldItem ?? ''}|${ridingVehicle ?? ''}|${rankIndex}|${completedMainMissions}|${coins}`;
 }
 
 function parseIncomingChatPayload(raw: unknown): PlayerChatMessage | null {
@@ -215,7 +224,7 @@ function parseIncomingChatPayload(raw: unknown): PlayerChatMessage | null {
   const displayName =
     typeof p.displayName === 'string' && p.displayName.trim().length > 0
       ? p.displayName.trim().slice(0, 20)
-      : 'Pemain';
+      : 'Player';
   const lang: ChatVoiceLang = p.lang === 'en-US' ? 'en-US' : 'id-ID';
   const x = typeof p.x === 'number' && Number.isFinite(p.x) ? p.x : 0;
   const y = typeof p.y === 'number' && Number.isFinite(p.y) ? p.y : 0;
@@ -270,6 +279,8 @@ export function useMultiplayerWorldSync(params: {
     localPlayer.heldItem,
     localPlayer.ridingVehicle,
     state.rankIndex,
+    state.completedMainMissions,
+    state.coins,
   );
 
   const channelName = getZoneMultiplayerChannelName(
@@ -300,6 +311,7 @@ export function useMultiplayerWorldSync(params: {
       rankIndex: safeRankIdx,
       rank: RANKS[Math.min(safeRankIdx, RANKS.length - 1)],
       completedMainMissions: rankProgress.completedMainMissions,
+      coins: st.coins,
       ts: Date.now(),
     };
   };
@@ -370,6 +382,7 @@ export function useMultiplayerWorldSync(params: {
             rankIndex: parsed.rankIndex,
             rank: parsed.rank,
             completedMainMissions: parsed.completedMainMissions,
+            coins: parsed.coins,
             lastSeenAt: Date.now(),
           });
         } else {
@@ -504,6 +517,8 @@ export function useMultiplayerWorldSync(params: {
         lp.heldItem,
         lp.ridingVehicle,
         stateRef.current.rankIndex,
+        stateRef.current.completedMainMissions,
+        stateRef.current.coins,
       );
 
       const movedEnough =

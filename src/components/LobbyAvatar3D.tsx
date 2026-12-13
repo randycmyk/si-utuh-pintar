@@ -56,7 +56,7 @@ function disposeGroup(root: THREE.Object3D): void {
   });
 }
 
-function getLoadoutSignature(loadout: EquippedLoadout, displayName = 'Kenzo'): string {
+function getLoadoutSignature(loadout: EquippedLoadout, displayName = 'Explorer'): string {
   return `${displayName}|${getAvatarAppearanceSignature(loadout)}`;
 }
 
@@ -68,7 +68,7 @@ function getLoadoutSignature(loadout: EquippedLoadout, displayName = 'Kenzo'): s
 export const LobbyAvatar3D: React.FC<LobbyAvatar3DProps> = ({
   loadout,
   rankIndex,
-  displayName = 'Kenzo',
+  displayName = 'Explorer',
   showUntil = true,
   viewSide = 'front',
   rotateNonce = 0,
@@ -476,17 +476,17 @@ export const LobbyAvatar3D: React.FC<LobbyAvatar3DProps> = ({
       onPointerCancel={handlePointerUp}
       className={`relative cursor-grab overflow-hidden rounded-xl bg-[radial-gradient(circle_at_50%_45%,rgba(56,189,248,0.22)_0%,rgba(15,23,42,0.55)_72%,rgba(2,6,23,0.8)_100%)] select-none active:cursor-grabbing ${className}`}
       style={{ touchAction: 'none' }}
-      title="Geser untuk memutar karakter 3D"
+      title="Drag to rotate 3D avatar"
     >
       <div ref={mountRef} className="h-full w-full" />
       {webglFailed && (
         <div className="absolute inset-0 flex items-center justify-center bg-slate-950/85 p-3 text-center text-xs font-semibold text-sky-200">
-          Pratinjau 3D Kenzo &amp; Until
+          3D Avatar &amp; Until Preview
         </div>
       )}
       {!hideHint && (
         <span className="pointer-events-none absolute right-2 bottom-1.5 text-[10px] font-semibold text-slate-300/75">
-          Geser 360°
+          Drag 360°
         </span>
       )}
     </div>

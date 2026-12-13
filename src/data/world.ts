@@ -61,9 +61,9 @@ export const BUILDINGS: BuildingDef[] = [
   },
   {
     id: 'house',
-    nameEn: "Kenzo's House",
-    nameId: 'Rumah Kenzo',
-    signText: "KENZO'S HOUSE",
+    nameEn: "My House",
+    nameId: 'Rumah Pemain',
+    signText: 'MY HOUSE',
     x: 615,
     y: 2220,
     w: 180,
@@ -2688,14 +2688,14 @@ export function getHomeFamilySession(
   homeVisitCount: number,
   talkCountBefore: number,
   currentRegion: WorldRegionId = 'spawn_island',
-  playerDisplayName = 'Kenzo',
+  playerDisplayName = 'Explorer',
 ): { profile: RoamingNpcProfile; conversation: RoamingNpcConversation; regionTag: string } {
   const profile = HOME_FAMILY_PROFILES[memberId];
   const visitIdx = Math.max(0, homeVisitCount - 1);
   // Shift topic automatically every time the player comes home (homeVisitCount) AND when talking multiple times
   const scenarioIdx = (visitIdx + talkCountBefore) % profile.conversations.length;
   const baseConv = profile.conversations[scenarioIdx] ?? profile.conversations[0];
-  const regionTag = `Pulang #${Math.max(1, homeVisitCount)} · ${REGION_CHAT_BADGES[currentRegion]}`;
+  const regionTag = `Visit #${Math.max(1, homeVisitCount)} · ${REGION_CHAT_BADGES[currentRegion]}`;
 
   return {
     profile,

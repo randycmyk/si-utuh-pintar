@@ -95,6 +95,18 @@ import {
   findNearbySeatSpot,
 } from '../three/playerActions';
 import {
+  buildZoneLeaderboards,
+  type LeaderboardEntry,
+  updateHallOfFameBillboards,
+} from '../three/leaderboardBillboard';
+import {
+  allocateResidentialPlot,
+  createRemotePlayerHouse3D,
+  type RemoteHouseInstance,
+  RESIDENTIAL_HOUSE_PLOTS,
+} from '../three/remoteHouses';
+import { getCompactRoomLabel } from '../lib/supabaseClient';
+import {
   AnimalEntity,
   BRIDGE,
   BRIDGE_SOUTH,
@@ -105,6 +117,7 @@ import {
   PersistedGameState,
   PlayerActionState,
   PlayerId,
+  RANKS,
   RIVER,
   TREES,
   VehicleId,
@@ -166,23 +179,23 @@ const _wallRayHits: THREE.Intersection<THREE.Object3D>[] = [];
 function getFloatingActionLabel(target: InteractTarget): string {
   switch (target.type) {
     case 'enter_building':
-      return target.isMissionAction ? 'Open (Misi)' : 'Open';
+      return target.isMissionAction ? 'Open (Mission)' : 'Open';
     case 'exit_building':
       return 'Exit';
     case 'pickup_item':
-      return target.isMissionAction ? 'Take (Misi)' : 'Take';
+      return target.isMissionAction ? 'Take (Mission)' : 'Take';
     case 'ride_vehicle':
-      return target.isMissionAction ? 'Ride (Misi)' : 'Ride';
+      return target.isMissionAction ? 'Ride (Mission)' : 'Ride';
     case 'mission_npc':
-      return 'Talk (Misi)';
+      return 'Talk (Mission)';
     case 'roaming_npc':
     case 'family_npc':
       return 'Talk';
     case 'interior_npc':
-      if (target.isMissionAction) return 'Talk (Misi)';
+      if (target.isMissionAction) return 'Talk (Mission)';
       return 'Talk';
     case 'animal':
-      return target.isMissionAction ? 'Feed (Misi)' : 'Greet';
+      return target.isMissionAction ? 'Feed (Mission)' : 'Greet';
     case 'furniture':
       return 'Learn';
     case 'chest':
@@ -876,8 +889,11 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       // Unified Global Lighting & Sky Atmosphere Engine (shared across all 4 Rank Regions)
       const atmo = createGlobalAtmosphere(scene, isSoftwareGl);
 
-      // Build Outside 3D World + All 3 Enterable Interior Rooms
-      const outsideWorld: OutsideWorldRefs = buildOutsideWorld(maxAnisotropy);
+      // Build Outside 3D World + 4 Giant Hall of Fame Billboards + All 3 Enterable Interior Rooms
+      const initialLocalName = getLocalPlayer(stateRef.current).displayName;
+      const outsideWorld: OutsideWorldRefs = buildOutsideWorld(maxAnisotropy, initialLocalName);
+      const hallOfFameRig = buildZoneLeaderboards(maxAnisotropy);
+      outsideWorld.group.add(hallOfFameRig.group);
       scene.add(outsideWorld.group);
 
       const interiorWorlds: Record<Exclude<ZoneId, 'outside'>, InteriorWorldRefs> = {
@@ -964,8 +980,19 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         chatBubble: PlayerChatBubble3D | null;
       }
       const remotePlayerRigs = new Map<PlayerId, RemotePlayerVisual>();
+      const remoteHouses = new Map<PlayerId, RemoteHouseInstance>();
+      const occupiedPlotIds = new Set<number>();
       const minimapRemoteMarkers: MinimapRemotePlayerMarker[] = [];
       let localChatBubble: PlayerChatBubble3D | null = null;
+
+      const removeRemoteHouse = (pid: PlayerId) => {
+        const house = remoteHouses.get(pid);
+        if (!house) return;
+        outsideWorld.group.remove(house.group);
+        disposeObject3D(house.group);
+        occupiedPlotIds.delete(house.plotId);
+        remoteHouses.delete(pid);
+      };
 
       const getShadowScaleForBody = (
         bodyId: string | null | undefined,
@@ -1254,6 +1281,13 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           // Comfortable collision padding around all outdoor buildings while keeping door mat reachable
           for (const b of BUILDINGS) {
             if (nx > b.x - 10 && nx < b.x + b.w + 10 && ny > b.y - 10 && ny < b.y + b.h + 8) {
+              return true;
+            }
+          }
+
+          // Solid footprint for dynamically spawned remote players' 3D houses on residential plots
+          for (const rh of remoteHouses.values()) {
+            if (Math.abs(worldCoord.x - rh.wx) < 5.0 && Math.abs(worldCoord.z - rh.wz) < 4.4) {
               return true;
             }
           }
@@ -2182,11 +2216,19 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           if (remotePlayerRigs.size > 0) {
             Array.from(remotePlayerRigs.keys()).forEach(removeRemoteVisual);
           }
+          if (remoteHouses.size > 0) {
+            Array.from(remoteHouses.keys()).forEach(removeRemoteHouse);
+          }
         } else {
-          // Prune players who left the channel (Presence leave)
+          // Prune players & houses who left the channel (Presence leave)
           remotePlayerRigs.forEach((_vis, pid) => {
             if (!activeRemoteMap.has(pid) || pid === st.localPlayerId) {
               removeRemoteVisual(pid);
+            }
+          });
+          remoteHouses.forEach((_house, pid) => {
+            if (!activeRemoteMap.has(pid) || pid === st.localPlayerId) {
+              removeRemoteHouse(pid);
             }
           });
 
@@ -2201,6 +2243,50 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             const eq = remote.avatarAppearance;
             const sig = `${remote.displayName}|${getAvatarAppearanceSignature(eq)}|${remote.heldItem ?? ''}`;
             const remoteRank = Number.isFinite(remote.rankIndex) ? remote.rankIndex : 0;
+
+            // Spawn or upgrade this online player's 3D house on an open Spawn Valley residential plot
+            const existingHouse = remoteHouses.get(pid);
+            if (!existingHouse) {
+              const plot = allocateResidentialPlot(pid, occupiedPlotIds);
+              if (plot) {
+                const houseGroup = createRemotePlayerHouse3D(
+                  remote.displayName,
+                  remoteRank,
+                  plot,
+                  maxAnisotropy,
+                );
+                outsideWorld.group.add(houseGroup);
+                occupiedPlotIds.add(plot.id);
+                remoteHouses.set(pid, {
+                  playerId: pid,
+                  plotId: plot.id,
+                  group: houseGroup,
+                  displayName: remote.displayName,
+                  rankIndex: remoteRank,
+                  wx: plot.wx,
+                  wz: plot.wz,
+                });
+              }
+            } else if (
+              existingHouse.displayName !== remote.displayName ||
+              existingHouse.rankIndex !== remoteRank
+            ) {
+              const plot = RESIDENTIAL_HOUSE_PLOTS.find((p) => p.id === existingHouse.plotId);
+              if (plot) {
+                outsideWorld.group.remove(existingHouse.group);
+                disposeObject3D(existingHouse.group);
+                const upgradedGroup = createRemotePlayerHouse3D(
+                  remote.displayName,
+                  remoteRank,
+                  plot,
+                  maxAnisotropy,
+                );
+                outsideWorld.group.add(upgradedGroup);
+                existingHouse.group = upgradedGroup;
+                existingHouse.displayName = remote.displayName;
+                existingHouse.rankIndex = remoteRank;
+              }
+            }
 
             let visual = remotePlayerRigs.get(pid);
             let snappedRemote = false;
@@ -2554,6 +2640,49 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             dt,
             st.completedMainMissions,
             playerWorldPos.z,
+          );
+
+          // Live-update all 4 Giant 3D Hall of Fame Leaderboard Billboards across all 4 Rank Zones
+          const leaderboardEntries: LeaderboardEntry[] = [
+            {
+              playerId: st.localPlayerId,
+              displayName: localPlayer.displayName,
+              rank: RANKS[Math.max(0, Math.min(RANKS.length - 1, st.rankIndex))] ?? 'NOOB',
+              rankIndex: st.rankIndex,
+              completedMainMissions: st.completedMainMissions,
+              coins: st.coins,
+              isLocal: true,
+            },
+          ];
+          if (st.multiplayer.mode === 'multiplayer' && activeRemoteMap.size > 0) {
+            activeRemoteMap.forEach((remote, pid) => {
+              if (pid === st.localPlayerId) return;
+              const rIdx = Math.max(0, Math.min(RANKS.length - 1, remote.rankIndex || 0));
+              leaderboardEntries.push({
+                playerId: pid,
+                displayName: remote.displayName,
+                rank: RANKS[rIdx] ?? 'NOOB',
+                rankIndex: rIdx,
+                completedMainMissions: Math.max(0, remote.completedMainMissions || 0),
+                coins: Math.max(0, remote.coins || 0),
+                isLocal: false,
+              });
+            });
+          }
+          const serverOnlineCount =
+            st.multiplayer.mode === 'multiplayer'
+              ? Math.max(1, leaderboardEntries.length)
+              : 1;
+          const serverTitle =
+            st.multiplayer.mode === 'multiplayer'
+              ? getCompactRoomLabel(st.multiplayer)
+              : 'Solo World';
+          updateHallOfFameBillboards(
+            hallOfFameRig,
+            leaderboardEntries,
+            serverOnlineCount,
+            serverTitle,
+            timeSec,
           );
 
           // Treasure chest lid open/closed
@@ -3156,6 +3285,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         if (timerId !== null) window.clearTimeout(timerId);
 
         Array.from(remotePlayerRigs.keys()).forEach(removeRemoteVisual);
+        Array.from(remoteHouses.keys()).forEach(removeRemoteHouse);
         if (localChatBubble) {
           disposePlayerChatBubble3D(localChatBubble);
           localChatBubble = null;
@@ -3515,7 +3645,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             <button
               type="button"
               onClick={() => adjustZoom(-3.0)}
-              aria-label="Zoom In Kamera 3D"
+              aria-label="Zoom In 3D Camera"
               title="Zoom In (+)"
               className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-600/90 bg-slate-900/92 text-slate-100 shadow-lg transition-transform hover:bg-slate-800 active:scale-95"
             >
@@ -3524,7 +3654,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             <button
               type="button"
               onClick={() => adjustZoom(3.0)}
-              aria-label="Zoom Out Kamera 3D"
+              aria-label="Zoom Out 3D Camera"
               title="Zoom Out (-)"
               className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-600/90 bg-slate-900/92 text-slate-100 shadow-lg transition-transform hover:bg-slate-800 active:scale-95"
             >
@@ -3533,8 +3663,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             <button
               type="button"
               onClick={resetCameraView}
-              aria-label="Reset Sudut Kamera 3D"
-              title="Reset Kamera"
+              aria-label="Reset 3D Camera View"
+              title="Reset Camera"
               className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-600/90 bg-slate-900/92 text-sky-300 shadow-lg transition-transform hover:bg-slate-800 active:scale-95"
             >
               <RotateCcw className="h-4 w-4" />
@@ -3618,7 +3748,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               </div>
             )}
 
-            {/* Compact 2x2 Action Grid: Lari (Sprint), Lompat (Jump), Duduk (Sit), Sapa (Emote) */}
+            {/* Compact 2x2 Action Grid: Sprint, Jump, Sit, Emote */}
             <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
@@ -3628,8 +3758,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                   setSprintActive(next);
                   AudioMgr.playSFX('click');
                 }}
-                aria-label="Lari Cepat (Sprint)"
-                title="Toggle Lari Cepat (1.65x)"
+                aria-label="Sprint"
+                title="Toggle Sprint (1.65x Speed)"
                 className={`flex h-11 min-w-[66px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 px-2 text-[10px] leading-none font-black shadow-lg transition-transform active:scale-95 ${
                   sprintActive
                     ? 'border-amber-200 bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 shadow-[0_3px_0_#9a3412,0_0_16px_rgba(251,191,36,0.55)]'
@@ -3637,7 +3767,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                 }`}
               >
                 <span className="text-sm leading-none">🏃</span>
-                <span className="mt-0.5">{sprintActive ? 'Lari ON' : 'Lari'}</span>
+                <span className="mt-0.5">{sprintActive ? 'Sprint ON' : 'Sprint'}</span>
               </button>
 
               <button
@@ -3655,12 +3785,12 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                   act.jumpVy = 9.8;
                   AudioMgr.playSFX('step');
                 }}
-                aria-label="Lompat (Jump)"
-                title="Lompat ke atas (Space)"
+                aria-label="Jump"
+                title="Jump (Space)"
                 className="flex h-11 min-w-[66px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-emerald-300/85 bg-gradient-to-b from-emerald-500 to-teal-600 px-2 text-[10px] leading-none font-black text-white shadow-[0_3px_0_#065f46] transition-transform hover:brightness-105 active:scale-95"
               >
                 <span className="text-sm leading-none">⬆️</span>
-                <span className="mt-0.5">Lompat</span>
+                <span className="mt-0.5">Jump</span>
               </button>
 
               <button
@@ -3694,8 +3824,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                   }
                   AudioMgr.playSFX('click');
                 }}
-                aria-label="Duduk (Sit)"
-                title="Duduk rapi di bangku/dermaga terdekat atau duduk santai"
+                aria-label="Sit"
+                title="Sit on nearby bench/pier or relax in place"
                 className={`flex h-11 min-w-[66px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 px-2 text-[10px] leading-none font-black shadow-lg transition-transform active:scale-95 ${
                   isSittingUi
                     ? 'border-sky-200 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-[0_3px_0_#1e3a8a,0_0_16px_rgba(56,189,248,0.55)]'
@@ -3703,7 +3833,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                 }`}
               >
                 <span className="text-sm leading-none">🪑</span>
-                <span className="mt-0.5">{isSittingUi ? 'Berdiri' : 'Duduk'}</span>
+                <span className="mt-0.5">{isSittingUi ? 'Stand' : 'Sit'}</span>
               </button>
 
               <button
@@ -3712,8 +3842,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                   AudioMgr.playSFX('click');
                   setEmoteMenuOpen((prev) => !prev);
                 }}
-                aria-label="Sapa / Emote"
-                title="Pilih Emote Wave atau Cheer"
+                aria-label="Emote"
+                title="Choose Wave or Cheer Emote"
                 className={`flex h-11 min-w-[66px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 px-2 text-[10px] leading-none font-black shadow-lg transition-transform active:scale-95 ${
                   emoteMenuOpen || activeEmoteUi
                     ? 'border-fuchsia-200 bg-gradient-to-b from-fuchsia-500 to-purple-600 text-white shadow-[0_3px_0_#581c87]'
@@ -3723,7 +3853,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                 <span className="text-sm leading-none">
                   {activeEmoteUi === 'cheer' ? '🎉' : '👋'}
                 </span>
-                <span className="mt-0.5">Sapa</span>
+                <span className="mt-0.5">Emote</span>
               </button>
             </div>
           </div>
@@ -3827,16 +3957,19 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           )}
         </div>
 
-        {/* Vehicle Dismount Control (Bottom-Center only while riding, leaving bottom-right completely clear) */}
+        {/* Vehicle Dismount Control (Right side directly above "🎙️ Speak" mic, 100% clear of "💬 Chat") */}
         {!dialogOpen && state.ridingVehicle && (
-          <div className="absolute bottom-6 left-1/2 z-25 -translate-x-1/2">
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            className="absolute right-3 bottom-[114px] z-25 sm:right-5 sm:bottom-[122px]"
+          >
             <button
               type="button"
               onClick={onExitVehicle}
               className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border-2 border-rose-200 bg-gradient-to-b from-rose-500 to-red-600 px-4 py-2 text-xs font-extrabold text-white shadow-[0_4px_0_#991b1b,0_8px_18px_rgba(225,29,72,0.42)] active:scale-95 sm:text-sm"
             >
               <LogOut className="h-4 w-4" />
-              <span>Turun · {VEHICLES[state.ridingVehicle].nameEn}</span>
+              <span>Dismount · {VEHICLES[state.ridingVehicle].nameEn}</span>
             </button>
           </div>
         )}

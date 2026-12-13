@@ -38,7 +38,7 @@ import {
 } from '../types/game';
 
 export const DEFAULT_LOCAL_PLAYER_ID: PlayerId = 'player_local_1';
-export const DEFAULT_PLAYER_DISPLAY_NAME = 'Kenzo';
+export const DEFAULT_PLAYER_DISPLAY_NAME = 'Explorer';
 export const DEFAULT_PLAYER_X = 960;
 export const DEFAULT_PLAYER_Y = 2160;
 const LEGACY_STORAGE_KEY = 'si_utuh_pintar_v1_state';
@@ -188,7 +188,6 @@ export function getLocalPlayer(state: PersistedGameState): PlayerRecord {
 
 export function formatPlayerText(text: string, displayName: string): string {
   const clean = displayName.trim() || DEFAULT_PLAYER_DISPLAY_NAME;
-  if (clean === DEFAULT_PLAYER_DISPLAY_NAME) return text;
   return text.replace(/\bKenzo\b/g, clean);
 }
 

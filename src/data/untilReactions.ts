@@ -41,7 +41,7 @@ interface UntilReactionContext {
 export function getUntilTouchReaction(
   ctx: UntilReactionContext,
 ): { reaction: UntilTouchReaction; key: string } {
-  const name = ctx.displayName.trim() || 'Kenzo';
+  const name = ctx.displayName.trim() || 'Explorer';
   const regionName = getRegionById(ctx.region)?.name ?? 'Spawn Island';
 
   const pool: Array<{ key: string; reaction: UntilTouchReaction }> = [

@@ -794,7 +794,10 @@ function buildPickupVisual(
   return { worldItemId, itemId, zone, group, mesh, baseY: 0.45 };
 }
 
-export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
+export function buildOutsideWorld(
+  maxAnisotropy: number,
+  localPlayerName?: string,
+): OutsideWorldRefs {
   const group = new THREE.Group();
 
   // Extended Horizon Ocean / Cloud Sea Floor Plane spanning past the >1,400-unit 4-tier world
@@ -1243,7 +1246,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   // Kenzo's House (705, 2280), Smart School (1415, 712), Town Market (1820, 720),
   // Signal Bridge (2220, 1440), Boat Pier (2101, 1803), South Bridge (2220, 2237),
   // Officer Bob (2550, 1800), Rank Gate Hills (1900, 2670).
-  addDirectionSignpost(1045, 2115, ['← KENZO HOUSE', '→ TOWN & RIVER'], 0.08);
+  addDirectionSignpost(1045, 2115, ['← PLAYER HOMES', '→ TOWN & RIVER'], 0.08);
   addDirectionSignpost(1530, 1410, ['↑ SCHOOL & MARKET', '→ SIGNAL BRIDGE'], 0);
   addDirectionSignpost(1600, 1030, ['← SMART SCHOOL', '→ TOWN MARKET'], 0);
   addDirectionSignpost(2035, 1495, ['→ OFFICER BOB', '↓ BOAT PIER'], -0.15);
@@ -1368,7 +1371,12 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
 
   // All 3 Enterable Buildings (core interactive landmarks present in all regions)
   BUILDINGS.forEach((b) => {
-    group.add(buildOutsideBuilding3D(b, maxAnisotropy));
+    const cleanName = localPlayerName?.trim();
+    const effectiveBuilding =
+      b.id === 'house' && cleanName
+        ? { ...b, signText: `${cleanName.toUpperCase().slice(0, 14)}'S HOUSE` }
+        : b;
+    group.add(buildOutsideBuilding3D(effectiveBuilding, maxAnisotropy));
   });
 
   // Explorer Treasure Chest

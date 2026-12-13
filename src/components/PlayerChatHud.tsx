@@ -162,7 +162,7 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
         AudioMgr.playSFX('wrong');
         const warn =
           result.warningMessage ??
-          'Pesan suara mengandung kata tidak pantas dan tidak dikirim.';
+          'Message contains inappropriate words and was not sent.';
         flashNotice('warning', warn, 4800);
         onShowWarning(warn);
         return false;
@@ -174,7 +174,7 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
       AudioMgr.playSFX('click');
       onSendSafeMessage(result.filteredText, voiceLangRef.current, isVoice);
       if (result.censoredCount > 0) {
-        flashNotice('info', 'Sebagian kata disensor otomatis demi kenyamanan bersama.', 2800);
+        flashNotice('info', 'Some words were automatically filtered to keep chat safe.', 2800);
       }
       return true;
     },
@@ -194,7 +194,7 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
       const msg =
-        'Browser perangkat ini belum mendukung mikrofon suara. Gunakan kolom ketik atau Quick Chat ya!';
+        'Voice microphone is not supported in this browser. You can still type or use Quick Chat!';
       flashNotice('info', msg, 4500);
       onShowWarning(msg);
       setPanelOpen(true);
@@ -252,13 +252,13 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
 
       rec.onerror = (event: BrowserSpeechRecognitionErrorEvent) => {
         if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-          const msg = 'Izin mikrofon belum aktif. Aktifkan izin mikrofon di browser atau ketik pesan ya!';
+          const msg = 'Microphone permission is blocked. Allow mic access in your browser or type a message!';
           flashNotice('info', msg, 4200);
           onShowWarning(msg);
         } else if (event.error === 'no-speech') {
-          flashNotice('info', 'Suara tidak terdengar. Coba tekan mikrofon dan bicara lebih dekat.', 2600);
+          flashNotice('info', 'No speech detected. Hold the mic button and speak clearly.', 2600);
         } else if (event.error !== 'aborted') {
-          flashNotice('info', 'Pengenalan suara terputus. Coba ulangi atau gunakan kolom ketik.', 2800);
+          flashNotice('info', 'Voice recognition disconnected. Please try again or type your message.', 2800);
         }
       };
 
@@ -281,7 +281,7 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
     } catch {
       isListeningRef.current = false;
       setIsListening(false);
-      const msg = 'Mikrofon sedang tidak tersedia. Kamu tetap bisa mengetik atau pakai Quick Chat!';
+      const msg = 'Microphone is currently unavailable. You can still type or use Quick Chat!';
       flashNotice('info', msg, 4000);
       onShowWarning(msg);
     }
@@ -363,7 +363,7 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
           </span>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-rose-200">
-              <span>Mendengarkan...</span>
+              <span>Listening...</span>
               <span className="rounded bg-rose-500/30 px-1.5 py-0.5 text-[10px] font-black text-white">
                 {voiceLang === 'id-ID' ? 'ID' : 'EN'}
               </span>
@@ -455,7 +455,7 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
                   AudioMgr.playSFX('click');
                   onToggleTts();
                 }}
-                title="Aktifkan/Matikan pembacaan suara otomatis (TTS) untuk chat pemain dekat"
+                title="Toggle automatic voice reading (TTS) for nearby player chat"
                 className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-black transition-colors ${
                   ttsEnabled
                     ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
@@ -467,7 +467,7 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
                 ) : (
                   <VolumeX className="h-3 w-3 text-slate-400" />
                 )}
-                <span>Suara Chat: {ttsEnabled ? 'ON' : 'OFF'}</span>
+                <span>Chat Voice: {ttsEnabled ? 'ON' : 'OFF'}</span>
               </button>
 
               <button
@@ -476,7 +476,7 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
                   AudioMgr.playSFX('click');
                   setPanelOpen(false);
                 }}
-                aria-label="Tutup Panel Chat"
+                aria-label="Close Chat Panel"
                 className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white"
               >
                 <X className="h-3.5 w-3.5" />
@@ -501,7 +501,7 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
 
           {!speechSupported && !localNotice && (
             <div className="border-b border-amber-500/30 bg-amber-950/60 px-3 py-1.5 text-[10.5px] font-bold text-amber-200">
-              Mikrofon suara belum didukung browser ini. Kamu tetap bisa mengetik atau pakai Quick Chat!
+              Voice mic is not supported in this browser. You can type or tap Quick Chat!
             </div>
           )}
 
@@ -512,7 +512,7 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
           >
             {messages.length === 0 ? (
               <div className="my-auto text-center text-[11px] font-semibold text-slate-400">
-                Belum ada pesan. Tahan/ketuk 🎙️ Bicara atau pilih Quick Chat di bawah!
+                No messages yet. Hold or tap 🎙️ Speak or choose a Quick Chat below!
               </div>
             ) : (
               messages.map((msg) => (
@@ -567,9 +567,7 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               maxLength={120}
-              placeholder={
-                voiceLang === 'id-ID' ? 'Ketik pesan aman...' : 'Type a safe message...'
-              }
+              placeholder="Type a safe message..."
               className="min-w-0 flex-1 rounded-xl border border-slate-600 bg-slate-900 px-3 py-2 text-xs font-bold text-white placeholder-slate-400 outline-none focus:border-sky-400"
             />
             <button
@@ -579,10 +577,10 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
               onPointerCancel={handleMicPointerUp}
               title={
                 speechSupported
-                  ? `Tahan atau ketuk untuk bicara (${voiceLang === 'id-ID' ? 'Indonesia' : 'English'})`
-                  : 'Mikrofon belum didukung browser ini'
+                  ? `Hold or tap to speak (${voiceLang === 'id-ID' ? 'Indonesian' : 'English'})`
+                  : 'Microphone not supported in this browser'
               }
-              aria-label="Mikrofon Push-to-Talk"
+              aria-label="Push-to-Talk Microphone"
               className={`relative flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 transition-transform active:scale-95 ${
                 isListening
                   ? 'border-rose-200 bg-gradient-to-b from-rose-500 to-red-600 text-white shadow-[0_0_16px_rgba(244,63,94,0.75)]'
@@ -602,7 +600,7 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
             <button
               type="submit"
               disabled={!inputText.trim()}
-              aria-label="Kirim Pesan"
+              aria-label="Send Message"
               className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-emerald-500 text-slate-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400"
             >
               <Send className="h-4 w-4" />
@@ -623,7 +621,7 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
             AudioMgr.playSFX('click');
             setPanelOpen((prev) => !prev);
           }}
-          aria-label="Buka Obrolan Pemain"
+          aria-label="Open Player Chat"
           className={`relative inline-flex h-12 cursor-pointer items-center gap-1.5 rounded-full border-2 px-3.5 text-xs font-black shadow-lg transition-transform active:scale-95 ${
             panelOpen
               ? 'border-sky-200 bg-sky-500 text-slate-950 shadow-[0_4px_0_#0369a1]'
@@ -646,15 +644,15 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
           )}
         </button>
 
-        {/* Round Push-to-Talk Microphone Button ("🎙️ Bicara") */}
+        {/* Round Push-to-Talk Microphone Button ("🎙️ Speak") */}
         <div className="flex flex-col items-center gap-1">
           <button
             type="button"
             onPointerDown={handleMicPointerDown}
             onPointerUp={handleMicPointerUp}
             onPointerCancel={handleMicPointerUp}
-            aria-label="Tahan atau ketuk untuk Bicara"
-            title={`Tahan / Ketuk untuk bicara (${voiceLang === 'id-ID' ? 'Indonesia' : 'English'})`}
+            aria-label="Hold or tap to Speak"
+            title={`Hold or tap to speak (${voiceLang === 'id-ID' ? 'Indonesian' : 'English'})`}
             className={`relative flex h-14 w-14 cursor-pointer touch-none items-center justify-center rounded-full border-2 transition-transform select-none active:scale-95 ${
               isListening
                 ? 'border-rose-100 bg-gradient-to-b from-rose-500 to-red-600 text-white shadow-[0_4px_0_#881337,0_0_24px_rgba(244,63,94,0.8)]'
@@ -679,7 +677,7 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
                 : 'border-slate-600/80 bg-slate-950/90 text-sky-100'
             }`}
           >
-            {isListening ? 'Mendengarkan' : '🎙️ Bicara'}
+            {isListening ? 'Listening...' : '🎙️ Speak'}
           </span>
         </div>
       </div>

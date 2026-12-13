@@ -68,7 +68,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
   rankIndex,
   star,
   buffs,
-  playerDisplayName = 'Kenzo',
+  playerDisplayName = 'Explorer',
   missionShieldUsed,
   missionHintsUsed,
   onUseMistakeShield,
