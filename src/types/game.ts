@@ -112,6 +112,17 @@ export type ShopItemId =
   | 'vfx_archangel_wings'
   | 'vfx_supreme_dragon_aura';
 
+export type StarterBodyStyle = 'boy_standard' | 'girl_standard' | 'athletic' | 'chibi';
+export type StarterHairStyle = 'neat' | 'spiky' | 'bob' | 'ponytail';
+export type StarterOutfitCombo =
+  | 'classic_blue'
+  | 'crimson_sport'
+  | 'emerald_scout'
+  | 'sunny_casual'
+  | 'lavender_star'
+  | 'coral_pink';
+export type StarterFaceStyle = 'happy' | 'cool' | 'sweet' | 'playful';
+
 export interface EquippedLoadout {
   face: ShopItemId | null;
   body: ShopItemId | null;
@@ -123,6 +134,12 @@ export interface EquippedLoadout {
   accessory: ShopItemId | null;
   backVfx: ShopItemId | null;
   auraVfx: ShopItemId | null;
+  // Free Starter Pack customization fields (persisted & synced over Multiplayer)
+  starterBody?: StarterBodyStyle;
+  starterHair?: StarterHairStyle;
+  starterHairColor?: string;
+  starterOutfitCombo?: StarterOutfitCombo;
+  starterFace?: StarterFaceStyle;
 }
 
 export interface ShopItem {

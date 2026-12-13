@@ -1,5 +1,13 @@
 import { computeRankFromMainMissions, VALID_REGION_IDS } from '../data/regions';
 import {
+  DEFAULT_STARTER_BODY,
+  DEFAULT_STARTER_FACE,
+  DEFAULT_STARTER_HAIR,
+  DEFAULT_STARTER_HAIR_COLOR,
+  DEFAULT_STARTER_OUTFIT_COMBO,
+  sanitizeStarterFields,
+} from '../data/starterAvatar';
+import {
   CARRY_ITEMS,
   defaultVehiclePositions,
   getInteriorDimensions,
@@ -41,6 +49,10 @@ export interface StoredPlayerIdentity {
   playerId: PlayerId;
   displayName: string;
   multiplayer: MultiplayerConfig;
+  starterAppearance?: Pick<
+    EquippedLoadout,
+    'starterBody' | 'starterHair' | 'starterHairColor' | 'starterOutfitCombo' | 'starterFace'
+  >;
 }
 
 export function defaultMultiplayerConfig(): MultiplayerConfig {
@@ -96,6 +108,7 @@ export function loadOrCreatePlayerIdentity(): StoredPlayerIdentity {
         playerId: validId,
         displayName,
         multiplayer: sanitizeMultiplayerConfig(parsed?.multiplayer),
+        starterAppearance: sanitizeStarterFields(parsed?.starterAppearance),
       };
       if (validId !== parsed?.playerId) {
         localStorage.setItem(PLAYER_IDENTITY_KEY, JSON.stringify(identity));
@@ -110,6 +123,7 @@ export function loadOrCreatePlayerIdentity(): StoredPlayerIdentity {
     playerId: generateUniquePlayerId(),
     displayName: DEFAULT_PLAYER_DISPLAY_NAME,
     multiplayer: defaultMultiplayerConfig(),
+    starterAppearance: sanitizeStarterFields(),
   };
   try {
     localStorage.setItem(PLAYER_IDENTITY_KEY, JSON.stringify(created));
@@ -121,12 +135,23 @@ export function loadOrCreatePlayerIdentity(): StoredPlayerIdentity {
 
 export function savePlayerIdentity(identity: StoredPlayerIdentity): void {
   try {
+    let existingStarter: StoredPlayerIdentity['starterAppearance'];
+    if (!identity.starterAppearance) {
+      const raw = localStorage.getItem(PLAYER_IDENTITY_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<StoredPlayerIdentity>;
+        if (parsed?.starterAppearance) {
+          existingStarter = sanitizeStarterFields(parsed.starterAppearance);
+        }
+      }
+    }
     localStorage.setItem(
       PLAYER_IDENTITY_KEY,
       JSON.stringify({
         playerId: identity.playerId,
         displayName: identity.displayName.trim().slice(0, 20) || DEFAULT_PLAYER_DISPLAY_NAME,
         multiplayer: sanitizeMultiplayerConfig(identity.multiplayer),
+        starterAppearance: sanitizeStarterFields(identity.starterAppearance ?? existingStarter),
       }),
     );
   } catch {
@@ -403,13 +428,21 @@ export function defaultLoadout(): EquippedLoadout {
     accessory: null,
     backVfx: null,
     auraVfx: null,
+    starterBody: DEFAULT_STARTER_BODY,
+    starterHair: DEFAULT_STARTER_HAIR,
+    starterHairColor: DEFAULT_STARTER_HAIR_COLOR,
+    starterOutfitCombo: DEFAULT_STARTER_OUTFIT_COMBO,
+    starterFace: DEFAULT_STARTER_FACE,
   };
 }
 
 export function defaultState(): PersistedGameState {
   const today = getTodayStr();
-  const initialLoadout = defaultLoadout();
   const identity = loadOrCreatePlayerIdentity();
+  const initialLoadout: EquippedLoadout = {
+    ...defaultLoadout(),
+    ...sanitizeStarterFields(identity.starterAppearance),
+  };
   const localPlayerId = identity.playerId;
   const localPlayer: PlayerRecord = {
     playerId: localPlayerId,
@@ -553,9 +586,11 @@ export function loadState(): PersistedGameState {
       };
     } else {
       const rawOutfit = parsed.equippedLoadout.outfit as string | null | undefined;
+      const starterNormalized = sanitizeStarterFields(parsed.equippedLoadout);
       st.equippedLoadout = {
         ...defaultLoadout(),
         ...parsed.equippedLoadout,
+        ...starterNormalized,
         outfit:
           rawOutfit === 'cape'
             ? 'outfit_hoodie'
@@ -772,11 +807,20 @@ export function loadState(): PersistedGameState {
 
     st.multiplayer = sanitizeMultiplayerConfig(parsed?.multiplayer ?? identity.multiplayer);
 
-    // Keep permanent player identity key synced with active playerId, displayName, and multiplayer prefs
+    // If saved state had no starter fields yet, inherit from permanent identity profile
+    if (!parsed?.equippedLoadout?.starterBody && identity.starterAppearance) {
+      st.equippedLoadout = {
+        ...st.equippedLoadout,
+        ...sanitizeStarterFields(identity.starterAppearance),
+      };
+    }
+
+    // Keep permanent player identity key synced with active playerId, displayName, multiplayer & starter appearance
     savePlayerIdentity({
       playerId: localPlayerId,
       displayName,
       multiplayer: st.multiplayer,
+      starterAppearance: sanitizeStarterFields(st.equippedLoadout),
     });
 
     const baseWorldItems = createDefaultWorldItems();
@@ -926,6 +970,7 @@ export function saveState(state: PersistedGameState): boolean {
       playerId: payload.localPlayerId,
       displayName: localPlayer.displayName,
       multiplayer: payload.multiplayer,
+      starterAppearance: sanitizeStarterFields(localPlayer.avatarAppearance),
     });
     return true;
   } catch {

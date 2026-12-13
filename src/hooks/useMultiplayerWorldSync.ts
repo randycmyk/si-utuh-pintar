@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import {
+  getAvatarAppearanceSignature,
+  sanitizeStarterFields,
+} from '../data/starterAvatar';
+import {
   getZoneMultiplayerChannelName,
   supabase,
   type SupabaseConnectionStatus,
@@ -59,17 +63,19 @@ function sanitizeLoadout(raw: unknown): EquippedLoadout {
   const base = defaultLoadout();
   if (!raw || typeof raw !== 'object') return base;
   const obj = raw as Partial<EquippedLoadout>;
+  const starter = sanitizeStarterFields(obj);
   return {
-    face: typeof obj.face === 'string' ? obj.face : null,
-    body: typeof obj.body === 'string' ? obj.body : base.body,
-    hair: typeof obj.hair === 'string' ? obj.hair : null,
-    hat: typeof obj.hat === 'string' ? obj.hat : null,
-    outfit: typeof obj.outfit === 'string' ? obj.outfit : base.outfit,
-    pants: typeof obj.pants === 'string' ? obj.pants : base.pants,
-    shoes: typeof obj.shoes === 'string' ? obj.shoes : base.shoes,
-    accessory: typeof obj.accessory === 'string' ? obj.accessory : null,
-    backVfx: typeof obj.backVfx === 'string' ? obj.backVfx : null,
-    auraVfx: typeof obj.auraVfx === 'string' ? obj.auraVfx : null,
+    face: typeof obj.face === 'string' ? (obj.face as EquippedLoadout['face']) : null,
+    body: typeof obj.body === 'string' ? (obj.body as EquippedLoadout['body']) : base.body,
+    hair: typeof obj.hair === 'string' ? (obj.hair as EquippedLoadout['hair']) : null,
+    hat: typeof obj.hat === 'string' ? (obj.hat as EquippedLoadout['hat']) : null,
+    outfit: typeof obj.outfit === 'string' ? (obj.outfit as EquippedLoadout['outfit']) : base.outfit,
+    pants: typeof obj.pants === 'string' ? (obj.pants as EquippedLoadout['pants']) : base.pants,
+    shoes: typeof obj.shoes === 'string' ? (obj.shoes as EquippedLoadout['shoes']) : base.shoes,
+    accessory: typeof obj.accessory === 'string' ? (obj.accessory as EquippedLoadout['accessory']) : null,
+    backVfx: typeof obj.backVfx === 'string' ? (obj.backVfx as EquippedLoadout['backVfx']) : null,
+    auraVfx: typeof obj.auraVfx === 'string' ? (obj.auraVfx as EquippedLoadout['auraVfx']) : null,
+    ...starter,
   };
 }
 
@@ -115,7 +121,7 @@ function buildAppearanceSignature(
   heldItem: CarryItemId | null,
   ridingVehicle: VehicleId | null,
 ): string {
-  return `${displayName}|${eq.face ?? ''}|${eq.body ?? ''}|${eq.hair ?? ''}|${eq.hat ?? ''}|${eq.outfit ?? ''}|${eq.pants ?? ''}|${eq.shoes ?? ''}|${eq.accessory ?? ''}|${eq.backVfx ?? ''}|${eq.auraVfx ?? ''}|${heldItem ?? ''}|${ridingVehicle ?? ''}`;
+  return `${displayName}|${getAvatarAppearanceSignature(eq)}|${heldItem ?? ''}|${ridingVehicle ?? ''}`;
 }
 
 export function useMultiplayerWorldSync(params: {

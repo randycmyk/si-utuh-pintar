@@ -16,6 +16,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { renderMinimapScene } from '../canvas/renderers';
+import { getAvatarAppearanceSignature } from '../data/starterAvatar';
 import {
   BUILDINGS,
   CARRY_ITEMS,
@@ -869,16 +870,21 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       }
       const remotePlayerRigs = new Map<PlayerId, RemotePlayerVisual>();
 
-      const getShadowScaleForBody = (bodyId: string | null | undefined): number =>
-        bodyId === 'body_mini'
-          ? 0.78
-          : bodyId === 'body_slim'
-            ? 0.88
-            : bodyId === 'body_chubby'
-              ? 1.24
-              : bodyId === 'body_giant'
-                ? 1.3
-                : 1.0;
+      const getShadowScaleForBody = (
+        bodyId: string | null | undefined,
+        starterBody?: string | null,
+      ): number => {
+        if (bodyId === 'body_mini') return 0.78;
+        if (bodyId === 'body_slim') return 0.88;
+        if (bodyId === 'body_chubby') return 1.24;
+        if (bodyId === 'body_giant' || bodyId === 'body_aether_titan' || bodyId === 'body_astral_knight') {
+          return 1.3;
+        }
+        if (starterBody === 'chibi') return 0.82;
+        if (starterBody === 'girl_standard') return 0.92;
+        if (starterBody === 'athletic') return 1.06;
+        return 1.0;
+      };
 
       const removeRemoteVisual = (pid: PlayerId) => {
         const visual = remotePlayerRigs.get(pid);
@@ -952,7 +958,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         const st = stateRef.current;
         const localPlayer = getLocalPlayer(st);
         const eq = localPlayer.avatarAppearance;
-        const sig = `${localPlayer.displayName}|${eq.face ?? ''}|${eq.body ?? ''}|${eq.hair ?? ''}|${eq.hat ?? ''}|${eq.outfit ?? ''}|${eq.pants ?? ''}|${eq.shoes ?? ''}|${eq.accessory ?? ''}|${eq.backVfx ?? ''}|${eq.auraVfx ?? ''}|${localPlayer.heldItem ?? ''}`;
+        const sig = `${localPlayer.displayName}|${getAvatarAppearanceSignature(eq)}|${localPlayer.heldItem ?? ''}`;
         if (sig !== kenzoSig || !kenzoRig) {
           if (kenzoRig) {
             kenzoHolder.remove(kenzoRig.root);
@@ -966,16 +972,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             localPlayer.displayName,
           );
           kenzoHolder.add(kenzoRig.root);
-          const shadowScale =
-            eq.body === 'body_mini'
-              ? 0.78
-              : eq.body === 'body_slim'
-                ? 0.88
-                : eq.body === 'body_chubby'
-                  ? 1.24
-                  : eq.body === 'body_giant'
-                    ? 1.3
-                    : 1.0;
+          const shadowScale = getShadowScaleForBody(eq.body, eq.starterBody);
           kenzoShadowDisc.scale.set(shadowScale, shadowScale, 1);
           kenzoSig = sig;
         }
@@ -1844,7 +1841,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           activeRemoteMap.forEach((remote, pid) => {
             if (pid === st.localPlayerId) return;
             const eq = remote.avatarAppearance;
-            const sig = `${remote.displayName}|${eq.face ?? ''}|${eq.body ?? ''}|${eq.hair ?? ''}|${eq.hat ?? ''}|${eq.outfit ?? ''}|${eq.pants ?? ''}|${eq.shoes ?? ''}|${eq.accessory ?? ''}|${eq.backVfx ?? ''}|${eq.auraVfx ?? ''}|${remote.heldItem ?? ''}`;
+            const sig = `${remote.displayName}|${getAvatarAppearanceSignature(eq)}|${remote.heldItem ?? ''}`;
 
             let visual = remotePlayerRigs.get(pid);
             if (!visual) {
@@ -1852,7 +1849,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               const shadowDisc = new THREE.Mesh(remoteShadowGeo, shadowDiscMat);
               shadowDisc.rotation.x = -Math.PI / 2;
               shadowDisc.position.y = 0.04;
-              const sScale = getShadowScaleForBody(eq.body);
+              const sScale = getShadowScaleForBody(eq.body, eq.starterBody);
               shadowDisc.scale.set(sScale, sScale, 1);
               holder.add(shadowDisc);
 
@@ -1902,7 +1899,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                   remote.displayName,
                 );
                 visual.holder.add(visual.rig.root);
-                const sScale = getShadowScaleForBody(eq.body);
+                const sScale = getShadowScaleForBody(eq.body, eq.starterBody);
                 visual.shadowDisc.scale.set(sScale, sScale, 1);
                 visual.appearanceSig = sig;
               }

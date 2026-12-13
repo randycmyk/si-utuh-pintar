@@ -45,6 +45,7 @@ import {
 } from './hooks/useMultiplayerWorldSync';
 import {
   CelebrationData,
+  EquippedLoadout,
   InteractTarget,
   LearningCardData,
   MultiplayerConfig,
@@ -444,6 +445,22 @@ export default function App() {
         ...patch,
       }),
     }));
+  }, []);
+
+  const handleUpdateAvatarAppearance = useCallback((patch: Partial<EquippedLoadout>) => {
+    AudioMgr.playSFX('click');
+    setGameState((prev) => {
+      const prevPlayer = getLocalPlayer(prev);
+      const nextAppearance: EquippedLoadout = {
+        ...prevPlayer.avatarAppearance,
+        ...patch,
+      };
+      const nextState = withUpdatedPlayer(prev, prev.localPlayerId, {
+        avatarAppearance: nextAppearance,
+      });
+      saveState(nextState);
+      return nextState;
+    });
   }, []);
 
   const handleCompleteNpcExchange = useCallback((): number => {
@@ -1383,6 +1400,7 @@ export default function App() {
           }}
           onChangeDisplayName={handleChangeDisplayName}
           onUpdateMultiplayer={handleUpdateMultiplayer}
+          onUpdateAvatarAppearance={handleUpdateAvatarAppearance}
         />
       ) : (
         <section className="relative h-full w-full overflow-hidden">

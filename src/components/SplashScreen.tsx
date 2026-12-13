@@ -1,13 +1,18 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Check,
   Flame,
   KeyRound,
   Map as MapIcon,
+  Palette,
   Play,
   RefreshCw,
   RotateCcw,
+  Scissors,
   Server,
+  Shirt,
   ShoppingBag,
+  Smile,
   Sparkles,
   User,
   Users,
@@ -17,12 +22,21 @@ import {
 } from 'lucide-react';
 import { drawKenzo, drawUntil } from '../canvas/renderers';
 import {
+  STARTER_BODY_OPTIONS,
+  STARTER_FACE_OPTIONS,
+  STARTER_HAIR_COLORS,
+  STARTER_HAIR_OPTIONS,
+  STARTER_OUTFIT_COMBOS,
+  sanitizeStarterFields,
+} from '../data/starterAvatar';
+import {
   getActiveRoomDisplayLabel,
   normalizePrivateRoomCode,
   subscribeSupabaseHealth,
   type SupabaseConnectionStatus,
 } from '../lib/supabaseClient';
 import {
+  EquippedLoadout,
   MultiplayerConfig,
   MultiplayerServerId,
   PersistedGameState,
@@ -45,6 +59,8 @@ const SPLASH_FADE_MS = 420;
 // returning to lobby via "Save & Exit" opens directly into Stage 2.
 let introSplashShownOnce = false;
 
+type StarterTabId = 'body' | 'hair' | 'outfit' | 'face';
+
 interface SplashScreenProps {
   state: PersistedGameState;
   hasSavedData: boolean;
@@ -55,6 +71,7 @@ interface SplashScreenProps {
   onOpenShop: () => void;
   onChangeDisplayName: (name: string, silent?: boolean) => void;
   onUpdateMultiplayer: (patch: Partial<MultiplayerConfig>) => void;
+  onUpdateAvatarAppearance: (patch: Partial<EquippedLoadout>) => void;
 }
 
 interface StarParticle {
@@ -98,14 +115,17 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   onOpenShop,
   onChangeDisplayName,
   onUpdateMultiplayer,
+  onUpdateAvatarAppearance,
 }) => {
   const [stage, setStage] = useState<'INTRO' | 'LOBBY'>(() =>
     introSplashShownOnce ? 'LOBBY' : 'INTRO',
   );
   const [introFading, setIntroFading] = useState(false);
   const [progressPct, setProgressPct] = useState(0);
+  const [starterTab, setStarterTab] = useState<StarterTabId>('body');
 
   const localPlayer = getLocalPlayer(state);
+  const starterFields = sanitizeStarterFields(localPlayer.avatarAppearance);
   const [nameDraft, setNameDraft] = useState<string>(localPlayer.displayName);
   const [supabaseStatus, setSupabaseStatus] = useState<SupabaseConnectionStatus>('idle');
   const [supabaseErrorDetail, setSupabaseErrorDetail] = useState<string | null>(null);
@@ -431,14 +451,14 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
     );
   }
 
-  // ==================== RENDER STAGE 2: MAIN LOBBY (IDENTITY, MODE/SERVER & 3D PREVIEW) ====================
+  // ==================== RENDER STAGE 2: MAIN LOBBY (IDENTITY, STARTER AVATAR, MODE/SERVER & 3D PREVIEW) ====================
   return (
-    <div className="animate-lobby-reveal relative flex h-[100dvh] w-full flex-col overflow-y-auto bg-[radial-gradient(ellipse_at_top,#1e3a8a_0%,#0f172a_56%,#020617_100%)] px-4 py-3 sm:px-6 sm:py-5 lg:justify-center lg:overflow-hidden lg:px-10">
-      <div className="mx-auto flex w-full max-w-md flex-col gap-3 pb-4 lg:grid lg:h-auto lg:max-w-5xl lg:grid-cols-12 lg:items-center lg:gap-x-10 lg:gap-y-4 lg:pb-0">
+    <div className="animate-lobby-reveal relative flex h-[100dvh] w-full flex-col overflow-y-auto bg-[radial-gradient(ellipse_at_top,#1e3a8a_0%,#0f172a_56%,#020617_100%)] px-4 py-3 sm:px-6 sm:py-4 lg:justify-center lg:px-10">
+      <div className="mx-auto flex w-full max-w-md flex-col gap-3 pb-4 lg:grid lg:h-auto lg:max-w-5xl lg:grid-cols-12 lg:items-start lg:gap-x-8 lg:gap-y-3 lg:pb-0">
         {/* TOP HEADER (Mobile: compact top bar; Desktop: top-left of 2-column grid) */}
         <header className="order-1 flex shrink-0 flex-col items-center text-center lg:order-none lg:col-span-6 lg:col-start-1 lg:row-start-1 lg:items-start lg:text-left">
           <h1
-            className="font-[var(--font-display)] text-2xl leading-tight font-bold tracking-tight text-white sm:text-3xl lg:text-5xl"
+            className="font-[var(--font-display)] text-2xl leading-tight font-bold tracking-tight text-white sm:text-3xl lg:text-4xl"
             style={{ textShadow: '0 3px 0 #1d4ed8, 0 8px 20px rgba(0,0,0,0.45)' }}
           >
             SI UTUH PINTAR
@@ -450,50 +470,279 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           </div>
         </header>
 
-        {/* LEFT / BOTTOM ON MOBILE: Live 3D Character Preview Card (Local Player w/ Active Shop Avatar + Until Evolution) */}
+        {/* LEFT (DESKTOP) / BEFORE PLAY (MOBILE): Live 3D Character Preview + Free Starter Pack Customizer */}
         <section
-          aria-label={`Pratinjau Karakter 3D ${localPlayer.displayName} dan Until`}
-          className="order-3 flex shrink-0 flex-col justify-center lg:order-none lg:col-span-6 lg:col-start-1 lg:row-start-2"
+          aria-label={`Pratinjau Karakter 3D dan Kustomisasi Awal ${localPlayer.displayName}`}
+          className="order-2 flex shrink-0 flex-col justify-center lg:order-none lg:col-span-6 lg:col-start-1 lg:row-start-2"
         >
-          <div className="flex w-full flex-col overflow-hidden rounded-2xl border border-sky-300/25 bg-slate-900/75 p-2.5 shadow-2xl sm:p-4">
-            <div className="relative flex items-center justify-center overflow-hidden rounded-xl bg-[radial-gradient(ellipse_at_center,rgba(56,189,248,0.14)_0%,rgba(15,23,42,0.55)_72%)]">
+          <div className="flex w-full flex-col overflow-hidden rounded-2xl border border-sky-300/25 bg-slate-900/80 p-2.5 shadow-2xl sm:p-3.5">
+            {/* Live Interactive 3D Character Preview */}
+            <div className="relative flex items-center justify-center overflow-hidden rounded-xl bg-[radial-gradient(ellipse_at_center,rgba(56,189,248,0.16)_0%,rgba(15,23,42,0.58)_72%)]">
               <LobbyAvatar3D
                 loadout={localPlayer.avatarAppearance}
                 rankIndex={state.rankIndex}
+                displayName={nameDraft.trim() || localPlayer.displayName}
                 showUntil
                 hideHint
-                className="h-[22dvh] min-h-[144px] max-h-[192px] w-full lg:h-[236px] lg:max-h-[236px]"
+                className="h-[22dvh] min-h-[150px] max-h-[196px] w-full lg:h-[208px] lg:max-h-[208px]"
               />
+              <span className="pointer-events-none absolute top-2 left-2.5 rounded-md bg-slate-950/70 px-2 py-0.5 text-[10px] font-bold text-sky-200">
+                {nameDraft.trim() || localPlayer.displayName} · {rankName} ★{state.star}
+              </span>
               <span className="pointer-events-none absolute right-2 bottom-1 text-[10px] font-semibold text-sky-200/75">
                 Geser 360°
               </span>
             </div>
 
+            {/* Free Starter Pack Character Customizer */}
+            <div className="mt-2.5 rounded-xl border border-slate-700/80 bg-slate-950/75 p-2.5">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Palette className="h-3.5 w-3.5 text-sky-300" />
+                  <h2 className="text-[11.5px] font-bold tracking-wide text-white">
+                    Gaya Karakter Awal
+                  </h2>
+                </div>
+                <span className="rounded bg-emerald-500/18 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                  Starter Pack Gratis
+                </span>
+              </div>
+
+              {/* 4 Compact Category Tabs */}
+              <div className="grid grid-cols-4 gap-1" role="tablist" aria-label="Kategori Gaya Karakter Awal">
+                {(
+                  [
+                    { id: 'body', label: 'Tubuh', icon: User },
+                    { id: 'hair', label: 'Rambut', icon: Scissors },
+                    { id: 'outfit', label: 'Baju', icon: Shirt },
+                    { id: 'face', label: 'Wajah', icon: Smile },
+                  ] as const
+                ).map((tab) => {
+                  const Icon = tab.icon;
+                  const active = starterTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setStarterTab(tab.id)}
+                      className={`flex min-h-[32px] cursor-pointer items-center justify-center gap-1 rounded-lg border px-1.5 py-1 text-[11px] font-bold transition-colors ${
+                        active
+                          ? 'border-sky-400 bg-sky-500/25 text-white'
+                          : 'border-slate-700/70 bg-slate-900/75 text-slate-300 hover:border-slate-500 hover:text-white'
+                      }`}
+                    >
+                      <Icon className="h-3 w-3 shrink-0" />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Tab Content: Body Shape & Gender */}
+              {starterTab === 'body' && (
+                <div className="mt-2 grid grid-cols-2 gap-1.5">
+                  {STARTER_BODY_OPTIONS.map((opt) => {
+                    const isSelected =
+                      (localPlayer.avatarAppearance.body === 'body_standard' ||
+                        !localPlayer.avatarAppearance.body) &&
+                      starterFields.starterBody === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          onUpdateAvatarAppearance({
+                            body: 'body_standard',
+                            starterBody: opt.id,
+                          })
+                        }
+                        aria-pressed={isSelected}
+                        className={`flex cursor-pointer flex-col items-start rounded-lg border px-2.5 py-1.5 text-left transition-all active:scale-[0.98] ${
+                          isSelected
+                            ? 'border-emerald-400 bg-emerald-500/20 text-white'
+                            : 'border-slate-700/80 bg-slate-900/80 text-slate-300 hover:border-slate-500 hover:text-white'
+                        }`}
+                      >
+                        <span className="flex w-full items-center justify-between gap-1 text-[11px] font-bold leading-tight">
+                          <span className="truncate">{opt.label}</span>
+                          {isSelected && <Check className="h-3 w-3 shrink-0 text-emerald-300" />}
+                        </span>
+                        <span className="mt-0.5 text-[10px] text-slate-400">{opt.desc}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Tab Content: Hair Style + Hair Color */}
+              {starterTab === 'hair' && (
+                <div className="mt-2 space-y-2">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {STARTER_HAIR_OPTIONS.map((opt) => {
+                      const isSelected =
+                        localPlayer.avatarAppearance.hair === null &&
+                        starterFields.starterHair === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateAvatarAppearance({
+                              hair: null,
+                              starterHair: opt.id,
+                            })
+                          }
+                          aria-pressed={isSelected}
+                          className={`flex min-h-[32px] cursor-pointer items-center justify-between gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-all active:scale-[0.98] ${
+                            isSelected
+                              ? 'border-emerald-400 bg-emerald-500/20 text-white'
+                              : 'border-slate-700/80 bg-slate-900/80 text-slate-300 hover:border-slate-500 hover:text-white'
+                          }`}
+                        >
+                          <span className="truncate">{opt.label}</span>
+                          {isSelected && <Check className="h-3 w-3 shrink-0 text-emerald-300" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Hair Color Swatches */}
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1.5">
+                    <span className="text-[10.5px] font-semibold text-slate-300">Warna Rambut</span>
+                    <div className="flex items-center gap-1.5">
+                      {STARTER_HAIR_COLORS.map((c) => {
+                        const isSelected =
+                          localPlayer.avatarAppearance.hair === null &&
+                          starterFields.starterHairColor.toUpperCase() === c.hex.toUpperCase();
+                        return (
+                          <button
+                            key={c.hex}
+                            type="button"
+                            title={c.label}
+                            aria-label={`Warna rambut ${c.label}`}
+                            aria-pressed={isSelected}
+                            onClick={() =>
+                              onUpdateAvatarAppearance({
+                                hair: null,
+                                starterHairColor: c.hex,
+                              })
+                            }
+                            className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-2 transition-transform active:scale-90 ${
+                              isSelected
+                                ? 'scale-110 border-white ring-2 ring-sky-400'
+                                : 'border-slate-600 hover:scale-105'
+                            }`}
+                            style={{ backgroundColor: c.hex }}
+                          >
+                            {isSelected && <Check className="h-3 w-3 text-white drop-shadow" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Tab Content: Shirt & Pants Color Combos (6 Free Combos) */}
+              {starterTab === 'outfit' && (
+                <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                  {STARTER_OUTFIT_COMBOS.map((combo) => {
+                    const isSelected =
+                      (localPlayer.avatarAppearance.outfit === 'outfit_classic' ||
+                        !localPlayer.avatarAppearance.outfit) &&
+                      (localPlayer.avatarAppearance.pants === 'pants_navy' ||
+                        !localPlayer.avatarAppearance.pants) &&
+                      starterFields.starterOutfitCombo === combo.id;
+                    return (
+                      <button
+                        key={combo.id}
+                        type="button"
+                        onClick={() =>
+                          onUpdateAvatarAppearance({
+                            outfit: 'outfit_classic',
+                            pants: 'pants_navy',
+                            starterOutfitCombo: combo.id,
+                          })
+                        }
+                        aria-pressed={isSelected}
+                        className={`flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-1 text-left transition-all active:scale-[0.98] ${
+                          isSelected
+                            ? 'border-emerald-400 bg-emerald-500/20 text-white'
+                            : 'border-slate-700/80 bg-slate-900/80 text-slate-300 hover:border-slate-500 hover:text-white'
+                        }`}
+                      >
+                        <span className="flex h-5 w-5 shrink-0 flex-col overflow-hidden rounded border border-white/25">
+                          <span className="h-1/2 w-full" style={{ backgroundColor: combo.shirtHex }} />
+                          <span className="h-1/2 w-full" style={{ backgroundColor: combo.pantsHex }} />
+                        </span>
+                        <span className="truncate text-[10.5px] font-bold leading-tight">
+                          {combo.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Tab Content: 4 Basic Face Expressions */}
+              {starterTab === 'face' && (
+                <div className="mt-2 grid grid-cols-2 gap-1.5">
+                  {STARTER_FACE_OPTIONS.map((opt) => {
+                    const isSelected =
+                      localPlayer.avatarAppearance.face === null &&
+                      starterFields.starterFace === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          onUpdateAvatarAppearance({
+                            face: null,
+                            starterFace: opt.id,
+                          })
+                        }
+                        aria-pressed={isSelected}
+                        className={`flex min-h-[36px] cursor-pointer items-center justify-between gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-all active:scale-[0.98] ${
+                          isSelected
+                            ? 'border-emerald-400 bg-emerald-500/20 text-white'
+                            : 'border-slate-700/80 bg-slate-900/80 text-slate-300 hover:border-slate-500 hover:text-white'
+                        }`}
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <span className="text-sm leading-none" aria-hidden="true">
+                            {opt.emoji}
+                          </span>
+                          <span>{opt.label}</span>
+                        </span>
+                        {isSelected && <Check className="h-3 w-3 shrink-0 text-emerald-300" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             {/* Compact Character Status Metadata */}
-            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 border-t border-slate-800/85 px-1 pt-1.5 text-[11px] font-semibold text-slate-300 sm:text-xs">
-              <span>
-                {localPlayer.displayName} ·{' '}
-                <strong className="text-white">
-                  {rankName} ★{state.star}
-                </strong>
-              </span>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 border-t border-slate-800/85 px-1 pt-1.5 text-[11px] font-semibold text-slate-300">
               <span className="font-[var(--font-mono)] text-sky-300 tabular-nums">
                 Misi {state.completedMainMissions}/100
+              </span>
+              <span className="truncate text-[10.5px] font-medium text-amber-200/90">
+                {untilInfo.shortSkill}
               </span>
               <span className="font-[var(--font-mono)] font-bold text-amber-300 tabular-nums">
                 {state.coins.toLocaleString('id-ID')} LexBux
               </span>
             </div>
-            <p className="mt-0.5 truncate px-1 text-center text-[10.5px] font-medium text-amber-200/90 sm:text-[11px]">
-              Skill: {untilInfo.shortSkill}
-            </p>
 
             {/* Quick Action Buttons: World Map, LexBux Shop & Until Evolutions */}
             <div className="mt-2 grid grid-cols-3 gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={onOpenWorldMap}
-                className="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1 rounded-xl border border-emerald-400/45 bg-emerald-500/15 px-2 py-2 text-[11px] font-bold whitespace-nowrap text-emerald-200 transition-colors hover:bg-emerald-500/25 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-emerald-400 sm:text-xs"
+                className="inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-1 rounded-xl border border-emerald-400/45 bg-emerald-500/15 px-2 py-1.5 text-[11px] font-bold whitespace-nowrap text-emerald-200 transition-colors hover:bg-emerald-500/25 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-emerald-400 sm:text-xs"
               >
                 <MapIcon className="h-3.5 w-3.5 shrink-0" />
                 <span>Map ({state.unlockedRegions.length}/4)</span>
@@ -501,7 +750,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
               <button
                 type="button"
                 onClick={onOpenShop}
-                className="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1 rounded-xl border border-amber-400/50 bg-amber-500/18 px-2 py-2 text-[11px] font-bold whitespace-nowrap text-amber-200 transition-colors hover:bg-amber-500/28 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-amber-400 sm:text-xs"
+                className="inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-1 rounded-xl border border-amber-400/50 bg-amber-500/18 px-2 py-1.5 text-[11px] font-bold whitespace-nowrap text-amber-200 transition-colors hover:bg-amber-500/28 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-amber-400 sm:text-xs"
               >
                 <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
                 <span>LexBux Shop</span>
@@ -509,7 +758,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
               <button
                 type="button"
                 onClick={onOpenEvolutions}
-                className="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1 rounded-xl border border-sky-400/45 bg-sky-500/15 px-2 py-2 text-[11px] font-bold whitespace-nowrap text-sky-200 transition-colors hover:bg-sky-500/25 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-sky-400 sm:text-xs"
+                className="inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-1 rounded-xl border border-sky-400/45 bg-sky-500/15 px-2 py-1.5 text-[11px] font-bold whitespace-nowrap text-sky-200 transition-colors hover:bg-sky-500/25 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-sky-400 sm:text-xs"
               >
                 <Sparkles className="h-3.5 w-3.5 shrink-0" />
                 <span>Until</span>
@@ -518,10 +767,10 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           </div>
         </section>
 
-        {/* RIGHT / PRIMARY ON MOBILE: Player Identity, Play Mode / Server Selector, Daily Target & Start CTA */}
+        {/* RIGHT (DESKTOP) / BELOW CUSTOMIZER (MOBILE): Player Identity, Play Mode / Server Selector, Daily Target & Start CTA */}
         <section
           aria-label="Identitas Pemain, Pilihan Server, dan Tombol Mulai"
-          className="order-2 flex shrink-0 flex-col gap-2.5 lg:order-none lg:col-span-6 lg:col-start-7 lg:row-start-1 lg:row-span-2 lg:gap-3"
+          className="order-3 flex shrink-0 flex-col gap-2.5 lg:order-none lg:col-span-6 lg:col-start-7 lg:row-start-1 lg:row-span-2 lg:gap-3"
         >
           {/* Player Identity & Solo / Multiplayer Server Selector Card */}
           <div className="rounded-2xl border border-sky-400/25 bg-slate-900/90 p-3.5 shadow-xl sm:p-4">

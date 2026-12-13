@@ -1,10 +1,16 @@
 import * as THREE from 'three';
 import {
+  getStarterHairColors,
+  getStarterOutfitCombo,
+  sanitizeStarterFields,
+} from '../data/starterAvatar';
+import {
   AnimalId,
   CarryItemId,
   EquippedLoadout,
   FamilyMemberId,
   NPCEntity,
+  StarterBodyStyle,
   UNTIL_META,
   VehicleId,
 } from '../types/game';
@@ -248,7 +254,10 @@ interface BodyProportions {
   heroicShoulders: boolean;
 }
 
-function getBodyProportions(bodyId: string | null): BodyProportions {
+function getBodyProportions(
+  bodyId: string | null,
+  starterBody?: StarterBodyStyle,
+): BodyProportions {
   if (bodyId === 'body_mini') {
     return {
       legH: 0.34,
@@ -369,7 +378,68 @@ function getBodyProportions(bodyId: string | null): BodyProportions {
       heroicShoulders: true,
     };
   }
-  // Standard Classic Roblox Hero (Default)
+  // Free Starter Pack body shapes when using default 'body_standard' (or null)
+  if (starterBody === 'girl_standard') {
+    return {
+      legH: 0.58,
+      legW: 0.28,
+      hipSpread: 0.17,
+      torsoW: 0.66,
+      torsoH: 0.74,
+      torsoD: 0.37,
+      armW: 0.21,
+      armH: 0.66,
+      headR: 0.33,
+      headH: 0.63,
+      headBevel: 0.105,
+      headScaleX: 0.99,
+      headScaleY: 1.0,
+      headScaleZ: 0.99,
+      roundedTorso: false,
+      heroicShoulders: false,
+    };
+  }
+  if (starterBody === 'athletic') {
+    return {
+      legH: 0.66,
+      legW: 0.33,
+      hipSpread: 0.20,
+      torsoW: 0.84,
+      torsoH: 0.82,
+      torsoD: 0.44,
+      armW: 0.26,
+      armH: 0.74,
+      headR: 0.34,
+      headH: 0.64,
+      headBevel: 0.105,
+      headScaleX: 1.0,
+      headScaleY: 1.0,
+      headScaleZ: 1.0,
+      roundedTorso: false,
+      heroicShoulders: true,
+    };
+  }
+  if (starterBody === 'chibi') {
+    return {
+      legH: 0.40,
+      legW: 0.29,
+      hipSpread: 0.17,
+      torsoW: 0.66,
+      torsoH: 0.56,
+      torsoD: 0.39,
+      armW: 0.22,
+      armH: 0.48,
+      headR: 0.37,
+      headH: 0.66,
+      headBevel: 0.11,
+      headScaleX: 1.03,
+      headScaleY: 0.98,
+      headScaleZ: 1.01,
+      roundedTorso: false,
+      heroicShoulders: false,
+    };
+  }
+  // Standard Classic Roblox Hero (boy_standard Default)
   return {
     legH: 0.56,
     legW: 0.32,
@@ -401,7 +471,11 @@ export function createKenzoModel(
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  const bp = getBodyProportions(loadout.body);
+  const starter = sanitizeStarterFields(loadout);
+  const starterOutfit = getStarterOutfitCombo(starter.starterOutfitCombo);
+  const starterHairColors = getStarterHairColors(starter.starterHairColor);
+
+  const bp = getBodyProportions(loadout.body, starter.starterBody);
   const shoeH = 0.18;
   const hipY = bp.legH + shoeH;
   const torsoCenterY = hipY + bp.torsoH * 0.5;
@@ -427,7 +501,9 @@ export function createKenzoModel(
           ? '#F4B886'
           : loadout.face === 'face_goofy'
             ? '#FFCB8E'
-            : '#FFCC99';
+            : !loadout.face && starter.starterFace === 'sweet'
+              ? '#FFE0C4'
+              : '#FFCC99';
   const skinMat = makeMat(skinHex, 0.56, 0.02);
   const handSkinMat = makeMat(skinHex, 0.6, 0.02);
 
@@ -443,7 +519,7 @@ export function createKenzoModel(
         ? '#1D4ED8'
         : activePants === 'pants_cyber' || activePants === 'pants_hyperdrive_quantum'
           ? '#0F172A'
-          : '#1E293B';
+          : starterOutfit.pantsHex;
   const legMat = makeMat(
     pantsColor,
     activePants === 'pants_cyber' || activePants === 'pants_hyperdrive_quantum' ? 0.3 : 0.72,
@@ -461,7 +537,7 @@ export function createKenzoModel(
             ? '#F59E0B'
             : activeOutfit === 'outfit_galactic_emperor'
               ? '#4C1D95'
-              : '#1D4ED8';
+              : starterOutfit.sleeveHex;
   const sleeveMat = makeMat(
     sleeveColor,
     activeOutfit === 'outfit_cyber' ||
@@ -724,7 +800,15 @@ export function createKenzoModel(
   bodyGroup.add(leftLegPivot, rightLegPivot);
 
   /* ==================== TORSO & 5 DISTINCT 3D SHIRTS ==================== */
-  const torsoFrontTex = createKenzoTorsoTexture(maxAnisotropy, activeOutfit);
+  const cleanInitial = (displayName || 'K').trim().charAt(0).toUpperCase();
+  const emblemChar = /[A-Z0-9]/.test(cleanInitial) ? cleanInitial : 'K';
+  const torsoFrontTex = createKenzoTorsoTexture(maxAnisotropy, activeOutfit, {
+    shirtHex: starterOutfit.shirtHex,
+    collarHex: starterOutfit.collarHex,
+    stripeHex: starterOutfit.stripeHex,
+    emblemTextColor: starterOutfit.emblemTextColor,
+    emblemChar,
+  });
   const torsoBaseColor =
     activeOutfit === 'outfit_hoodie'
       ? '#DC2626'
@@ -736,7 +820,7 @@ export function createKenzoModel(
             ? '#F59E0B'
             : activeOutfit === 'outfit_galactic_emperor'
               ? '#4C1D95'
-              : '#2563EB';
+              : starterOutfit.shirtHex;
   const isMetallicOutfit =
     activeOutfit === 'outfit_cyber' ||
     activeOutfit === 'outfit_champion' ||
@@ -1242,12 +1326,15 @@ export function createKenzoModel(
   headGroup.add(headMesh);
 
   // Flush curved classic Roblox face decal (zero z-fighting, 100% symmetrical, crisp from every angle)
+  const resolvedFaceId: string | null =
+    loadout.face ??
+    (starter.starterFace === 'happy' ? null : `starter_${starter.starterFace}`);
   const facePatch = createClassicFaceDecalMesh(
     bp.headR,
     bp.headH,
     bp.headBevel,
     maxAnisotropy,
-    loadout.face,
+    resolvedFaceId,
   );
   facePatch.scale.set(hSx, hSy, hSz);
   headGroup.add(facePatch);
@@ -1663,19 +1750,90 @@ export function createKenzoModel(
       }
     }
   } else {
-    // Default Classic Roblox Kid-Friendly Neat Layered Brown Hair (ZERO pointy horn!)
-    const hairMat = makeMat('#3E2723', 0.68, 0.03);
-    const hairLightMat = makeMat('#4E342E', 0.65, 0.03);
-    addLayeredBlockyHairBase(hairMat);
+    // Free Starter Pack Hairstyles tinted with player's chosen starterHairColor
+    const hairMat = makeMat(starterHairColors.main, 0.64, 0.04);
+    const hairLightMat = makeMat(starterHairColors.light, 0.6, 0.04);
 
-    // Clean, friendly stepped side-swept Roblox forehead bangs strictly on upper forehead
-    const bangMain = new THREE.Mesh(new THREE.BoxGeometry(hw * 1.48, 0.09, 0.10), hairLightMat);
-    bangMain.position.set(-hw * 0.2, hh - 0.055, hd + 0.01);
-    const bangSide = new THREE.Mesh(new THREE.BoxGeometry(hw * 0.56, 0.075, 0.09), hairMat);
-    bangSide.position.set(hw * 0.66, hh - 0.045, hd + 0.005);
-    const backNape = new THREE.Mesh(new THREE.BoxGeometry(hw * 1.78, 0.12, 0.12), hairLightMat);
-    backNape.position.set(0, -hh * 0.62, -(hd + 0.05));
-    headGroup.add(bangMain, bangSide, backNape);
+    if (starter.starterHair === 'spiky') {
+      // Starter Spiky: energetic layered blocky spikes in chosen color
+      addLayeredBlockyHairBase(hairMat, { skipUpperTop: true });
+      const bangLeft = new THREE.Mesh(new THREE.BoxGeometry(hw * 0.9, 0.088, 0.105), hairMat);
+      bangLeft.position.set(-hw * 0.42, hh - 0.058, hd + 0.01);
+      bangLeft.rotation.z = 0.09;
+      const bangRight = new THREE.Mesh(new THREE.BoxGeometry(hw * 0.72, 0.075, 0.095), hairLightMat);
+      bangRight.position.set(hw * 0.5, hh - 0.048, hd + 0.005);
+      bangRight.rotation.z = -0.1;
+      headGroup.add(bangLeft, bangRight);
+
+      const starterTufts: Array<[number, number, number, number, number, number, number, number]> = hasHat
+        ? [
+            [-hw * 0.7, hh - 0.01, -0.2, 0.19, 0.10, 0.22, -0.18, 0.2],
+            [hw * 0.7, hh - 0.01, -0.2, 0.19, 0.10, 0.22, -0.18, -0.2],
+          ]
+        : [
+            [-0.14, hh + 0.09, 0.05, 0.22, 0.14, 0.24, 0.14, 0.16],
+            [0.14, hh + 0.105, 0.02, 0.21, 0.15, 0.24, 0.1, -0.18],
+            [0, hh + 0.115, -0.14, 0.28, 0.15, 0.26, -0.16, 0.04],
+            [-0.21, hh + 0.065, -0.15, 0.20, 0.13, 0.24, -0.14, 0.26],
+            [0.21, hh + 0.065, -0.15, 0.20, 0.13, 0.24, -0.14, -0.26],
+          ];
+      starterTufts.forEach(([x, y, z, w, h, d, rx, rz], idx) => {
+        const tuft = new THREE.Mesh(
+          new THREE.BoxGeometry(w, h, d),
+          idx % 2 === 0 ? hairMat : hairLightMat,
+        );
+        tuft.position.set(x, y, z);
+        tuft.rotation.set(rx, 0, rz);
+        headGroup.add(tuft);
+      });
+    } else if (starter.starterHair === 'bob') {
+      // Starter Bob: neat rounded blocky bob framing sides & back (100% open face!)
+      addLayeredBlockyHairBase(hairMat, { sideDrop: hh * 1.66, backDepth: 0.18 });
+      const fringe = new THREE.Mesh(new THREE.BoxGeometry(hw * 1.94, 0.095, 0.105), hairLightMat);
+      fringe.position.set(0, hh - 0.055, hd + 0.012);
+      const backBob = new THREE.Mesh(new THREE.BoxGeometry(hw * 2.22, hh * 0.56, 0.18), hairLightMat);
+      backBob.position.set(0, -hh * 0.54, -(hd + 0.06));
+      for (const side of [-1, 1]) {
+        const cheekFrame = new THREE.Mesh(new THREE.BoxGeometry(0.125, hh * 0.62, hd * 1.16), hairLightMat);
+        cheekFrame.position.set(side * (hw + 0.03), -hh * 0.42, -hd * 0.22);
+        headGroup.add(cheekFrame);
+      }
+      headGroup.add(fringe, backBob);
+    } else if (starter.starterHair === 'ponytail') {
+      // Starter Ponytail: clean center-parted bangs + back hair band + animated ponytail
+      const bandMat = makeMat(starterOutfit.shirtHex, 0.38, 0.15);
+      addLayeredBlockyHairBase(hairMat, { sideDrop: hh * 1.24 });
+      for (const side of [-1, 1]) {
+        const bang = new THREE.Mesh(new THREE.BoxGeometry(hw * 0.86, 0.085, 0.10), hairLightMat);
+        bang.position.set(side * hw * 0.48, hh - 0.055, hd + 0.008);
+        bang.rotation.z = -side * 0.08;
+        headGroup.add(bang);
+      }
+      const tie = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.11, 0.11), bandMat);
+      tie.position.set(0, hh * 0.34, -(hd + 0.12));
+      headGroup.add(tie);
+
+      ponytailPivot = new THREE.Group();
+      ponytailPivot.position.set(0, hh * 0.34, -(hd + 0.15));
+      const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 0.18), hairMat);
+      p1.position.set(0, -0.11, -0.07);
+      const p2 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.16), hairLightMat);
+      p2.position.set(0, -0.31, -0.10);
+      const p3 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 0.13), hairMat);
+      p3.position.set(0, -0.48, -0.11);
+      ponytailPivot.add(p1, p2, p3);
+      headGroup.add(ponytailPivot);
+    } else {
+      // Starter Neat Side-Swept Hair (Default)
+      addLayeredBlockyHairBase(hairMat);
+      const bangMain = new THREE.Mesh(new THREE.BoxGeometry(hw * 1.48, 0.09, 0.10), hairLightMat);
+      bangMain.position.set(-hw * 0.2, hh - 0.055, hd + 0.01);
+      const bangSide = new THREE.Mesh(new THREE.BoxGeometry(hw * 0.56, 0.075, 0.09), hairMat);
+      bangSide.position.set(hw * 0.66, hh - 0.045, hd + 0.005);
+      const backNape = new THREE.Mesh(new THREE.BoxGeometry(hw * 1.78, 0.12, 0.12), hairLightMat);
+      backNape.position.set(0, -hh * 0.62, -(hd + 0.05));
+      headGroup.add(bangMain, bangSide, backNape);
+    }
   }
 
   /* ==================== EYEWEAR ACCESSORIES (EXACT ATTACHMENT ON faceAnchor) ==================== */

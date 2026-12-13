@@ -224,9 +224,18 @@ export function createFloorTileTexture(
   return configureColorTexture(new THREE.CanvasTexture(c), maxAnisotropy, repX, repY);
 }
 
+export interface StarterShirtTextureStyle {
+  shirtHex: string;
+  collarHex: string;
+  stripeHex: string;
+  emblemTextColor: string;
+  emblemChar?: string;
+}
+
 export function createKenzoTorsoTexture(
   maxAnisotropy: number,
   outfit: string | null,
+  starterShirt?: StarterShirtTextureStyle,
 ): THREE.CanvasTexture {
   const [c, ctx] = createCanvas(128, 128);
   if (outfit === 'outfit_hoodie') {
@@ -466,18 +475,27 @@ export function createKenzoTorsoTexture(
     ctx.fillStyle = '#FEF08A';
     ctx.fillRect(46, 106, 36, 16);
   } else {
-    // Classic Blue 'K' Tee (Default)
-    ctx.fillStyle = '#2563EB';
+    // Classic Starter Tee (supports customizable free Starter Pack color combos & player initial)
+    const shirtHex = starterShirt?.shirtHex ?? '#2563EB';
+    const collarHex = starterShirt?.collarHex ?? '#1D4ED8';
+    const stripeHex = starterShirt?.stripeHex ?? '#60A5FA';
+    const emblemColor = starterShirt?.emblemTextColor ?? '#FFFFFF';
+    const emblemChar = starterShirt?.emblemChar || 'K';
+
+    ctx.fillStyle = shirtHex;
     ctx.fillRect(0, 0, 128, 128);
-    ctx.fillStyle = '#1D4ED8';
+    ctx.fillStyle = collarHex;
     ctx.fillRect(0, 0, 128, 14);
-    ctx.fillStyle = '#60A5FA';
-    ctx.fillRect(0, 14, 128, 5);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '900 74px "Fredoka", Arial, sans-serif';
+    ctx.fillStyle = stripeHex;
+    ctx.fillRect(0, 14, 128, 6);
+    // Clean sporty chest stripe accent
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillRect(0, 108, 128, 10);
+    ctx.fillStyle = emblemColor;
+    ctx.font = '900 72px "Fredoka", Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('K', 64, 68);
+    ctx.fillText(emblemChar, 64, 68);
   }
   return configureColorTexture(new THREE.CanvasTexture(c), maxAnisotropy);
 }
@@ -897,8 +915,150 @@ export function createExpressiveFaceOverlayTexture(
       ctx.arc(ex, 125, 4.5, 0, Math.PI * 2);
       ctx.fill();
     }
+  } else if (faceId === 'starter_cool') {
+    // Starter Cool Expression: confident angled brows, bright focused eyes, cool smirk
+    ctx.fillStyle = '#1E293B';
+    ctx.beginPath();
+    ctx.moveTo(56, 90);
+    ctx.lineTo(104, 96);
+    ctx.lineTo(102, 104);
+    ctx.lineTo(54, 98);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(200, 90);
+    ctx.lineTo(152, 96);
+    ctx.lineTo(154, 104);
+    ctx.lineTo(202, 98);
+    ctx.closePath();
+    ctx.fill();
+
+    for (const ex of [82, 174]) {
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.roundRect(ex - 19, 108, 38, 28, 10);
+      ctx.fill();
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath();
+      ctx.arc(ex, 125, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(ex - 6, 117, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.strokeStyle = '#7C2D12';
+    ctx.lineWidth = 8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(96, 176);
+    ctx.quadraticCurveTo(132, 190, 162, 166);
+    ctx.stroke();
+  } else if (faceId === 'starter_sweet') {
+    // Starter Sweet Expression: sparkling warm eyes with delicate lashes, rosy cheeks & sweet smile
+    ctx.strokeStyle = '#6D4C41';
+    ctx.lineWidth = 4.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(82, 90, 18, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(174, 90, 18, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
+
+    for (const [idx, ex] of [82, 174].entries()) {
+      const side = idx === 0 ? -1 : 1;
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.ellipse(ex, 124, 18, 23, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(ex - 6, 115, 6.5, 0, Math.PI * 2);
+      ctx.arc(ex + 6, 132, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cute delicate outer eyelashes
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 4.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(ex + side * 14, 110);
+      ctx.lineTo(ex + side * 24, 103);
+      ctx.moveTo(ex + side * 16, 118);
+      ctx.lineTo(ex + side * 25, 115);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = 'rgba(244, 114, 182, 0.48)';
+    ctx.beginPath();
+    ctx.ellipse(48, 158, 19, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(208, 158, 19, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#9F1239';
+    ctx.lineWidth = 7.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(128, 162, 26, 0.16 * Math.PI, 0.84 * Math.PI);
+    ctx.stroke();
+  } else if (faceId === 'starter_playful') {
+    // Starter Playful Expression: cheerful wink + wide happy grin & cute playful tongue
+    ctx.strokeStyle = '#5D4037';
+    ctx.lineWidth = 5.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(60, 82);
+    ctx.quadraticCurveTo(82, 70, 104, 82);
+    ctx.moveTo(154, 92);
+    ctx.quadraticCurveTo(174, 82, 196, 92);
+    ctx.stroke();
+
+    // Open bright left eye
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.roundRect(66, 102, 30, 40, 13);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(76, 114, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cheerful winking right eye (>)
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 8;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(158, 110);
+    ctx.lineTo(186, 122);
+    ctx.lineTo(158, 134);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(251, 146, 60, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(50, 156, 16, 9.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(206, 156, 16, 9.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Big playful open grin + pink tongue
+    ctx.fillStyle = '#7F1D1D';
+    ctx.beginPath();
+    ctx.arc(128, 162, 36, 0.06 * Math.PI, 0.94 * Math.PI);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#FB7185';
+    ctx.beginPath();
+    ctx.ellipse(142, 194, 14, 15, 0.16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#9F1239';
+    ctx.lineWidth = 3;
+    ctx.stroke();
   } else {
-    // Classic Kid-Friendly Roblox Default Smile: clean symmetrical oval eyes + happy warm smile
+    // Classic Kid-Friendly Roblox Default Smile (starter_happy): clean symmetrical oval eyes + happy warm smile
     ctx.strokeStyle = '#5D4037';
     ctx.lineWidth = 5;
     ctx.lineCap = 'round';

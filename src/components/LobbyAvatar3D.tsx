@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { getAvatarAppearanceSignature } from '../data/starterAvatar';
 import {
   createKenzoModel,
   createUntilModel,
@@ -13,6 +14,7 @@ import { EquippedLoadout } from '../types/game';
 interface LobbyAvatar3DProps {
   loadout: EquippedLoadout;
   rankIndex: number;
+  displayName?: string;
   showUntil?: boolean;
   viewSide?: 'front' | 'back';
   rotateNonce?: number;
@@ -54,19 +56,8 @@ function disposeGroup(root: THREE.Object3D): void {
   });
 }
 
-function getLoadoutSignature(loadout: EquippedLoadout): string {
-  return [
-    loadout.face ?? '',
-    loadout.body ?? '',
-    loadout.hair ?? '',
-    loadout.hat ?? '',
-    loadout.outfit ?? '',
-    loadout.pants ?? '',
-    loadout.shoes ?? '',
-    loadout.accessory ?? '',
-    loadout.backVfx ?? '',
-    loadout.auraVfx ?? '',
-  ].join('|');
+function getLoadoutSignature(loadout: EquippedLoadout, displayName = 'Kenzo'): string {
+  return `${displayName}|${getAvatarAppearanceSignature(loadout)}`;
 }
 
 /**
@@ -77,6 +68,7 @@ function getLoadoutSignature(loadout: EquippedLoadout): string {
 export const LobbyAvatar3D: React.FC<LobbyAvatar3DProps> = ({
   loadout,
   rankIndex,
+  displayName = 'Kenzo',
   showUntil = true,
   viewSide = 'front',
   rotateNonce = 0,
@@ -90,18 +82,20 @@ export const LobbyAvatar3D: React.FC<LobbyAvatar3DProps> = ({
 
   const loadoutRef = useRef(loadout);
   const rankRef = useRef(rankIndex);
+  const displayNameRef = useRef(displayName);
   const showUntilRef = useRef(showUntil);
   const disableAutoTurntableRef = useRef(disableAutoTurntable);
   const syncNowRef = useRef<(() => void) | null>(null);
   loadoutRef.current = loadout;
   rankRef.current = rankIndex;
+  displayNameRef.current = displayName;
   showUntilRef.current = showUntil;
   disableAutoTurntableRef.current = disableAutoTurntable;
 
-  // Immediately synchronize 3D Kenzo meshes whenever loadout or rank changes (Try-On / Equip)
+  // Immediately synchronize 3D Kenzo meshes whenever loadout, name, or rank changes (Try-On / Starter / Equip)
   useEffect(() => {
     syncNowRef.current?.();
-  }, [loadout, rankIndex, showUntil]);
+  }, [loadout, rankIndex, displayName, showUntil]);
 
   // Interactive drag-to-rotate & controlled front/back rotation state
   const dragRef = useRef({
@@ -267,13 +261,19 @@ export const LobbyAvatar3D: React.FC<LobbyAvatar3DProps> = ({
     let builtUntilRank = -1;
 
     const syncModels = () => {
-      const sig = getLoadoutSignature(loadoutRef.current);
+      const sig = getLoadoutSignature(loadoutRef.current, displayNameRef.current);
       if (sig !== builtKenzoSig || !kenzoRig) {
         if (kenzoRig) {
           kenzoHolder.remove(kenzoRig.root);
           disposeGroup(kenzoRig.root);
         }
-        kenzoRig = createKenzoModel(loadoutRef.current, null, maxAnisotropy, false);
+        kenzoRig = createKenzoModel(
+          loadoutRef.current,
+          null,
+          maxAnisotropy,
+          false,
+          displayNameRef.current,
+        );
         kenzoHolder.add(kenzoRig.root);
         builtKenzoSig = sig;
       }
