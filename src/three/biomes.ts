@@ -6,9 +6,10 @@ import {
   getOrganicCoastFactor,
   ISLAND_RX,
   ISLAND_RZ,
+  OUTSIDE_SCALE_FACTOR,
+  OUTSIDE_WORLD_SCALE,
   RIVER_CENTER_WX,
   RIVER_HALF_W,
-  WORLD_SCALE,
 } from './terrain';
 import {
   createAsphaltRoadTexture,
@@ -102,10 +103,10 @@ function addContouredRoadStrip(
   mat: THREE.Material,
 ): void {
   const c = gameToWorld(seg.gx + seg.gw / 2, seg.gy + seg.gh / 2, 'outside');
-  const w3 = seg.gw * WORLD_SCALE;
-  const d3 = seg.gh * WORLD_SCALE;
-  const segX = Math.max(2, Math.min(28, Math.round(w3 / 2.6)));
-  const segZ = Math.max(2, Math.min(28, Math.round(d3 / 2.6)));
+  const w3 = seg.gw * OUTSIDE_WORLD_SCALE;
+  const d3 = seg.gh * OUTSIDE_WORLD_SCALE;
+  const segX = Math.max(2, Math.min(36, Math.round(w3 / 4.2)));
+  const segZ = Math.max(2, Math.min(36, Math.round(d3 / 4.2)));
 
   const geom = new THREE.PlaneGeometry(w3, d3, segX, segZ);
   geom.rotateX(-Math.PI / 2);
@@ -115,7 +116,7 @@ function addContouredRoadStrip(
     const vx = c.x + pos.getX(i);
     const vz = c.z + pos.getZ(i);
     const wy = Math.max(0.02, getGroundHeight(vx, vz));
-    pos.setY(i, wy + 0.06);
+    pos.setY(i, wy + 0.08);
   }
   geom.computeVertexNormals();
 
@@ -128,11 +129,14 @@ function addContouredRoadStrip(
 /** Check if a 3D world point (wx, wz) sits too close to any main road, building plaza, or river */
 function isTooCloseToRoadOrDistrict(wx: number, wz: number): boolean {
   // River clearance
-  if (Math.abs(wx - RIVER_CENTER_WX) < RIVER_HALF_W + 2.8) return true;
+  if (Math.abs(wx - RIVER_CENTER_WX) < RIVER_HALF_W + 7.5) return true;
+
+  // Keep the North Ceremonial Avenue leading to Explorer Ridge Gate 1 clear
+  if (wz < -118 && Math.abs(wx) < 58) return true;
 
   // Convert to game coords for road & landmark exclusion
-  const gx = wx / WORLD_SCALE + 1600;
-  const gy = wz / WORLD_SCALE + 1600;
+  const gx = wx / OUTSIDE_WORLD_SCALE + 1600;
+  const gy = wz / OUTSIDE_WORLD_SCALE + 1600;
 
   // Exclude main road corridors
   for (let i = 0; i < DISTRICT_HIGHWAYS.length; i++) {
@@ -197,7 +201,7 @@ function buildInstancedIslandTrees(
     const wy = getGroundHeight(wx, wz);
     if (wy < -0.1) continue;
 
-    const sc = 0.86 + seeded(i + seedOffset + 193) * 0.46;
+    const sc = (0.86 + seeded(i + seedOffset + 193) * 0.46) * 2.15;
     const yaw = seeded(i + seedOffset + 317) * Math.PI * 2;
 
     dummy.position.set(wx, wy + (isPalm ? 2.1 * sc : 1.2 * sc), wz);
@@ -238,19 +242,19 @@ function buildCoastalRocksAndIslets(
   const g = new THREE.Group();
   const rockGeo = new THREE.DodecahedronGeometry(1.0, 0);
   const rockMat = makeStdMat(rockColor, 0.88, 0.04);
-  const rocks = new THREE.InstancedMesh(rockGeo, rockMat, 52);
+  const rocks = new THREE.InstancedMesh(rockGeo, rockMat, 72);
   const dummy = new THREE.Object3D();
 
-  for (let i = 0; i < 52; i++) {
-    const a = (i / 52) * Math.PI * 2 + seeded(i + 12) * 0.12;
+  for (let i = 0; i < 72; i++) {
+    const a = (i / 72) * Math.PI * 2 + seeded(i + 12) * 0.12;
     const coast = getOrganicCoastFactor(a);
     const r = 0.95 + seeded(i + 88) * 0.12;
     const wx = Math.cos(a) * ISLAND_RX * coast * r;
     const wz = Math.sin(a) * ISLAND_RZ * coast * r;
-    const sx = 1.1 + seeded(i + 201) * 2.2;
-    const sy = 0.65 + seeded(i + 245) * 1.25;
-    const sz = 1.1 + seeded(i + 299) * 2.0;
-    dummy.position.set(wx, -0.35 + sy * 0.35, wz);
+    const sx = (1.1 + seeded(i + 201) * 2.2) * 2.5;
+    const sy = (0.65 + seeded(i + 245) * 1.25) * 2.3;
+    const sz = (1.1 + seeded(i + 299) * 2.0) * 2.5;
+    dummy.position.set(wx, -0.5 + sy * 0.35, wz);
     dummy.rotation.set(seeded(i) * 0.4, seeded(i + 5) * Math.PI, 0);
     dummy.scale.set(sx, sy, sz);
     dummy.updateMatrix();
@@ -263,18 +267,18 @@ function buildCoastalRocksAndIslets(
   // 8 surrounding scenic mini-islets in the outer bay for rich horizon depth
   const sandMat = makeStdMat(sandColor, 0.88);
   const grassMat = makeStdMat(isletGrassColor, 0.8);
-  const isletAngles = [0.25, 1.0, 1.8, 2.55, 3.35, 4.15, 4.95, 5.7];
+  const isletAngles = [0.25, 1.0, 1.8, 2.55, 3.35, 4.15, 5.7];
   isletAngles.forEach((ang, idx) => {
     const distX = ISLAND_RX * (1.44 + (idx % 2) * 0.24);
     const distZ = ISLAND_RZ * (1.44 + ((idx + 1) % 2) * 0.24);
     const ix = Math.cos(ang) * distX;
     const iz = Math.sin(ang) * distZ;
-    const rad = 10.5 + (idx % 3) * 4.5;
+    const rad = (10.5 + (idx % 3) * 4.5) * 2.5;
 
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.85, rad * 1.15, 2.0, 9), sandMat);
-    base.position.set(ix, -1.0, iz);
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.52, rad * 0.8, 1.8, 9), grassMat);
-    cap.position.set(ix, 0.55, iz);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.85, rad * 1.15, 4.5, 9), sandMat);
+    base.position.set(ix, -1.6, iz);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.52, rad * 0.8, 4.2, 9), grassMat);
+    cap.position.set(ix, 2.1, iz);
     g.add(base, cap);
   });
 
@@ -350,15 +354,15 @@ function buildSpawnIslandBiome(maxAnisotropy: number): THREE.Group {
     map: createWoodPlankTexture(maxAnisotropy),
     roughness: 0.78,
   });
-  const southPier = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.26, 12.5), plankMat);
-  southPier.position.set(-46, 0.15, 62);
+  const southPier = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.42, 32.0), plankMat);
+  southPier.position.set(-46 * OUTSIDE_SCALE_FACTOR, 0.22, 62 * OUTSIDE_SCALE_FACTOR);
   southPier.castShadow = true;
   southPier.receiveShadow = true;
   g.add(southPier);
 
-  // Dense lush green village trees & coastal palms across the 3200 x 3200 island
-  g.add(buildInstancedIslandTrees(90, 10, '#78350F', ['#22C55E', '#16A34A', '#4ADE80'], false));
-  g.add(buildInstancedIslandTrees(36, 220, '#92400E', ['#15803D', '#22C55E'], true));
+  // Dense lush green village trees & coastal palms across the 3x Spawn Valley island
+  g.add(buildInstancedIslandTrees(175, 10, '#78350F', ['#22C55E', '#16A34A', '#4ADE80'], false));
+  g.add(buildInstancedIslandTrees(64, 220, '#92400E', ['#15803D', '#22C55E'], true));
   g.add(buildCoastalRocksAndIslets('#78716C', '#22C55E', '#FDE68A'));
 
   return g;

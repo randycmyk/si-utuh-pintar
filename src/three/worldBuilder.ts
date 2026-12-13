@@ -37,6 +37,8 @@ import {
   gameToWorld,
   getGroundHeight,
   ISLAND_RZ,
+  OUTSIDE_SCALE_FACTOR,
+  OUTSIDE_WORLD_SCALE,
   RIVER_CENTER_WX,
   RIVER_HALF_W,
   WORLD_SCALE,
@@ -407,6 +409,7 @@ function buildHouse3D(b: BuildingDef, maxAnisotropy: number): THREE.Group {
     Math.min(w * 0.76, 5.6),
     maxAnisotropy,
   );
+  g.scale.setScalar(OUTSIDE_SCALE_FACTOR);
   return g;
 }
 
@@ -573,6 +576,7 @@ function buildSchool3D(b: BuildingDef, maxAnisotropy: number): THREE.Group {
     Math.min(w * 0.78, 6.4),
     maxAnisotropy,
   );
+  g.scale.setScalar(OUTSIDE_SCALE_FACTOR);
   return g;
 }
 
@@ -731,6 +735,7 @@ function buildMarket3D(b: BuildingDef, maxAnisotropy: number): THREE.Group {
     Math.min(w * 0.8, 6.0),
     maxAnisotropy,
   );
+  g.scale.setScalar(OUTSIDE_SCALE_FACTOR);
   return g;
 }
 
@@ -792,19 +797,19 @@ function buildPickupVisual(
 export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   const group = new THREE.Group();
 
-  // Extended Horizon Ocean / Cloud Sea Floor Plane
+  // Extended Horizon Ocean / Cloud Sea Floor Plane spanning far past the 3x unified world
   const oceanMat = makeStdMat('#0284C7', 0.28, 0.12, {
     emissive: '#0369A1',
     emissiveIntensity: 0.14,
   });
-  const oceanMesh = new THREE.Mesh(new THREE.PlaneGeometry(1050, 1050), oceanMat);
+  const oceanMesh = new THREE.Mesh(new THREE.PlaneGeometry(3400, 3400), oceanMat);
   oceanMesh.rotation.x = -Math.PI / 2;
   oceanMesh.position.y = -0.95;
   oceanMesh.receiveShadow = true;
   group.add(oceanMesh);
 
-  // Organic Coastal Sand / Cliff Rim beneath the 3200x3200 Island
-  const beachRimGeo = createOrganicRimGeometry(0.91, 1.11, -0.22, -2.6, 76);
+  // Organic Coastal Sand / Cliff Rim beneath the 3x Expanded Island
+  const beachRimGeo = createOrganicRimGeometry(0.91, 1.11, -0.35, -5.2, 84);
   const beachRimMat = makeStdMat('#FDE68A', 0.88, 0.02);
   const beachRim = new THREE.Mesh(beachRimGeo, beachRimMat);
   beachRim.receiveShadow = true;
@@ -812,14 +817,14 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
 
   // Per-region Organic Island Surface Textures (swapped cleanly without rebuilding geometry)
   const islandTextures: Record<WorldRegionId, THREE.CanvasTexture> = {
-    spawn_island: createGrassStudTexture(maxAnisotropy, '#43B86E', '#38A660', 48, 48),
-    emerald_river: createGrassStudTexture(maxAnisotropy, '#2EA459', '#25904C', 48, 48),
-    metro_town: createGrassStudTexture(maxAnisotropy, '#4AA878', '#3F976A', 48, 48),
-    sky_citadel: createGrassStudTexture(maxAnisotropy, '#6CC4A1', '#5BB491', 48, 48),
+    spawn_island: createGrassStudTexture(maxAnisotropy, '#43B86E', '#38A660', 132, 132),
+    emerald_river: createGrassStudTexture(maxAnisotropy, '#2EA459', '#25904C', 132, 132),
+    metro_town: createGrassStudTexture(maxAnisotropy, '#4AA878', '#3F976A', 132, 132),
+    sky_citadel: createGrassStudTexture(maxAnisotropy, '#6CC4A1', '#5BB491', 132, 132),
   };
 
-  // Organic 3200x3200 Expanded Island Surface with Rolling Hills & Carved River Valley
-  const islandGeo = createOrganicIslandGeometry(76, 32);
+  // Organic 3x Expanded Island Surface with Rolling Hills & Carved River Valley
+  const islandGeo = createOrganicIslandGeometry(84, 38);
   const islandMat = new THREE.MeshStandardMaterial({
     map: islandTextures.spawn_island,
     roughness: 0.84,
@@ -829,8 +834,8 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   islandMesh.receiveShadow = true;
   group.add(islandMesh);
 
-  // Shimmering 3D River Water Channel running through the vast organic island valley
-  const riverW = RIVER.w * WORLD_SCALE;
+  // Shimmering 3D River Water Channel running through the vast 3x organic island valley
+  const riverW = RIVER.w * OUTSIDE_WORLD_SCALE;
   const riverLen = ISLAND_RZ * 2.26;
   const waterMat = makeStdMat('#0EA5E9', 0.16, 0.18, {
     emissive: '#0284C7',
@@ -838,7 +843,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
     transparent: true,
     opacity: 0.88,
   });
-  const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(riverW + 1.6, riverLen), waterMat);
+  const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(riverW + 4.2, riverLen), waterMat);
   waterMesh.rotation.x = -Math.PI / 2;
   waterMesh.position.set(RIVER_CENTER_WX, -0.22, 0);
   waterMesh.receiveShadow = true;
@@ -846,9 +851,9 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
 
   // Natural Embankment Borders along the river stretch
   const bankMat = makeStdMat('#8B5A2B', 0.86);
-  for (const bx of [RIVER_CENTER_WX - RIVER_HALF_W - 0.28, RIVER_CENTER_WX + RIVER_HALF_W + 0.28]) {
-    const bank = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.36, 134), bankMat);
-    bank.position.set(bx, -0.06, 0);
+  for (const bx of [RIVER_CENTER_WX - RIVER_HALF_W - 0.72, RIVER_CENTER_WX + RIVER_HALF_W + 0.72]) {
+    const bank = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.72, 404), bankMat);
+    bank.position.set(bx, -0.1, 0);
     bank.receiveShadow = true;
     group.add(bank);
   }
@@ -856,10 +861,10 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   // Spawn Pad Plaza (Southwest Crossroads near Kenzo's House & Bicycle Garage)
   const spawnCenter = gameToWorld(DEFAULT_PLAYER_X, DEFAULT_PLAYER_Y, 'outside');
   const spawnPad = new THREE.Mesh(
-    new THREE.BoxGeometry(6.8, 0.14, 5.8),
+    new THREE.BoxGeometry(16.0, 0.22, 13.5),
     makeStdMat('#E2E8F0', 0.55, 0.1),
   );
-  spawnPad.position.set(spawnCenter.x, 0.07, spawnCenter.z);
+  spawnPad.position.set(spawnCenter.x, 0.11, spawnCenter.z);
   spawnPad.receiveShadow = true;
   group.add(spawnPad);
 
@@ -871,7 +876,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
     '#38BDF8',
   );
   const spawnDecal = new THREE.Mesh(
-    new THREE.PlaneGeometry(5.6, 1.5),
+    new THREE.PlaneGeometry(13.2, 3.4),
     new THREE.MeshStandardMaterial({
       map: spawnSignTex,
       roughness: 0.6,
@@ -880,7 +885,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
     }),
   );
   spawnDecal.rotation.x = -Math.PI / 2;
-  spawnDecal.position.set(spawnCenter.x, 0.155, spawnCenter.z);
+  spawnDecal.position.set(spawnCenter.x, 0.235, spawnCenter.z);
   group.add(spawnDecal);
 
   // Wooden Boat Piers (West & East)
@@ -888,42 +893,43 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   const plankMat = new THREE.MeshStandardMaterial({ map: plankTex, roughness: 0.78 });
   const addPier = (p: { x: number; y: number; w: number; h: number }, label: string) => {
     const c = gameToWorld(p.x + p.w / 2, p.y + p.h / 2, 'outside');
-    const pw = p.w * WORLD_SCALE;
-    const pd = p.h * WORLD_SCALE;
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.24, pd), plankMat);
-    deck.position.set(c.x, 0.12, c.z);
+    const pw = p.w * OUTSIDE_WORLD_SCALE;
+    const pd = p.h * OUTSIDE_WORLD_SCALE;
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.36, pd), plankMat);
+    deck.position.set(c.x, 0.18, c.z);
     deck.castShadow = true;
     deck.receiveShadow = true;
     group.add(deck);
 
-    for (const sx of [-pw / 2 + 0.2, pw / 2 - 0.2]) {
-      for (const sz of [-pd / 2 + 0.2, pd / 2 - 0.2]) {
+    for (const sx of [-pw / 2 + 0.45, pw / 2 - 0.45]) {
+      for (const sz of [-pd / 2 + 0.45, pd / 2 - 0.45]) {
         const post = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.14, 0.14, 1.1, 6),
+          new THREE.CylinderGeometry(0.24, 0.26, 1.8, 6),
           makeStdMat('#451A03', 0.85),
         );
-        post.position.set(c.x + sx, 0.1, c.z + sz);
+        post.position.set(c.x + sx, 0.15, c.z + sz);
         group.add(post);
       }
     }
     const sign = createNameplateSprite(label, '#FEF3C7', 'rgba(120, 53, 15, 0.9)', 1.7, {
       kind: 'pier',
       ownerId: label === 'EAST PIER' ? 'pier_east' : 'pier_west',
-      showRadius: 7.6,
+      showRadius: 22.0,
     });
-    sign.position.set(c.x, 1.45, c.z);
+    sign.position.set(c.x, 2.35, c.z);
     group.add(sign);
   };
   addPier(WEST_PIER, 'BOAT PIER');
   addPier(EAST_PIER, 'EAST PIER');
 
-  // Signal Bridge (Broken vs Repaired)
+  // Signal Bridge (Broken vs Repaired) — scaled cleanly to span the 3x wide river!
   const bridgeCenter = gameToWorld(BRIDGE.x + BRIDGE.w / 2, BRIDGE.y + BRIDGE.h / 2, 'outside');
   const bW = BRIDGE.w * WORLD_SCALE;
   const bD = BRIDGE.h * WORLD_SCALE;
 
   const brokenBridgeGroup = new THREE.Group();
   brokenBridgeGroup.position.set(bridgeCenter.x, 0, bridgeCenter.z);
+  brokenBridgeGroup.scale.set(OUTSIDE_SCALE_FACTOR, 2.0, OUTSIDE_SCALE_FACTOR);
   const stubL = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.26, bD - 0.5), plankMat);
   stubL.position.set(-bW / 2 + 1.0, 0.13, 0);
   const stubR = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.26, bD - 0.5), plankMat);
@@ -945,7 +951,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   beaconBulb.position.set(-bW / 2 - 0.3, 2.35, -bD / 2 - 0.2);
   const brokenTag = createNameplateSprite('BROKEN BRIDGE', '#FCA5A5', 'rgba(127, 29, 29, 0.92)', 2.0, {
     kind: 'pier',
-    showRadius: 11.5,
+    showRadius: 34.0,
   });
   brokenTag.position.set(0, 2.5, 0);
   brokenBridgeGroup.add(stubL, stubR, brokenPlank, beaconPole, beaconBulb, brokenTag);
@@ -953,6 +959,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
 
   const repairedBridgeGroup = new THREE.Group();
   repairedBridgeGroup.position.set(bridgeCenter.x, 0, bridgeCenter.z);
+  repairedBridgeGroup.scale.set(OUTSIDE_SCALE_FACTOR, 2.0, OUTSIDE_SCALE_FACTOR);
   const fullDeck = new THREE.Mesh(new THREE.BoxGeometry(bW + 0.5, 0.28, bD - 0.4), plankMat);
   fullDeck.position.y = 0.14;
   fullDeck.receiveShadow = true;
@@ -981,7 +988,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   }
   const onlineTag = createNameplateSprite('SIGNAL ONLINE', '#A7F3D0', 'rgba(6, 78, 59, 0.92)', 2.0, {
     kind: 'pier',
-    showRadius: 9.0,
+    showRadius: 28.0,
   });
   onlineTag.position.set(0, 2.5, 0);
   repairedBridgeGroup.add(onlineTag);
@@ -998,6 +1005,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   const sbD = BRIDGE_SOUTH.h * WORLD_SCALE;
   const southBridgeGroup = new THREE.Group();
   southBridgeGroup.position.set(sBridgeCenter.x, 0, sBridgeCenter.z);
+  southBridgeGroup.scale.set(OUTSIDE_SCALE_FACTOR, 2.0, OUTSIDE_SCALE_FACTOR);
   const sbDeck = new THREE.Mesh(new THREE.BoxGeometry(sbW + 0.6, 0.28, sbD - 0.4), plankMat);
   sbDeck.position.y = 0.14;
   sbDeck.castShadow = true;
@@ -1026,7 +1034,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   }
   const southBridgeTag = createNameplateSprite('SOUTH BRIDGE', '#FEF3C7', 'rgba(120, 53, 15, 0.9)', 2.0, {
     kind: 'pier',
-    showRadius: 11.5,
+    showRadius: 34.0,
   });
   southBridgeTag.position.set(0, 2.45, 0);
   southBridgeGroup.add(southBridgeTag);
@@ -1037,6 +1045,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   const bikeGarPos = gameToWorld(845, 2320, 'outside');
   const bikeGarage = new THREE.Group();
   bikeGarage.position.set(bikeGarPos.x, 0, bikeGarPos.z);
+  bikeGarage.scale.setScalar(2.2);
   const bgPad = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.12, 3.8), makeStdMat('#CBD5E1', 0.72));
   bgPad.position.y = 0.06;
   bgPad.receiveShadow = true;
@@ -1054,7 +1063,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   }
   const bgTag = createNameplateSprite('BICYCLE GARAGE', '#FEF08A', 'rgba(154, 52, 18, 0.9)', 1.75, {
     kind: 'landmark',
-    showRadius: 12.0,
+    showRadius: 34.0,
   });
   bgTag.position.set(0, 3.45, 0);
   bikeGarage.add(bgTag);
@@ -1064,6 +1073,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   const scootParkPos = gameToWorld(1610, 945, 'outside');
   const scootPark = new THREE.Group();
   scootPark.position.set(scootParkPos.x, 0, scootParkPos.z);
+  scootPark.scale.setScalar(2.2);
   const spBase = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 3.2), makeStdMat('#1E293B', 0.52, 0.25));
   spBase.position.y = 0.06;
   spBase.receiveShadow = true;
@@ -1080,7 +1090,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   spTop.position.set(0, 2.55, -1.2);
   const spTag = createNameplateSprite('SCOOTER PARK', '#BAE6FD', 'rgba(15, 23, 42, 0.92)', 1.75, {
     kind: 'landmark',
-    showRadius: 12.0,
+    showRadius: 34.0,
   });
   spTag.position.set(0, 3.25, -1.2);
   scootPark.add(spBase, spStrip, spArchL, spArchR, spTop, spTag);
@@ -1090,6 +1100,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   const eastPlazaPos = gameToWorld(2550, 1800, 'outside');
   const eastPlaza = new THREE.Group();
   eastPlaza.position.set(eastPlazaPos.x, 0, eastPlazaPos.z);
+  eastPlaza.scale.setScalar(2.4);
   const epFloor = new THREE.Mesh(
     new THREE.CylinderGeometry(5.6, 6.0, 0.16, 16),
     makeStdMat('#CBD5E1', 0.72),
@@ -1116,7 +1127,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   }
   const epTag = createNameplateSprite('EAST ISLAND OUTPOST', '#E0F2FE', 'rgba(15, 23, 42, 0.9)', 2.1, {
     kind: 'landmark',
-    showRadius: 15.0,
+    showRadius: 48.0,
   });
   epTag.position.set(0, 4.4, -4.6);
   eastPlaza.add(epTag);
@@ -1127,6 +1138,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   const gateGroundY = Math.max(0, getGroundHeight(gatePos.x, gatePos.z));
   const rankGateGroup = new THREE.Group();
   rankGateGroup.position.set(gatePos.x, gateGroundY, gatePos.z);
+  rankGateGroup.scale.setScalar(2.6);
 
   const gatePad = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.24, 6.2), makeStdMat('#94A3B8', 0.72));
   gatePad.position.y = 0.12;
@@ -1164,7 +1176,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
 
   const gateTag = createNameplateSprite('NEXT RANK GATE · HILLS', '#FEF08A', 'rgba(49, 46, 129, 0.92)', 2.4, {
     kind: 'landmark',
-    showRadius: 18.0,
+    showRadius: 56.0,
     screenSize: 0.034,
   });
   gateTag.position.set(0, 8.5, 0);
@@ -1183,6 +1195,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
     const sg = new THREE.Group();
     sg.position.set(sp.x, sy, sp.z);
     sg.rotation.y = rotY;
+    sg.scale.setScalar(1.7);
 
     const baseCollar = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.42), signBaseMat);
     baseCollar.position.set(0, 0.1, 0);
@@ -1261,12 +1274,12 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
     [2440, 2180],
   ];
   const lampPoleInst = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.09, 0.13, 3.1, 6),
+    new THREE.CylinderGeometry(0.15, 0.22, 5.2, 6),
     makeStdMat('#334155', 0.55, 0.35),
     lampPoints.length,
   );
   const lampBulbInst = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.36, 0.42, 0.36),
+    new THREE.BoxGeometry(0.62, 0.72, 0.62),
     warmLanternMat,
     lampPoints.length,
   );
@@ -1275,13 +1288,13 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   lampPoints.forEach(([gx, gy], i) => {
     const wp = gameToWorld(gx, gy, 'outside');
     const wy = Math.max(0, getGroundHeight(wp.x, wp.z));
-    propDummy.position.set(wp.x, wy + 1.55, wp.z);
+    propDummy.position.set(wp.x, wy + 2.6, wp.z);
     propDummy.rotation.set(0, 0, 0);
     propDummy.scale.setScalar(1);
     propDummy.updateMatrix();
     lampPoleInst.setMatrixAt(i, propDummy.matrix);
 
-    propDummy.position.set(wp.x, wy + 3.22, wp.z);
+    propDummy.position.set(wp.x, wy + 5.4, wp.z);
     propDummy.updateMatrix();
     lampBulbInst.setMatrixAt(i, propDummy.matrix);
   });
@@ -1310,7 +1323,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
     [2210, 2550, 1.4],
   ];
   const boulderInst = new THREE.InstancedMesh(
-    new THREE.DodecahedronGeometry(0.85, 0),
+    new THREE.DodecahedronGeometry(1.75, 0),
     makeStdMat('#78716C', 0.88, 0.05),
     boulderSpots.length,
   );
@@ -1319,7 +1332,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   boulderSpots.forEach(([gx, gy, sc], i) => {
     const wp = gameToWorld(gx, gy, 'outside');
     const wy = Math.max(0, getGroundHeight(wp.x, wp.z));
-    propDummy.position.set(wp.x, wy + 0.38 * sc, wp.z);
+    propDummy.position.set(wp.x, wy + 0.72 * sc, wp.z);
     propDummy.rotation.set(i * 0.4, i * 1.1, 0.15);
     propDummy.scale.set(sc * 1.15, sc * 0.72, sc);
     propDummy.updateMatrix();
@@ -1338,6 +1351,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   const chestPos = gameToWorld(CHEST.x, CHEST.y, 'outside');
   const chestGroup = new THREE.Group();
   chestGroup.position.set(chestPos.x, 0, chestPos.z);
+  chestGroup.scale.setScalar(1.35);
   const chestBase = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.85, 1.05), makeStdMat('#92400E', 0.72));
   chestBase.position.y = 0.425;
   chestBase.castShadow = true;
@@ -1355,7 +1369,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
   chestGroup.add(chestBase, chestBand, chestLock, chestLidPivot);
   group.add(chestGroup);
 
-  // Core Village Blocky Trees (matching collision positions)
+  // Core Village Blocky Trees (scaled grandly alongside the 3x Spawn Valley)
   const trunkMat = makeStdMat('#78350F', 0.88);
   const leafDarkMat = makeStdMat('#15803D', 0.75);
   const leafLightMat = makeStdMat('#22C55E', 0.72);
@@ -1367,7 +1381,7 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
     const tp = gameToWorld(tr.x, tr.y, 'outside');
     const ty = Math.max(0, getGroundHeight(tp.x, tp.z));
     const tree = new THREE.Group();
-    const scaleVar = 0.9 + ((idx * 37) % 25) * 0.01;
+    const scaleVar = (0.9 + ((idx * 37) % 25) * 0.01) * 2.15;
     tree.position.set(tp.x, ty, tp.z);
     tree.scale.setScalar(scaleVar);
 

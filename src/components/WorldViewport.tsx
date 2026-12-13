@@ -109,14 +109,16 @@ const CAM_HOUSE_MIN_DIST = 4.4;
 const CAM_HOUSE_DEFAULT_DIST = 8.4;
 const CAM_HOUSE_MAX_DIST = 12.6;
 const CAM_HOUSE_DEFAULT_PITCH = 0.42;
-const CAM_MAX_DIST = 26.0;
-const CAM_DEFAULT_DIST = 14.5;
-const CAM_MIN_PITCH = 0.22;
-const CAM_MAX_PITCH = 1.22;
-const CAM_DEFAULT_PITCH = 0.56;
+const CAM_MAX_DIST = 44.0;
+const CAM_DEFAULT_DIST = 16.0;
+// Free Vertical Look: negative pitch tilts gaze freely UP toward the sky, towers & PRO Golden Citadel (~83° upward)
+const CAM_MIN_PITCH = -1.45;
+const CAM_INDOOR_MIN_PITCH = -0.68;
+const CAM_MAX_PITCH = 1.32;
+const CAM_DEFAULT_PITCH = 0.36;
 const MOUSE_ROTATION_SENSITIVITY_X = 0.0095;
-const MOUSE_ROTATION_SENSITIVITY_Y = 0.0068;
-const TOUCH_PITCH_SENSITIVITY = 0.0095;
+const MOUSE_ROTATION_SENSITIVITY_Y = 0.0072;
+const TOUCH_PITCH_SENSITIVITY = 0.0092;
 
 function getTouchRotationSensitivity(): number {
   // One comfortable mobile thumb swipe (~45–60% of phone screen width) smoothly rotates 180°–270°
@@ -647,8 +649,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         playerRef.current.facing = facing;
         playerRef.current.yaw = facingToYaw(facing);
       }
-      untilBotRef.current.x = stateRef.current.currentZone === 'outside' ? x - 36 : Math.max(40, x - 36);
-      untilBotRef.current.y = stateRef.current.currentZone === 'outside' ? y - 6 : Math.max(70, y - 6);
+      untilBotRef.current.x = stateRef.current.currentZone === 'outside' ? x - 14 : Math.max(40, x - 36);
+      untilBotRef.current.y = stateRef.current.currentZone === 'outside' ? y - 3 : Math.max(70, y - 6);
       untilBotRef.current.walkPhase = 0;
       untilBotRef.current.yaw = playerRef.current.yaw;
       lastSavedPosRef.current = { x: Math.round(x), y: Math.round(y) };
@@ -803,13 +805,13 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       scene.environmentIntensity = 0.48;
       pmremGenerator.dispose();
 
-      // Perspective Camera (near=0.1 prevents close-range wall/furniture near-plane clipping;
-      // far=760 ensures the distant PRO Golden Citadel & Sky Dome are clearly visible from Spawn Valley)
+      // Perspective Camera (near=0.15 prevents close-range wall/furniture near-plane clipping;
+      // far=2600 ensures the distant 3x PRO Golden Citadel, upper towers & Sky Dome stay crystal clear from Spawn Valley)
       const camera = new THREE.PerspectiveCamera(
         52,
         Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
-        0.1,
-        760,
+        0.15,
+        2600,
       );
 
       // Unified Global Lighting & Sky Atmosphere Engine (shared across all 4 Rank Regions)
@@ -1177,25 +1179,25 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         const worldCoord = gameToWorld(nx, ny, 'outside');
         if (!isInsideUnifiedOutsideWorld(worldCoord.x, worldCoord.z)) return true;
 
-        // Spawn Valley buildings, river channel & trees only occupy wz > -54
-        if (worldCoord.z > -54) {
-          // >=0.63-unit collision padding around all outdoor buildings while keeping door mat reachable
+        // Spawn Valley buildings, river channel & trees only occupy wz > -162 (3x scale)
+        if (worldCoord.z > -162) {
+          // Comfortable collision padding around all 3x outdoor buildings while keeping door mat reachable
           for (const b of BUILDINGS) {
-            if (nx > b.x - 20 && nx < b.x + b.w + 20 && ny > b.y - 18 && ny < b.y + b.h + 14) {
+            if (nx > b.x - 10 && nx < b.x + b.w + 10 && ny > b.y - 10 && ny < b.y + b.h + 8) {
               return true;
             }
           }
 
-          if (nx > RIVER.x - 10 && nx < RIVER.x + RIVER.w + 10) {
-            const onMainBridgeY = ny > BRIDGE.y + 10 && ny < BRIDGE.y + BRIDGE.h - 10;
-            const onSouthBridgeY = ny > BRIDGE_SOUTH.y + 10 && ny < BRIDGE_SOUTH.y + BRIDGE_SOUTH.h - 10;
+          if (nx > RIVER.x - 6 && nx < RIVER.x + RIVER.w + 6) {
+            const onMainBridgeY = ny > BRIDGE.y + 8 && ny < BRIDGE.y + BRIDGE.h - 8;
+            const onSouthBridgeY = ny > BRIDGE_SOUTH.y + 8 && ny < BRIDGE_SOUTH.y + BRIDGE_SOUTH.h - 8;
             if (!onSouthBridgeY && (!onMainBridgeY || !st.bridgeRepaired)) {
               return true;
             }
           }
 
           for (const tr of TREES) {
-            if (Math.hypot(nx - tr.x, ny - tr.y) < 25) return true;
+            if (Math.hypot(nx - tr.x, ny - tr.y) < 14) return true;
           }
         }
 
@@ -1319,11 +1321,11 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           if (keysRef.current['KeyE']) camCtrl.targetYaw -= 2.2 * dt;
         }
 
-        // Smooth camera damping with INFINITE 360° horizontal azimuth globally (outdoors & all interiors)
-        // Vertical pitch stays safely bounded above ground/floor so camera never clips underneath
+        // Smooth camera damping with INFINITE 360° horizontal azimuth & Free Vertical Look (up to ~83° skyward)
         camCtrl.yaw = THREE.MathUtils.damp(camCtrl.yaw, camCtrl.targetYaw, 14, dt);
         const rawPitch = dialogOpenRef.current ? 0.34 : camCtrl.targetPitch;
-        const goalPitch = THREE.MathUtils.clamp(rawPitch, CAM_MIN_PITCH, CAM_MAX_PITCH);
+        const minZonePitch = st.currentZone === 'outside' ? CAM_MIN_PITCH : CAM_INDOOR_MIN_PITCH;
+        const goalPitch = THREE.MathUtils.clamp(rawPitch, minZonePitch, CAM_MAX_PITCH);
         const minZoneDist = st.currentZone === 'house' ? CAM_HOUSE_MIN_DIST : CAM_MIN_DIST;
         const maxZoneDist =
           st.currentZone === 'outside'
@@ -1372,7 +1374,9 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             const totalSpeedBonus = localPlayer.ridingVehicle
               ? vehicleBonus + activeBuffs.speedBonusPct * 0.35
               : activeBuffs.speedBonusPct;
-            const effectiveSpeed = player.speed * (1 + totalSpeedBonus / 100);
+            // Snappy responsive traversal speed in the 3x outdoor world (~14.7 3D units/sec) while keeping interiors cozy (~9.25)
+            const baseSpeed = st.currentZone === 'outside' ? 98 : player.speed;
+            const effectiveSpeed = baseSpeed * (1 + totalSpeedBonus / 100);
 
             const vx = worldMoveX * effectiveSpeed;
             const vy = worldMoveY * effectiveSpeed;
@@ -1387,12 +1391,12 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               const gateHit = checkRankGateBlock(player.y, ny, st.completedMainMissions);
               if (gateHit) {
                 blockedByGate = true;
-                const safeBarrierGy = gateHit.gate.gateGy + 26;
+                const safeBarrierGy = gateHit.gate.gateGy + 11;
                 if (player.y < safeBarrierGy) {
                   player.y = safeBarrierGy;
                 }
                 const bounce = gateBounceRef.current;
-                bounce.vy = 210;
+                bounce.vy = 82;
                 bounce.timer = 0.24;
 
                 // Spawn glowing energy barrier ripple particles on contact
@@ -1403,15 +1407,15 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                   AudioMgr.playSFX('wrong');
                   spawnParticles3D(
                     hitWorld.x,
-                    hitGroundY + 1.35,
-                    gateHit.gate.gateWz + 0.45,
+                    hitGroundY + 1.4,
+                    gateHit.gate.gateWz + 1.2,
                     gateHit.gate.colorHex,
                     12,
                   );
                   spawnParticles3D(
                     hitWorld.x,
-                    hitGroundY + 1.65,
-                    gateHit.gate.gateWz + 0.35,
+                    hitGroundY + 1.75,
+                    gateHit.gate.gateWz + 1.0,
                     '#FFFFFF',
                     6,
                   );
@@ -1439,8 +1443,9 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
             const rx = Math.round(player.x);
             const ry = Math.round(player.y);
+            const saveDistThresh = st.currentZone === 'outside' ? 12 : 28;
             if (
-              Math.hypot(rx - lastSavedPosRef.current.x, ry - lastSavedPosRef.current.y) >= 28 &&
+              Math.hypot(rx - lastSavedPosRef.current.x, ry - lastSavedPosRef.current.y) >= saveDistThresh &&
               ts - lastPosSaveTimeRef.current >= 450
             ) {
               lastSavedPosRef.current = { x: rx, y: ry };
@@ -1457,7 +1462,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               if (
                 school &&
                 !st.completedWorldQuests.includes('bike_to_school') &&
-                Math.hypot(player.x - school.doorX, player.y - school.doorY) < 95
+                Math.hypot(player.x - school.doorX, player.y - school.doorY) < 60
               ) {
                 onTriggerVehicleMilestoneRef.current('bike_to_school');
               }
@@ -1535,8 +1540,10 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           }
 
           // Until smoothly follows behind Kenzo based on Kenzo's 3D yaw
-          const backX = -Math.sin(player.yaw) * 40 - Math.cos(player.yaw) * 22;
-          const backY = -Math.cos(player.yaw) * 40 + Math.sin(player.yaw) * 22;
+          const followBack = st.currentZone === 'outside' ? 14 : 40;
+          const followSide = st.currentZone === 'outside' ? 7.5 : 22;
+          const backX = -Math.sin(player.yaw) * followBack - Math.cos(player.yaw) * followSide;
+          const backY = -Math.cos(player.yaw) * followBack + Math.sin(player.yaw) * followSide;
           let targetUntilX = player.x + backX;
           let targetUntilY = player.y + backY;
           if (st.currentZone !== 'outside') {
@@ -1550,7 +1557,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           const uDist = Math.hypot(udx, udy);
           untilBot.x += udx * Math.min(1, dt * 4.5);
           untilBot.y += udy * Math.min(1, dt * 4.5);
-          if (uDist > 5) {
+          if (uDist > (st.currentZone === 'outside' ? 2.2 : 5)) {
             untilBot.walkPhase += dt * 10;
             untilBot.facing = resolveFacingDirection(udx, udy, untilBot.facing);
             const tUntilYaw = Math.atan2(udx, udy);
@@ -1560,11 +1567,11 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             untilBot.yaw += shortestAngleDiff(untilBot.yaw, player.yaw) * Math.min(1, dt * 6);
           }
 
-          // Outside AI updates (Roaming Bots & Animals)
+          // Outside AI updates (Roaming Bots & Animals — tuned for 3x outdoor world scale)
           if (st.currentZone === 'outside') {
             for (const bot of roamingBots) {
               const distToKenzo = Math.hypot(player.x - bot.x, player.y - bot.y);
-              if (distToKenzo < 92) {
+              if (distToKenzo < 42) {
                 bot.isMoving = false;
                 const faceKenzo = Math.atan2(player.x - bot.x, player.y - bot.y);
                 bot.yaw += shortestAngleDiff(bot.yaw, faceKenzo) * Math.min(1, dt * 8);
@@ -1578,23 +1585,23 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               const dx = (bot.tx ?? bot.x) - bot.x;
               const dy = (bot.ty ?? bot.y) - bot.y;
               const dist = Math.hypot(dx, dy);
-              if (dist < 6) {
+              if (dist < 4) {
                 bot.wait = 1.2 + Math.random() * 2.2;
                 const homeX = bot.homeX ?? bot.x;
                 const homeY = bot.homeY ?? bot.y;
-                let nextTx = homeX + (Math.random() - 0.5) * 150;
-                const nextTy = Math.max(420, Math.min(WORLD_H - 420, homeY + (Math.random() - 0.5) * 125));
+                let nextTx = homeX + (Math.random() - 0.5) * 95;
+                const nextTy = Math.max(420, Math.min(WORLD_H - 420, homeY + (Math.random() - 0.5) * 80));
                 if (homeX < RIVER.x) {
-                  nextTx = Math.min(RIVER.x - 55, Math.max(380, nextTx));
+                  nextTx = Math.min(RIVER.x - 40, Math.max(380, nextTx));
                 } else {
-                  nextTx = Math.max(RIVER.x + RIVER.w + 55, Math.min(WORLD_W - 380, nextTx));
+                  nextTx = Math.max(RIVER.x + RIVER.w + 40, Math.min(WORLD_W - 380, nextTx));
                 }
                 bot.tx = nextTx;
                 bot.ty = nextTy;
               } else {
                 bot.isMoving = true;
-                bot.x += (dx / dist) * 42 * dt;
-                bot.y += (dy / dist) * 42 * dt;
+                bot.x += (dx / dist) * 18 * dt;
+                bot.y += (dy / dist) * 18 * dt;
                 bot.walkPhase += dt * 7;
                 const tyaw = Math.atan2(dx, dy);
                 bot.yaw += shortestAngleDiff(bot.yaw, tyaw) * Math.min(1, dt * 8);
@@ -1610,14 +1617,14 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               const dx = animal.tx - animal.x;
               const dy = animal.ty - animal.y;
               const dist = Math.hypot(dx, dy);
-              if (dist < 6) {
+              if (dist < 4) {
                 animal.wait = 1.4 + Math.random() * 2.4;
                 animal.tx = animal.homeX + (Math.random() * 2 - 1) * animal.roamRadiusX;
                 animal.ty = animal.homeY + (Math.random() * 2 - 1) * animal.roamRadiusY;
                 if (animal.homeX < RIVER.x) {
-                  animal.tx = Math.min(RIVER.x - 28, Math.max(240, animal.tx));
+                  animal.tx = Math.min(RIVER.x - 24, Math.max(240, animal.tx));
                 } else {
-                  animal.tx = Math.max(RIVER.x + RIVER.w + 28, Math.min(WORLD_W - 240, animal.tx));
+                  animal.tx = Math.max(RIVER.x + RIVER.w + 24, Math.min(WORLD_W - 240, animal.tx));
                 }
                 animal.ty = Math.max(240, Math.min(WORLD_H - 240, animal.ty));
                 const awp = gameToWorld(animal.tx, animal.ty, 'outside');
@@ -1626,7 +1633,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                   animal.ty = animal.homeY;
                 }
               } else {
-                const spd = animal.id === 'horse' ? 52 : animal.id === 'cat' ? 40 : 34;
+                const spd = animal.id === 'horse' ? 24 : animal.id === 'cat' ? 18 : 15;
                 animal.isMoving = true;
                 animal.x += (dx / dist) * spd * dt;
                 animal.y += (dy / dist) * spd * dt;
@@ -1729,7 +1736,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               }
             }
           } else {
-            if (Math.hypot(player.x - missionNPC.x, player.y - missionNPC.y) < 88) {
+            if (Math.hypot(player.x - missionNPC.x, player.y - missionNPC.y) < 52) {
               const hasWrenchQuest =
                 localPlayer.heldItem === 'wrench' &&
                 !st.completedWorldQuests.includes('wrench_to_bob');
@@ -1741,7 +1748,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
             if (!nearest && localPlayer.ridingVehicle !== 'boat') {
               for (const b of BUILDINGS) {
-                if (Math.hypot(player.x - b.doorX, player.y - b.doorY) < 68) {
+                if (Math.hypot(player.x - b.doorX, player.y - b.doorY) < 48) {
                   nearest = {
                     type: 'enter_building',
                     zone: b.id,
@@ -1761,7 +1768,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                   Math.hypot(
                     player.x - worldItem.originPosition.x,
                     player.y - worldItem.originPosition.y,
-                  ) < 56
+                  ) < 36
                 ) {
                   nearest = {
                     type: 'pickup_item',
@@ -1783,13 +1790,13 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                     Math.hypot(
                       player.x - (WEST_PIER.x + WEST_PIER.w / 2),
                       player.y - (WEST_PIER.y + WEST_PIER.h / 2),
-                    ) < 74;
+                    ) < 52;
                   const nearEastPier =
                     Math.hypot(
                       player.x - (EAST_PIER.x + EAST_PIER.w / 2),
                       player.y - (EAST_PIER.y + EAST_PIER.h / 2),
-                    ) < 74;
-                  if (dist < 105 || ((nearWestPier || nearEastPier) && dist < 165)) {
+                    ) < 52;
+                  if (dist < 62 || ((nearWestPier || nearEastPier) && dist < 96)) {
                     nearest = {
                       type: 'ride_vehicle',
                       vehicleId: 'boat',
@@ -1797,7 +1804,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                     };
                     break;
                   }
-                } else if (dist < 66) {
+                } else if (dist < 42) {
                   nearest = {
                     type: 'ride_vehicle',
                     vehicleId: vId,
@@ -1810,7 +1817,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
             if (!nearest && localPlayer.ridingVehicle !== 'boat') {
               for (const animal of animals) {
-                if (Math.hypot(player.x - animal.x, player.y - animal.y) < 68) {
+                if (Math.hypot(player.x - animal.x, player.y - animal.y) < 44) {
                   const canFeedHorse =
                     animal.id === 'horse' &&
                     localPlayer.heldItem === 'apple' &&
@@ -1827,7 +1834,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
             if (!nearest && st.ridingVehicle !== 'boat') {
               for (const bot of roamingBots) {
-                if (Math.hypot(player.x - bot.x, player.y - bot.y) < 76) {
+                if (Math.hypot(player.x - bot.x, player.y - bot.y) < 48) {
                   nearest = {
                     type: 'roaming_npc',
                     npcId: bot.id ?? bot.name.toLowerCase().replace(/\s+/g, '_'),
@@ -1839,14 +1846,14 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               }
             }
 
-            if (!nearest && !st.chestOpened && Math.hypot(player.x - CHEST.x, player.y - CHEST.y) < 65) {
+            if (!nearest && !st.chestOpened && Math.hypot(player.x - CHEST.x, player.y - CHEST.y) < 44) {
               nearest = { type: 'chest', label: 'Open Explorer Chest' };
             }
 
             if (
               !nearest &&
               !st.bridgeRepaired &&
-              Math.hypot(player.x - (BRIDGE.x + 20), player.y - (BRIDGE.y + BRIDGE.h / 2)) < 75
+              Math.hypot(player.x - (BRIDGE.x + 20), player.y - (BRIDGE.y + BRIDGE.h / 2)) < 52
             ) {
               nearest = { type: 'bridge', label: 'Inspect Bridge' };
             }
@@ -2130,11 +2137,11 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                 }
               }
 
-              // Smooth position & yaw interpolation (snap cleanly on large teleports)
+              // Smooth position & yaw interpolation (snap cleanly on large teleports across the 3x world)
               const distSq =
                 (remote.x - visual.currX) * (remote.x - visual.currX) +
                 (remote.z - visual.currZ) * (remote.z - visual.currZ);
-              if (distSq > 324) {
+              if (distSq > 2500) {
                 visual.currX = remote.x;
                 visual.currY = remote.y;
                 visual.currZ = remote.z;
@@ -2166,7 +2173,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             const untilDeltaZ = untilTargetXZ.z - visual.untilZ;
             const untilDistSq = untilDeltaX * untilDeltaX + untilDeltaZ * untilDeltaZ;
 
-            if (snappedRemote || untilDistSq > 324) {
+            if (snappedRemote || untilDistSq > 2500) {
               visual.untilX = untilTargetXZ.x;
               visual.untilY = targetUntilGroundY;
               visual.untilZ = untilTargetXZ.z;
@@ -2364,7 +2371,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             officerBobRig.questMarker.rotation.y = timeSec * 2.0;
           }
           const bobDist = Math.hypot(player.x - missionNPC.x, player.y - missionNPC.y);
-          if (bobDist < 170) {
+          if (bobDist < 85) {
             const facePlayer = Math.atan2(player.x - missionNPC.x, player.y - missionNPC.y);
             officerBobRig.root.rotation.y +=
               shortestAngleDiff(officerBobRig.root.rotation.y, facePlayer) * Math.min(1, dt * 6);
@@ -2434,7 +2441,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           const distToTarget = Math.hypot(wayTargetX - player.x, wayTargetY - player.y);
           waypointGroup.visible =
             Boolean(activeMissionTarget && activeMissionTarget.zone === 'outside') &&
-            distToTarget > 115 &&
+            distToTarget > 55 &&
             !dialogOpenRef.current;
           if (waypointGroup.visible) {
             waypointGroup.position.set(
@@ -2554,20 +2561,40 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           playerWorldY,
         );
 
-        // Update 3D Third-Person 360° Spherical Orbit Follow Camera (works identically outdoors & in all interiors)
+        // Update 3D Third-Person 360° Free-Vertical-Look Spherical Orbit Camera
+        // Supports full 360° horizontal orbit AND looking up to ~83° skyward toward tall towers & PRO Golden Citadel
+        // while resting safely above ground/terrain so the camera never clips through the floor.
         const targetY = dialogOpenRef.current ? 0.9 : 1.55;
-        _lookTarget.set(playerWorldPos.x, playerGroundY + targetY, playerWorldPos.z);
-        const horizDist = camCtrl.dist * Math.cos(camCtrl.pitch);
-        const vertDist = camCtrl.dist * Math.sin(camCtrl.pitch);
+        const pivotX = playerWorldPos.x;
+        const pivotY = playerGroundY + targetY;
+        const pivotZ = playerWorldPos.z;
+
+        const cosPitch = Math.cos(camCtrl.pitch);
+        const sinPitch = Math.sin(camCtrl.pitch);
+        const sinYaw = Math.sin(camCtrl.yaw);
+        const cosYaw = Math.cos(camCtrl.yaw);
+
+        // True camera gaze unit vector (negative pitch => positive gazeY => looking UP at the sky & citadel!)
+        const gazeX = -sinYaw * cosPitch;
+        const gazeY = -sinPitch;
+        const gazeZ = -cosYaw * cosPitch;
+
+        // When pitching steeply upward, maintain a clean rear horizontal standoff so Kenzo never blocks the sky view
+        const minUpHoriz = Math.min(camCtrl.dist, st.currentZone === 'outside' ? 3.2 : 2.6);
+        const horizDist =
+          camCtrl.pitch < 0
+            ? Math.max(minUpHoriz, camCtrl.dist * cosPitch)
+            : camCtrl.dist * cosPitch;
+        const rawCamY = pivotY + camCtrl.dist * sinPitch;
+
         _desiredCamPos.set(
-          _lookTarget.x + Math.sin(camCtrl.yaw) * horizDist,
-          Math.max(playerGroundY + 1.25, _lookTarget.y + vertDist),
-          _lookTarget.z + Math.cos(camCtrl.yaw) * horizDist,
+          pivotX + sinYaw * horizDist,
+          rawCamY,
+          pivotZ + cosYaw * horizDist,
         );
 
         if (st.currentZone !== 'outside') {
-          // Smooth 360° indoor orbit bounds — in the multi-room house, outer bounds breathe slightly
-          // while full-height walls between camera & player cleanly fade to 25% via surgical raycasting
+          // Smooth 360° indoor orbit bounds — outer walls fade to 25% via surgical raycasting
           const { w: roomW, h: roomH } = getInteriorDimensions(st.currentZone);
           const halfRoomW = (roomW * WORLD_SCALE) / 2;
           const halfRoomD = (roomH * WORLD_SCALE) / 2;
@@ -2576,40 +2603,46 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           const maxX = isHouse ? halfRoomW + 2.6 : halfRoomW - 1.05;
           const minZ = isHouse ? -halfRoomD - 2.6 : -halfRoomD + 1.1;
           const maxZ = isHouse ? halfRoomD + 3.2 : halfRoomD + 2.4;
-          const dirX = _desiredCamPos.x - _lookTarget.x;
-          const dirY = _desiredCamPos.y - _lookTarget.y;
-          const dirZ = _desiredCamPos.z - _lookTarget.z;
+          const offX = _desiredCamPos.x - pivotX;
+          const offY = _desiredCamPos.y - pivotY;
+          const offZ = _desiredCamPos.z - pivotZ;
           let tMax = 1.0;
-          if (dirX < -0.0001 && _desiredCamPos.x < minX) {
-            tMax = Math.min(tMax, (minX - _lookTarget.x) / dirX);
-          } else if (dirX > 0.0001 && _desiredCamPos.x > maxX) {
-            tMax = Math.min(tMax, (maxX - _lookTarget.x) / dirX);
+          if (offX < -0.0001 && _desiredCamPos.x < minX) {
+            tMax = Math.min(tMax, (minX - pivotX) / offX);
+          } else if (offX > 0.0001 && _desiredCamPos.x > maxX) {
+            tMax = Math.min(tMax, (maxX - pivotX) / offX);
           }
-          if (dirZ < -0.0001 && _desiredCamPos.z < minZ) {
-            tMax = Math.min(tMax, (minZ - _lookTarget.z) / dirZ);
-          } else if (dirZ > 0.0001 && _desiredCamPos.z > maxZ) {
-            tMax = Math.min(tMax, (maxZ - _lookTarget.z) / dirZ);
+          if (offZ < -0.0001 && _desiredCamPos.z < minZ) {
+            tMax = Math.min(tMax, (minZ - pivotZ) / offZ);
+          } else if (offZ > 0.0001 && _desiredCamPos.z > maxZ) {
+            tMax = Math.min(tMax, (maxZ - pivotZ) / offZ);
           }
           tMax = THREE.MathUtils.clamp(tMax, 0.24, 1.0);
           _desiredCamPos.set(
-            _lookTarget.x + dirX * tMax,
-            THREE.MathUtils.clamp(
-              _lookTarget.y + dirY * tMax,
-              isHouse ? 1.55 : 1.85,
-              isHouse ? 9.2 : 10.6,
-            ),
-            _lookTarget.z + dirZ * tMax,
+            pivotX + offX * tMax,
+            THREE.MathUtils.clamp(pivotY + offY * tMax, 0.58, isHouse ? 9.2 : 10.6),
+            pivotZ + offZ * tMax,
           );
         } else {
-          // Keep outdoor camera from ever clipping inside any building mesh (prevents backface blank-white view)
+          // Safe ground-clearance floor: camera rests cleanly just above terrain/platform when looking straight up
+          const groundUnderCam = Math.max(
+            -0.15,
+            getWalkableGroundY(_desiredCamPos.x, _desiredCamPos.z, false),
+          );
+          const safeFloorY = Math.max(playerGroundY + 0.45, groundUnderCam + 0.5);
+          if (_desiredCamPos.y < safeFloorY) {
+            _desiredCamPos.y = safeFloorY;
+          }
+
+          // Keep outdoor camera from ever clipping inside any 3x building mesh
           for (const b of BUILDINGS) {
             const pMin = gameToWorld(b.x, b.y, 'outside');
             const pMax = gameToWorld(b.x + b.w, b.y + b.h, 'outside');
-            const minX = pMin.x - 0.85;
-            const maxX = pMax.x + 0.85;
-            const minZ = pMin.z - 0.85;
-            const maxZ = pMax.z + 0.95;
-            const roofTop = 7.4;
+            const minX = pMin.x - 1.2;
+            const maxX = pMax.x + 1.2;
+            const minZ = pMin.z - 1.2;
+            const maxZ = pMax.z + 1.4;
+            const roofTop = 22.0;
             if (
               _desiredCamPos.x > minX &&
               _desiredCamPos.x < maxX &&
@@ -2617,7 +2650,6 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               _desiredCamPos.z < maxZ &&
               _desiredCamPos.y < roofTop
             ) {
-              // Push camera cleanly outside the nearest exterior face or above the roofline
               const dLeft = _desiredCamPos.x - minX;
               const dRight = maxX - _desiredCamPos.x;
               const dBack = _desiredCamPos.z - minZ;
@@ -2633,7 +2665,20 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           }
         }
 
-        // Orbit directly on damped spherical (yaw, pitch, dist) so fast 180°-360° spins never cut through the avatar
+        // Aim along the true spherical gaze direction from the final camera position:
+        // - Looking level/down: aims directly through Kenzo's center.
+        // - Looking up (pitch < 0): smoothly tilts gaze up to 83° toward the sky, towers & PRO Golden Citadel!
+        if (camCtrl.pitch < 0 && !dialogOpenRef.current) {
+          const lookAheadDist = Math.max(16.0, camCtrl.dist);
+          _lookTarget.set(
+            _desiredCamPos.x + gazeX * lookAheadDist,
+            _desiredCamPos.y + gazeY * lookAheadDist,
+            _desiredCamPos.z + gazeZ * lookAheadDist,
+          );
+        } else {
+          _lookTarget.set(pivotX, pivotY, pivotZ);
+        }
+
         camera.position.copy(_desiredCamPos);
         camera.lookAt(_lookTarget);
         camera.updateMatrixWorld();
@@ -2957,11 +3002,13 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             orbitMoved = true;
 
             if (orbitTouchesRef.current.size === 1) {
-              // Unbounded 360° horizontal azimuth (-Infinity .. +Infinity)
+              // Unbounded 360° horizontal azimuth + Free Vertical Look (up to ~83° skyward outdoors)
+              const minPitch =
+                stateRef.current.currentZone === 'outside' ? CAM_MIN_PITCH : CAM_INDOOR_MIN_PITCH;
               cameraCtrlRef.current.targetYaw -= dx * touchYawSens;
               cameraCtrlRef.current.targetPitch = THREE.MathUtils.clamp(
                 cameraCtrlRef.current.targetPitch + dy * TOUCH_PITCH_SENSITIVITY,
-                CAM_MIN_PITCH,
+                minPitch,
                 CAM_MAX_PITCH,
               );
             }
@@ -3054,11 +3101,13 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       const dy = e.clientY - prev.y;
       mousePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-      // Unbounded 360° horizontal azimuth (-Infinity .. +Infinity)
+      // Unbounded 360° horizontal azimuth + Free Vertical Look (up to ~83° skyward outdoors)
+      const minPitch =
+        stateRef.current.currentZone === 'outside' ? CAM_MIN_PITCH : CAM_INDOOR_MIN_PITCH;
       cameraCtrlRef.current.targetYaw -= dx * MOUSE_ROTATION_SENSITIVITY_X;
       cameraCtrlRef.current.targetPitch = THREE.MathUtils.clamp(
         cameraCtrlRef.current.targetPitch + dy * MOUSE_ROTATION_SENSITIVITY_Y,
-        CAM_MIN_PITCH,
+        minPitch,
         CAM_MAX_PITCH,
       );
     };

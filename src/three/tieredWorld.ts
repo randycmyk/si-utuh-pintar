@@ -3,18 +3,19 @@ import { RANKS, WORLD_H, WORLD_W, WorldRegionId } from '../types/game';
 import { createNameplateSprite } from './textures';
 
 /**
- * Unified 4-Tier Open-World Layout & Translucent Rank Forcefield Gate System
+ * Unified 4-Tier Open-World Layout & Translucent Rank Forcefield Gate System (3x Grand Scale)
  *
  * All 4 Rank Zones exist simultaneously in ONE continuous terraced 3D world
  * extending northward (-Z) from Spawn Valley so lower-rank players can look up
  * and immediately see Explorer Ridge, Adventurer Tech Plaza, and the towering
  * PRO Golden Citadel (with its Honor Balcony facing Spawn Valley!).
  *
- * Coordinate relation (WORLD_SCALE = 0.05):
- *   wx = (gx - 1600) * 0.05
- *   wz = (gy - 1600) * 0.05
+ * Coordinate relation (TIER_WORLD_SCALE = 0.15 = 3x base scale):
+ *   wx = (gx - 1600) * 0.15
+ *   wz = (gy - 1600) * 0.15
  */
-export const TIER_WORLD_SCALE = 0.05;
+export const TIER_SCALE = 3.0;
+export const TIER_WORLD_SCALE = 0.05 * TIER_SCALE;
 
 export interface RankForcefieldGateDef {
   id: 'explorer_gate' | 'adventurer_gate' | 'pro_gate';
@@ -32,6 +33,13 @@ export interface RankForcefieldGateDef {
   borderHex: string;
 }
 
+const LOCAL_TIER_ELEVATIONS = {
+  spawnValley: 0,
+  explorerRidge: 6.0,
+  adventurerPlaza: 13.0,
+  proCitadel: 20.5,
+} as const;
+
 export const RANK_FORCEFIELD_GATES: readonly RankForcefieldGateDef[] = [
   {
     id: 'explorer_gate',
@@ -39,11 +47,11 @@ export const RANK_FORCEFIELD_GATES: readonly RankForcefieldGateDef[] = [
     zoneName: 'Explorer Ridge',
     rankName: 'EXPLORER',
     requiredMissions: 25,
-    gateWz: -54,
-    gateGy: Math.round(-54 / TIER_WORLD_SCALE + WORLD_H / 2), // 520
-    baseY: 0,
-    halfWidth: 34,
-    archHalfWidth: 8.5,
+    gateWz: -54 * TIER_SCALE,
+    gateGy: Math.round((-54 * TIER_SCALE) / TIER_WORLD_SCALE + WORLD_H / 2), // 520
+    baseY: LOCAL_TIER_ELEVATIONS.spawnValley * TIER_SCALE,
+    halfWidth: 34 * TIER_SCALE,
+    archHalfWidth: 8.5 * TIER_SCALE,
     colorHex: '#34D399',
     emissiveHex: '#10B981',
     borderHex: '#6EE7B7',
@@ -54,11 +62,11 @@ export const RANK_FORCEFIELD_GATES: readonly RankForcefieldGateDef[] = [
     zoneName: 'Adventurer Tech Plaza',
     rankName: 'ADVENTURER',
     requiredMissions: 50,
-    gateWz: -98,
-    gateGy: Math.round(-98 / TIER_WORLD_SCALE + WORLD_H / 2), // -360
-    baseY: 6.0,
-    halfWidth: 34,
-    archHalfWidth: 8.5,
+    gateWz: -98 * TIER_SCALE,
+    gateGy: Math.round((-98 * TIER_SCALE) / TIER_WORLD_SCALE + WORLD_H / 2), // -360
+    baseY: LOCAL_TIER_ELEVATIONS.explorerRidge * TIER_SCALE,
+    halfWidth: 34 * TIER_SCALE,
+    archHalfWidth: 8.5 * TIER_SCALE,
     colorHex: '#38BDF8',
     emissiveHex: '#06B6D4',
     borderHex: '#67E8F9',
@@ -69,11 +77,11 @@ export const RANK_FORCEFIELD_GATES: readonly RankForcefieldGateDef[] = [
     zoneName: 'PRO Golden Citadel',
     rankName: 'PRO',
     requiredMissions: 75,
-    gateWz: -142,
-    gateGy: Math.round(-142 / TIER_WORLD_SCALE + WORLD_H / 2), // -1240
-    baseY: 13.0,
-    halfWidth: 31,
-    archHalfWidth: 9.0,
+    gateWz: -142 * TIER_SCALE,
+    gateGy: Math.round((-142 * TIER_SCALE) / TIER_WORLD_SCALE + WORLD_H / 2), // -1240
+    baseY: LOCAL_TIER_ELEVATIONS.adventurerPlaza * TIER_SCALE,
+    halfWidth: 31 * TIER_SCALE,
+    archHalfWidth: 9.0 * TIER_SCALE,
     colorHex: '#FACC15',
     emissiveHex: '#F59E0B',
     borderHex: '#FEF08A',
@@ -81,14 +89,14 @@ export const RANK_FORCEFIELD_GATES: readonly RankForcefieldGateDef[] = [
 ] as const;
 
 export const TIER_ELEVATIONS = {
-  spawnValley: 0,
-  explorerRidge: 6.0,
-  adventurerPlaza: 13.0,
-  proCitadel: 20.5,
+  spawnValley: LOCAL_TIER_ELEVATIONS.spawnValley * TIER_SCALE,
+  explorerRidge: LOCAL_TIER_ELEVATIONS.explorerRidge * TIER_SCALE,
+  adventurerPlaza: LOCAL_TIER_ELEVATIONS.adventurerPlaza * TIER_SCALE,
+  proCitadel: LOCAL_TIER_ELEVATIONS.proCitadel * TIER_SCALE,
 } as const;
 
-export const UNIFIED_MIN_WZ = -188;
-export const UNIFIED_MAX_WZ = 84;
+export const UNIFIED_MIN_WZ = -188 * TIER_SCALE;
+export const UNIFIED_MAX_WZ = 84 * TIER_SCALE;
 
 function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v));
@@ -102,9 +110,10 @@ function lerp(a: number, b: number, t: number): number {
  * Determines which of the 4 unified Rank Regions a 3D world Z coordinate lies in.
  */
 export function getRegionAtWorldZ(wz: number): WorldRegionId {
-  if (wz <= -142) return 'sky_citadel';
-  if (wz <= -98) return 'metro_town';
-  if (wz <= -54) return 'emerald_river';
+  const lwz = wz / TIER_SCALE;
+  if (lwz <= -142) return 'sky_citadel';
+  if (lwz <= -98) return 'metro_town';
+  if (lwz <= -54) return 'emerald_river';
   return 'spawn_island';
 }
 
@@ -114,55 +123,56 @@ export function getRegionAtWorldZ(wz: number): WorldRegionId {
  * or the Spawn Valley northern approach connector.
  */
 export function isInsideNorthernTieredWalkable(wx: number, wz: number): boolean {
-  const ax = Math.abs(wx);
+  const lwx = wx / TIER_SCALE;
+  const lwz = wz / TIER_SCALE;
+  const ax = Math.abs(lwx);
 
   // Connector avenue from Spawn Valley Town Square up to Gate 1
-  if (wz <= -44 && wz > -54) {
+  if (lwz <= -44 && lwz > -54) {
     return ax <= 24;
   }
 
-  // Zona 2: Explorer Ridge (wz ∈ [-98, -54])
-  if (wz <= -54 && wz > -68) {
-    // Grand Wooden Arch Bridge ascending from Y=0 to Y=6.0
+  // Zona 2: Explorer Ridge (lwz ∈ [-98, -54])
+  if (lwz <= -54 && lwz > -68) {
+    // Grand Wooden Arch Bridge ascending from Y=0 to Y=18.0
     return ax <= 7.2;
   }
-  if (wz <= -68 && wz > -98) {
-    // Explorer Ridge emerald plateau (exclude watchtower timber base at wx∈[14.5,21.5], wz∈[-85.5,-78.5])
-    if (wx >= 14.5 && wx <= 21.5 && wz >= -85.5 && wz <= -78.5) return false;
+  if (lwz <= -68 && lwz > -98) {
+    // Explorer Ridge emerald plateau (exclude watchtower timber base)
+    if (lwx >= 14.5 && lwx <= 21.5 && lwz >= -85.5 && lwz <= -78.5) return false;
     return ax <= 34.5;
   }
 
-  // Zona 3: Adventurer Tech Plaza (wz ∈ [-142, -98])
-  if (wz <= -98 && wz > -110) {
-    // Illuminated Cyber Ramp ascending from Y=6.0 to Y=13.0
+  // Zona 3: Adventurer Tech Plaza (lwz ∈ [-142, -98])
+  if (lwz <= -98 && lwz > -110) {
+    // Illuminated Cyber Ramp ascending from Y=18.0 to Y=39.0
     return ax <= 7.4;
   }
-  if (wz <= -110 && wz > -142) {
-    // Modern Tech Plaza (exclude 6 neon pillar bases at |wx|≈14.5, wz=-118,-128,-136)
+  if (lwz <= -110 && lwz > -142) {
+    // Modern Tech Plaza (exclude 6 neon pillar bases)
     if (ax >= 12.6 && ax <= 16.4) {
-      if (Math.abs(wz + 118) < 1.9 || Math.abs(wz + 128) < 1.9 || Math.abs(wz + 136) < 1.9) {
+      if (Math.abs(lwz + 118) < 1.9 || Math.abs(lwz + 128) < 1.9 || Math.abs(lwz + 136) < 1.9) {
         return false;
       }
     }
     return ax <= 30.5;
   }
 
-  // Zona 4: PRO Golden Citadel (wz ∈ [-185, -142])
-  if (wz <= -142 && wz > -145.5) {
-    // Gate 3 Arrival Terrace (Y=13.0)
+  // Zona 4: PRO Golden Citadel (lwz ∈ [-185, -142])
+  if (lwz <= -142 && lwz > -145.5) {
+    // Gate 3 Arrival Terrace
     return ax <= 17.5;
   }
-  if (wz <= -145.5 && wz > -156) {
-    // Twin Grand Golden Ceremonial Ramps (|wx| ∈ [10.0, 17.0]) ascending Y=13.0 -> Y=20.5
+  if (lwz <= -145.5 && lwz > -156) {
+    // Twin Grand Golden Ceremonial Ramps ascending Y=39.0 -> Y=61.5
     if (ax >= 10.0 && ax <= 17.0) return true;
-    // Center-front Balkon Kehormatan (Honor Balcony) at Y=20.5 (wz ∈ [-156, -147.8], |wx| <= 8.2)
-    // Accessible only from the Summit Courtyard (wz <= -156); separated by a 2.3-unit drop from wz=-145.5
-    if (wz <= -147.8 && ax <= 8.2) return true;
+    // Center-front Balkon Kehormatan (Honor Balcony) at Y=61.5
+    if (lwz <= -147.8 && ax <= 8.2) return true;
     return false;
   }
-  if (wz <= -156 && wz >= -184) {
-    // PRO Summit Royal Courtyard (Y=20.5); exclude rear palace sanctuary core
-    if (wz < -173 && ax < 13.5) return false;
+  if (lwz <= -156 && lwz >= -184) {
+    // PRO Summit Royal Courtyard; exclude rear palace sanctuary core
+    if (lwz < -173 && ax < 13.5) return false;
     return ax <= 26.5;
   }
 
@@ -170,44 +180,48 @@ export function isInsideNorthernTieredWalkable(wx: number, wz: number): boolean 
 }
 
 /**
- * Returns the exact walkable elevation (Y) for points on the northern tiered zones (wz <= -54),
+ * Returns the exact walkable elevation (Y) for points on the northern tiered zones (wz <= -162),
  * or null if the point belongs to Spawn Valley (handled by the organic island terrain).
  */
 export function getNorthernTieredElevation(wx: number, wz: number): number | null {
-  if (wz > -54) return null;
+  const lwx = wx / TIER_SCALE;
+  const lwz = wz / TIER_SCALE;
+  if (lwz > -54) return null;
 
   // Zona 2: Explorer Ridge
-  if (wz > -68) {
-    // Smooth wooden arch bridge ramp from wz=-54 (Y=0) to wz=-68 (Y=6.0)
-    const t = (-54 - wz) / 14;
+  if (lwz > -68) {
+    const t = (-54 - lwz) / 14;
     const archLift = Math.sin(clamp01(t) * Math.PI) * 0.45;
-    return lerp(TIER_ELEVATIONS.spawnValley, TIER_ELEVATIONS.explorerRidge, t) + archLift;
+    return (
+      (lerp(LOCAL_TIER_ELEVATIONS.spawnValley, LOCAL_TIER_ELEVATIONS.explorerRidge, t) + archLift) *
+      TIER_SCALE
+    );
   }
-  if (wz > -98) {
+  if (lwz > -98) {
     return TIER_ELEVATIONS.explorerRidge;
   }
 
   // Zona 3: Adventurer Tech Plaza
-  if (wz > -110) {
-    const t = (-98 - wz) / 12;
+  if (lwz > -110) {
+    const t = (-98 - lwz) / 12;
     return lerp(TIER_ELEVATIONS.explorerRidge, TIER_ELEVATIONS.adventurerPlaza, t);
   }
-  if (wz > -142) {
+  if (lwz > -142) {
     return TIER_ELEVATIONS.adventurerPlaza;
   }
 
   // Zona 4: PRO Golden Citadel
-  if (wz > -145.5) {
+  if (lwz > -145.5) {
     return TIER_ELEVATIONS.adventurerPlaza;
   }
-  if (wz > -156) {
-    const ax = Math.abs(wx);
-    // Central Honor Balcony sits at full summit elevation (20.5)
-    if (ax <= 9.2 && wz <= -147.0) {
+  if (lwz > -156) {
+    const ax = Math.abs(lwx);
+    // Central Honor Balcony sits at full summit elevation
+    if (ax <= 9.2 && lwz <= -147.0) {
       return TIER_ELEVATIONS.proCitadel;
     }
-    // Twin side Golden Ramps rise smoothly from 13.0 to 20.5
-    const t = (-145.5 - wz) / 10.5;
+    // Twin side Golden Ramps rise smoothly from Adventurer Plaza to PRO Citadel
+    const t = (-145.5 - lwz) / 10.5;
     return lerp(TIER_ELEVATIONS.adventurerPlaza, TIER_ELEVATIONS.proCitadel, t);
   }
   return TIER_ELEVATIONS.proCitadel;
@@ -240,8 +254,8 @@ export function checkRankGateBlock(
 
   for (let i = 0; i < RANK_FORCEFIELD_GATES.length; i++) {
     const gate = RANK_FORCEFIELD_GATES[i];
-    const barrierGy = gate.gateGy + 24;
-    if (safeCompleted < gate.requiredMissions && currGy >= barrierGy - 10 && nextGy < barrierGy) {
+    const barrierGy = gate.gateGy + 10;
+    if (safeCompleted < gate.requiredMissions && currGy >= barrierGy - 6 && nextGy < barrierGy) {
       return {
         gate,
         remainingMissions: Math.max(1, gate.requiredMissions - safeCompleted),
@@ -263,7 +277,7 @@ export function getLockedGateMinGy(completedMainMissions: number): number | null
   for (let i = 0; i < RANK_FORCEFIELD_GATES.length; i++) {
     const gate = RANK_FORCEFIELD_GATES[i];
     if (safeCompleted < gate.requiredMissions) {
-      return gate.gateGy + 24;
+      return gate.gateGy + 10;
     }
   }
   return null;
@@ -487,7 +501,7 @@ export function buildUnifiedTieredWorld(maxAnisotropy: number): UnifiedTieredWor
     const tm = (t0 + t1) * 0.5;
     const wz = -54 - tm * 14;
     const archLift = Math.sin(tm * Math.PI) * 0.45;
-    const wy = lerp(0, TIER_ELEVATIONS.explorerRidge, tm) + archLift;
+    const wy = lerp(0, LOCAL_TIER_ELEVATIONS.explorerRidge, tm) + archLift;
 
     const plank = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.36, 1.05), woodPlankMat);
     plank.position.set(0, wy - 0.18, wz);
@@ -535,7 +549,7 @@ export function buildUnifiedTieredWorld(maxAnisotropy: number): UnifiedTieredWor
     '#A7F3D0',
     'rgba(6, 78, 59, 0.9)',
     2.4,
-    { kind: 'landmark', showRadius: 24 },
+    { kind: 'landmark', showRadius: 72 },
   );
   bridgeBanner.position.set(0, 8.6, -61);
   ridgeGroup.add(bridgeBanner);
@@ -615,7 +629,7 @@ export function buildUnifiedTieredWorld(maxAnisotropy: number): UnifiedTieredWor
     '#FEF08A',
     'rgba(6, 78, 59, 0.92)',
     2.4,
-    { kind: 'landmark', showRadius: 28 },
+    { kind: 'landmark', showRadius: 110 },
   );
   towerSign.position.set(0, 19.9, 0);
   watchtower.add(deckMid, deckTop, towerRoof, towerFlagPole, towerFlag, towerSign);
@@ -716,7 +730,7 @@ export function buildUnifiedTieredWorld(maxAnisotropy: number): UnifiedTieredWor
   for (let i = 0; i < techRampSteps; i++) {
     const tm = (i + 0.5) / techRampSteps;
     const wz = -98 - tm * 12;
-    const wy = lerp(TIER_ELEVATIONS.explorerRidge, TIER_ELEVATIONS.adventurerPlaza, tm);
+    const wy = lerp(LOCAL_TIER_ELEVATIONS.explorerRidge, LOCAL_TIER_ELEVATIONS.adventurerPlaza, tm);
     const tread = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.42, 1.05), techFloorMat);
     tread.position.set(0, wy - 0.21, wz);
     tread.receiveShadow = true;
@@ -812,7 +826,7 @@ export function buildUnifiedTieredWorld(maxAnisotropy: number): UnifiedTieredWor
     '#67E8F9',
     'rgba(15, 23, 42, 0.92)',
     2.6,
-    { kind: 'landmark', showRadius: 30 },
+    { kind: 'landmark', showRadius: 150 },
   );
   techPlazaSign.position.set(0, 22.8, -126);
   techGroup.add(techPlazaSign);
@@ -835,7 +849,7 @@ export function buildUnifiedTieredWorld(maxAnisotropy: number): UnifiedTieredWor
     for (let i = 0; i < rampSteps; i++) {
       const tm = (i + 0.5) / rampSteps;
       const wz = -145.5 - tm * 10.5;
-      const wy = lerp(TIER_ELEVATIONS.adventurerPlaza, TIER_ELEVATIONS.proCitadel, tm);
+      const wy = lerp(LOCAL_TIER_ELEVATIONS.adventurerPlaza, LOCAL_TIER_ELEVATIONS.proCitadel, tm);
       const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.65, 1.08), marbleMat);
       stepMesh.position.set(side * 13.5, wy - 0.32, wz);
       stepMesh.receiveShadow = true;
@@ -913,7 +927,7 @@ export function buildUnifiedTieredWorld(maxAnisotropy: number): UnifiedTieredWor
     '#FEF08A',
     'rgba(120, 53, 15, 0.92)',
     2.6,
-    { kind: 'landmark', showRadius: 48 },
+    { kind: 'landmark', showRadius: 220 },
   );
   balconyTag.position.set(0, 23.6, -147.4);
   citadelGroup.add(balconyTag);
@@ -992,7 +1006,7 @@ export function buildUnifiedTieredWorld(maxAnisotropy: number): UnifiedTieredWor
     '#FEF08A',
     'rgba(120, 53, 15, 0.94)',
     3.6,
-    { kind: 'landmark', showRadius: 190, screenSize: 0.036 },
+    { kind: 'landmark', showRadius: 720, screenSize: 0.036 },
   );
   citadelTitleTag.position.set(0, 28.0, 4.0);
   palaceGroup.add(citadelTitleTag);
@@ -1004,8 +1018,13 @@ export function buildUnifiedTieredWorld(maxAnisotropy: number): UnifiedTieredWor
   // 4. THREE TRANSLUCENT RANK FORCEFIELD ENERGY GATES (BEBAS TURUN, TERKUNCI KE ATAS)
   // =========================================================================
   for (const def of RANK_FORCEFIELD_GATES) {
+    const localBaseY = def.baseY / TIER_SCALE;
+    const localGateWz = def.gateWz / TIER_SCALE;
+    const localHalfWidth = def.halfWidth / TIER_SCALE;
+    const localArchHalfWidth = def.archHalfWidth / TIER_SCALE;
+
     const gateGroup = new THREE.Group();
-    gateGroup.position.set(0, def.baseY, def.gateWz);
+    gateGroup.position.set(0, localBaseY, localGateWz);
 
     const pylonMat =
       def.id === 'pro_gate'
@@ -1019,12 +1038,12 @@ export function buildUnifiedTieredWorld(maxAnisotropy: number): UnifiedTieredWor
     });
 
     const gateHeight = 7.4;
-    const archSpan = def.archHalfWidth * 2;
-    const fullSpan = def.halfWidth * 2;
+    const archSpan = localArchHalfWidth * 2;
+    const fullSpan = localHalfWidth * 2;
 
     // Central Gateway Archway Pylons + Top Beam
     const beaconOrbs: THREE.Mesh[] = [];
-    for (const sx of [-def.archHalfWidth, def.archHalfWidth]) {
+    for (const sx of [-localArchHalfWidth, localArchHalfWidth]) {
       const pylon = new THREE.Mesh(new THREE.BoxGeometry(1.35, gateHeight + 0.8, 1.35), pylonMat);
       pylon.position.set(sx, (gateHeight + 0.8) / 2, 0);
       pylon.castShadow = true;
@@ -1047,7 +1066,7 @@ export function buildUnifiedTieredWorld(maxAnisotropy: number): UnifiedTieredWor
     gateGroup.add(archBeam, archNeon);
 
     // Outer perimeter emitter posts anchoring the full-width translucent forcefield wall
-    for (const sx of [-def.halfWidth, def.halfWidth]) {
+    for (const sx of [-localHalfWidth, localHalfWidth]) {
       const edgePost = new THREE.Mesh(new THREE.BoxGeometry(0.95, gateHeight - 0.8, 0.95), pylonMat);
       edgePost.position.set(sx, (gateHeight - 0.8) / 2, 0);
       const edgeCap = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 8), accentMat);
@@ -1116,6 +1135,9 @@ export function buildUnifiedTieredWorld(maxAnisotropy: number): UnifiedTieredWor
       beaconOrbs,
     });
   }
+
+  // Uniform 3.0x monumental world expansion for all 3 northern tiers & gates
+  group.scale.setScalar(TIER_SCALE);
 
   return {
     group,

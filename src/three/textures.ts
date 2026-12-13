@@ -1444,8 +1444,9 @@ export function createMissionBadgeTexture(targetName: string): {
   return { texture, aspect: canvasW / canvasH };
 }
 
-// Reusable scratch vector for zero-allocation per-frame 3D label updates
+// Reusable scratch vectors for zero-allocation per-frame 3D label updates
 const _labelWorldPos = new THREE.Vector3();
+const _labelParentScale = new THREE.Vector3();
 
 function visitLabelObject(
   obj: THREE.Object3D,
@@ -1498,14 +1499,21 @@ function visitLabelObject(
 
     sprite.visible = true;
 
-    // Lock sprite height to a compact constant screen-height fraction regardless of camera zoom!
+    // Lock sprite height to a compact constant screen-height fraction regardless of camera zoom or parent scale!
     const camDist = Math.max(2.0, camera.position.distanceTo(_labelWorldPos));
     const visibleHeightAtDist = camDist * fovTanHalf2;
     const rawWorldH = visibleHeightAtDist * meta.screenSize;
     const minH = meta.kind === 'mission' ? 0.30 : 0.21;
-    const maxH = meta.kind === 'mission' ? 0.92 : 0.62;
+    const maxH = meta.kind === 'landmark' ? 14.0 : meta.kind === 'mission' ? 0.92 : 0.62;
     const clampedH = Math.max(minH, Math.min(maxH, rawWorldH));
-    sprite.scale.set(clampedH * meta.aspect, clampedH, 1);
+    if (sprite.parent) {
+      sprite.parent.getWorldScale(_labelParentScale);
+    } else {
+      _labelParentScale.set(1, 1, 1);
+    }
+    const invX = 1 / Math.max(0.05, Math.abs(_labelParentScale.x));
+    const invY = 1 / Math.max(0.05, Math.abs(_labelParentScale.y));
+    sprite.scale.set(clampedH * meta.aspect * invX, clampedH * invY, 1);
     return;
   }
 

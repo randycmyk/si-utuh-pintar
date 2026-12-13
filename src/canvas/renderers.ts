@@ -23,10 +23,11 @@ import {
   getOrganicCoastFactor,
   ISLAND_RX,
   ISLAND_RZ,
-  WORLD_SCALE,
+  OUTSIDE_WORLD_SCALE,
 } from '../three/terrain';
 import {
   RANK_FORCEFIELD_GATES,
+  TIER_SCALE,
   UNIFIED_MAX_WZ,
   UNIFIED_MIN_WZ,
 } from '../three/tieredWorld';
@@ -2335,9 +2336,9 @@ export function renderMinimapScene(
   mCtx.fillStyle = '#0369A1';
   mCtx.fillRect(0, 0, mw, mh);
 
-  // World-to-minimap projection covering Spawn Valley + all 3 Northern Tiered Rank Zones
-  const minWz = UNIFIED_MIN_WZ - 6; // -194
-  const maxWz = UNIFIED_MAX_WZ + 6; // +90
+  // World-to-minimap projection covering 3x Spawn Valley + all 3 Northern Tiered Rank Zones
+  const minWz = UNIFIED_MIN_WZ - 6 * TIER_SCALE;
+  const maxWz = UNIFIED_MAX_WZ + 6 * TIER_SCALE;
   const spanZ = maxWz - minWz;
   const padX = mw * 0.08;
   const padY = mh * 0.05;
@@ -2346,8 +2347,8 @@ export function renderMinimapScene(
 
   const worldXToMini = (wx: number) => mw / 2 + wx * mapScaleX;
   const worldZToMini = (wz: number) => padY + (wz - minWz) * mapScaleZ;
-  const toMiniX = (gx: number) => worldXToMini((gx - WORLD_W / 2) * WORLD_SCALE);
-  const toMiniY = (gy: number) => worldZToMini((gy - WORLD_H / 2) * WORLD_SCALE);
+  const toMiniX = (gx: number) => worldXToMini((gx - WORLD_W / 2) * OUTSIDE_WORLD_SCALE);
+  const toMiniY = (gy: number) => worldZToMini((gy - WORLD_H / 2) * OUTSIDE_WORLD_SCALE);
 
   const traceOrganicIsland = (scale: number) => {
     mCtx.beginPath();
@@ -2365,12 +2366,12 @@ export function renderMinimapScene(
     mCtx.closePath();
   };
 
-  // Helper to draw rectangular tiered zone landmass
-  const fillWorldRect = (wx1: number, wx2: number, wz1: number, wz2: number, fill: string, stroke?: string) => {
-    const x1 = worldXToMini(wx1);
-    const x2 = worldXToMini(wx2);
-    const y1 = worldZToMini(wz1);
-    const y2 = worldZToMini(wz2);
+  // Helper to draw rectangular tiered zone landmass (local tier coordinates scaled by TIER_SCALE)
+  const fillTierRect = (wx1: number, wx2: number, wz1: number, wz2: number, fill: string, stroke?: string) => {
+    const x1 = worldXToMini(wx1 * TIER_SCALE);
+    const x2 = worldXToMini(wx2 * TIER_SCALE);
+    const y1 = worldZToMini(wz1 * TIER_SCALE);
+    const y2 = worldZToMini(wz2 * TIER_SCALE);
     mCtx.fillStyle = fill;
     mCtx.fillRect(x1, y1, x2 - x1, y2 - y1);
     if (stroke) {
@@ -2408,45 +2409,50 @@ export function renderMinimapScene(
 
   // River inside Spawn Valley
   const rx = toMiniX(RIVER.x);
-  const rw = Math.max(2.6 * uiScale, RIVER.w * WORLD_SCALE * mapScaleX);
+  const rw = Math.max(2.6 * uiScale, RIVER.w * OUTSIDE_WORLD_SCALE * mapScaleX);
   mCtx.fillStyle = '#38BDF8';
-  mCtx.fillRect(rx, worldZToMini(-54), rw, worldZToMini(88) - worldZToMini(-54));
+  mCtx.fillRect(
+    rx,
+    worldZToMini(-54 * TIER_SCALE),
+    rw,
+    worldZToMini(88 * TIER_SCALE) - worldZToMini(-54 * TIER_SCALE),
+  );
 
   // Signal Bridge & South Bridge
   mCtx.fillStyle = bridgeRepaired ? '#4ADE80' : '#EF4444';
   mCtx.fillRect(
     toMiniX(BRIDGE.x),
     toMiniY(BRIDGE.y),
-    Math.max(3.6 * uiScale, BRIDGE.w * WORLD_SCALE * mapScaleX),
-    Math.max(2.0 * uiScale, BRIDGE.h * WORLD_SCALE * mapScaleZ),
+    Math.max(3.6 * uiScale, BRIDGE.w * OUTSIDE_WORLD_SCALE * mapScaleX),
+    Math.max(2.0 * uiScale, BRIDGE.h * OUTSIDE_WORLD_SCALE * mapScaleZ),
   );
   mCtx.fillStyle = '#F59E0B';
   mCtx.fillRect(
     toMiniX(BRIDGE_SOUTH.x),
     toMiniY(BRIDGE_SOUTH.y),
-    Math.max(3.6 * uiScale, BRIDGE_SOUTH.w * WORLD_SCALE * mapScaleX),
-    Math.max(2.0 * uiScale, BRIDGE_SOUTH.h * WORLD_SCALE * mapScaleZ),
+    Math.max(3.6 * uiScale, BRIDGE_SOUTH.w * OUTSIDE_WORLD_SCALE * mapScaleX),
+    Math.max(2.0 * uiScale, BRIDGE_SOUTH.h * OUTSIDE_WORLD_SCALE * mapScaleZ),
   );
   mCtx.restore();
 
   // Spawn Valley Northern Approach Avenue to Gate 1
-  fillWorldRect(-10, 10, -54, -44, '#CBD5E1');
+  fillTierRect(-10, 10, -54, -44, '#CBD5E1');
 
   // Zona 2: Explorer Ridge (Grand Wooden Bridge + Emerald Highland Plateau)
-  fillWorldRect(-7.5, 7.5, -68, -54, '#B45309');
-  fillWorldRect(-35, 35, -98, -68, '#16A34A', '#4ADE80');
+  fillTierRect(-7.5, 7.5, -68, -54, '#B45309');
+  fillTierRect(-35, 35, -98, -68, '#16A34A', '#4ADE80');
 
   // Zona 3: Adventurer Tech Plaza (Cyber Ramp + Neon Cyan District)
-  fillWorldRect(-7.5, 7.5, -110, -98, '#0284C7');
-  fillWorldRect(-31, 31, -142, -110, '#1E293B', '#38BDF8');
+  fillTierRect(-7.5, 7.5, -110, -98, '#0284C7');
+  fillTierRect(-31, 31, -142, -110, '#1E293B', '#38BDF8');
 
   // Zona 4: PRO Golden Citadel (Arrival Pad + Twin Golden Ramps + Honor Balcony + Golden Palace)
-  fillWorldRect(-17.5, 17.5, -145.5, -142, '#CBD5E1');
-  fillWorldRect(-17.0, -10.0, -156, -145.5, '#F59E0B');
-  fillWorldRect(10.0, 17.0, -156, -145.5, '#F59E0B');
-  fillWorldRect(-8.5, 8.5, -156, -147.8, '#FDE047', '#FFFFFF');
-  fillWorldRect(-27, 27, -184, -156, '#FEF3C7', '#FACC15');
-  fillWorldRect(-13.5, 13.5, -183, -173, '#F59E0B');
+  fillTierRect(-17.5, 17.5, -145.5, -142, '#CBD5E1');
+  fillTierRect(-17.0, -10.0, -156, -145.5, '#F59E0B');
+  fillTierRect(10.0, 17.0, -156, -145.5, '#F59E0B');
+  fillTierRect(-8.5, 8.5, -156, -147.8, '#FDE047', '#FFFFFF');
+  fillTierRect(-27, 27, -184, -156, '#FEF3C7', '#FACC15');
+  fillTierRect(-13.5, 13.5, -183, -173, '#F59E0B');
 
   // 3 Glowing Rank Forcefield Gate Bars across the unified tier borders
   RANK_FORCEFIELD_GATES.forEach((gate) => {
@@ -2473,10 +2479,10 @@ export function renderMinimapScene(
     mCtx.strokeStyle = tierStroke;
     mCtx.lineWidth = 1.3 * uiScale;
     mCtx.strokeRect(
-      worldXToMini(tx1),
-      worldZToMini(tz1),
-      worldXToMini(tx2) - worldXToMini(tx1),
-      worldZToMini(tz2) - worldZToMini(tz1),
+      worldXToMini(tx1 * TIER_SCALE),
+      worldZToMini(tz1 * TIER_SCALE),
+      worldXToMini(tx2 * TIER_SCALE) - worldXToMini(tx1 * TIER_SCALE),
+      worldZToMini(tz2 * TIER_SCALE) - worldZToMini(tz1 * TIER_SCALE),
     );
   }
 
@@ -2486,8 +2492,8 @@ export function renderMinimapScene(
     mCtx.fillRect(
       toMiniX(b.x),
       toMiniY(b.y),
-      Math.max(2.8 * uiScale, b.w * WORLD_SCALE * mapScaleX),
-      Math.max(2.2 * uiScale, b.h * WORLD_SCALE * mapScaleZ),
+      Math.max(2.8 * uiScale, b.w * OUTSIDE_WORLD_SCALE * mapScaleX),
+      Math.max(2.2 * uiScale, b.h * OUTSIDE_WORLD_SCALE * mapScaleZ),
     );
   });
 
