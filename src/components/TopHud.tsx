@@ -6,6 +6,8 @@ import {
   Hand,
   LogOut,
   Map as MapIcon,
+  Maximize2,
+  Minimize2,
   Pause,
   RotateCcw,
   Shield,
@@ -93,6 +95,8 @@ export const TopHud: React.FC<TopHudProps> = ({
   const [missionExpanded, setMissionExpanded] = useState(true);
   const [hasUnreadMission, setHasUnreadMission] = useState(true);
   const [timerCycle, setTimerCycle] = useState(0);
+  const [minimapZoomed, setMinimapZoomed] = useState(false);
+  const [minimapHovered, setMinimapHovered] = useState(false);
 
   const missionAreaRef = useRef<HTMLDivElement | null>(null);
   const autoHideTimerRef = useRef<number | null>(null);
@@ -163,13 +167,23 @@ export const TopHud: React.FC<TopHudProps> = ({
     setMissionExpanded(false);
   };
 
+  const handleToggleMinimapZoom = () => {
+    AudioMgr.playSFX('click');
+    setMinimapZoomed((prev) => !prev);
+  };
+
+  const minimapPx = minimapZoomed ? 168 : 96;
+  const showMinimapLabels = minimapZoomed || minimapHovered;
+  const isMultiplayer = state.multiplayer.mode === 'multiplayer';
+  const showQuestBadge = hasUnreadMission || Boolean(nextWorldQuest) || !state.bridgeRepaired;
+
   return (
-    <>
-      {/* Top Bar HUD */}
-      <header className="pointer-events-none absolute top-0 right-0 left-0 z-20 bg-gradient-to-b from-slate-950/92 via-slate-950/65 to-transparent px-3 pt-2.5 pb-4 sm:px-5">
-        <div className="pointer-events-auto mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
-          {/* Status Metrics */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-700/80 bg-slate-900/94 px-3 py-1.5 text-xs font-bold shadow-lg">
+    <div className="pointer-events-none absolute top-0 right-0 left-0 z-20 flex flex-col gap-2 bg-gradient-to-b from-slate-950/92 via-slate-950/55 to-transparent px-2.5 pt-2 pb-3 sm:px-5 sm:pt-2.5">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-2">
+        {/* BARIS 1 (PALING ATAS): Bilah Status Pemain di Kiri + Lencana Status Server Online Sejajar Rapi */}
+        <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+          {/* Status Metrics Bar */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-xl border border-slate-700/80 bg-slate-900/95 px-2.5 py-1.5 text-[11px] font-bold shadow-lg sm:gap-x-3 sm:px-3 sm:text-xs">
             <span className="whitespace-nowrap text-sky-200">
               {rankName} ★{state.star}
             </span>
@@ -183,56 +197,125 @@ export const TopHud: React.FC<TopHudProps> = ({
               ·
             </span>
             <span className="inline-flex items-center gap-1 font-[var(--font-mono)] whitespace-nowrap text-emerald-300 tabular-nums">
-              <Target className="h-3.5 w-3.5" />
+              <Target className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
               {state.dailyCount}/10
             </span>
             <span aria-hidden="true" className="text-slate-600">
               ·
             </span>
             <span className="inline-flex items-center gap-1 font-[var(--font-mono)] whitespace-nowrap text-amber-300 tabular-nums">
-              <Coins className="h-3.5 w-3.5" />
-              {state.coins} LexBux
+              <Coins className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+              {state.coins.toLocaleString('id-ID')} LexBux
             </span>
           </div>
 
-          {/* Primary HUD Action Controls */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          {/* Multiplayer Online Server Status Pill (sejajar kanan di Baris 1, tidak pernah menumpuk tombol menu) */}
+          {isMultiplayer && (
+            <div
+              aria-live="polite"
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-extrabold whitespace-nowrap shadow-lg sm:px-3 sm:text-xs ${
+                multiplayerStatus === 'error'
+                  ? 'border-rose-400/80 bg-rose-950/95 text-rose-100 shadow-[0_0_14px_rgba(244,63,94,0.35)]'
+                  : multiplayerStatus === 'connecting'
+                    ? 'border-amber-300/80 bg-amber-950/95 text-amber-100 shadow-[0_0_14px_rgba(245,158,11,0.32)]'
+                    : 'border-emerald-300/85 bg-emerald-950/95 text-emerald-100 shadow-[0_0_16px_rgba(16,185,129,0.42)]'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`inline-block h-2 w-2 shrink-0 rounded-full sm:h-2.5 sm:w-2.5 ${
+                  multiplayerStatus === 'error'
+                    ? 'bg-rose-400'
+                    : multiplayerStatus === 'connecting'
+                      ? 'bg-amber-400'
+                      : 'bg-emerald-400'
+                }`}
+              />
+              <Users className="h-3 w-3 shrink-0 text-emerald-300 sm:h-3.5 sm:w-3.5" />
+              <span>
+                Online:{' '}
+                <strong className="font-[var(--font-mono)] text-white tabular-nums">
+                  {onlinePlayerCount} Pemain
+                </strong>{' '}
+                <span className="text-emerald-200/95">
+                  ({getCompactRoomLabel(state.multiplayer)})
+                </span>
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* BARIS 2 (DI BAWAH BARIS 1): Deretan Tombol Menu dengan Jarak Aman & Lencana '!' Oranye di Pojok Kanan Atas Ikon Quests */}
+        <nav
+          aria-label="Menu Utama Permainan"
+          className="pointer-events-auto flex flex-wrap items-center justify-between gap-2"
+        >
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={onOpenWorldMap}
               aria-label="Open World Map & Mission Info"
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-sky-500 px-2.5 py-2 text-xs font-extrabold whitespace-nowrap text-slate-950 shadow-[0_2px_0_#0369a1] transition-transform hover:bg-sky-400 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-sky-300 sm:px-3"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-sky-500 px-2.5 py-2 text-[11.5px] font-extrabold whitespace-nowrap text-slate-950 shadow-[0_2px_0_#0369a1] transition-transform hover:bg-sky-400 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-sky-300 sm:px-3 sm:text-xs"
             >
-              <MapIcon className="h-3.5 w-3.5" />
+              <MapIcon className="h-3.5 w-3.5 shrink-0" />
               <span>Map</span>
             </button>
-            <button
-              type="button"
-              onClick={onOpenWorldQuests}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-500 px-2.5 py-2 text-xs font-extrabold whitespace-nowrap text-slate-950 shadow-[0_2px_0_#047857] transition-transform hover:bg-emerald-400 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-emerald-300 sm:px-3"
-            >
-              <Compass className="h-3.5 w-3.5" />
-              <span>
-                Quests {state.completedWorldQuests.length}/{WORLD_QUESTS.length}
-              </span>
-            </button>
+
+            {/* Tombol Quests dengan Lencana Notifikasi Tanda Seru Oranye (!) di Pojok Kanan Atas Ikon */}
+            <div ref={missionAreaRef} className="relative inline-flex items-center">
+              <button
+                type="button"
+                onClick={onOpenWorldQuests}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-500 px-2.5 py-2 text-[11.5px] font-extrabold whitespace-nowrap text-slate-950 shadow-[0_2px_0_#047857] transition-transform hover:bg-emerald-400 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-emerald-300 sm:px-3 sm:text-xs"
+              >
+                <span className="relative inline-flex shrink-0 items-center justify-center">
+                  <Compass className="h-3.5 w-3.5" />
+                </span>
+                <span>
+                  Quests {state.completedWorldQuests.length}/{WORLD_QUESTS.length}
+                </span>
+              </button>
+
+              {showQuestBadge && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleToggleMission();
+                  }}
+                  aria-label={missionExpanded ? 'Sembunyikan Info Misi Aktif' : 'Lihat Info Misi Aktif'}
+                  aria-expanded={missionExpanded}
+                  title="Lihat Info Misi Aktif"
+                  className={`absolute -top-2 -right-1.5 z-10 inline-flex h-[18px] w-[18px] cursor-pointer items-center justify-center rounded-full border border-amber-100 text-[11px] leading-none font-black shadow-md transition-transform active:scale-90 focus-visible:outline-2 focus-visible:outline-amber-300 ${
+                    missionExpanded
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'bg-gradient-to-b from-amber-500 to-orange-600 text-white'
+                  }`}
+                >
+                  !
+                </button>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={onOpenShop}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-amber-500 px-2.5 py-2 text-xs font-extrabold whitespace-nowrap text-slate-950 shadow-[0_2px_0_#92400e] transition-transform hover:bg-amber-400 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-amber-300 sm:px-3"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-amber-500 px-2.5 py-2 text-[11.5px] font-extrabold whitespace-nowrap text-slate-950 shadow-[0_2px_0_#92400e] transition-transform hover:bg-amber-400 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-amber-300 sm:px-3 sm:text-xs"
             >
-              <ShoppingBag className="h-3.5 w-3.5" />
+              <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
               <span>Shop</span>
             </button>
+
             <button
               type="button"
               onClick={onOpenSaveExit}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-orange-600 px-2.5 py-2 text-xs font-extrabold whitespace-nowrap text-white shadow-[0_2px_0_#9a3412] transition-transform hover:bg-orange-500 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-orange-300 sm:px-3"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-orange-600 px-2.5 py-2 text-[11.5px] font-extrabold whitespace-nowrap text-white shadow-[0_2px_0_#9a3412] transition-transform hover:bg-orange-500 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-orange-300 sm:px-3 sm:text-xs"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden sm:inline">Save &amp; Exit</span>
               <span className="sm:hidden">Exit</span>
             </button>
+
             <button
               type="button"
               onClick={onOpenPause}
@@ -242,209 +325,174 @@ export const TopHud: React.FC<TopHudProps> = ({
               <Pause className="h-3.5 w-3.5" />
             </button>
           </div>
-        </div>
-      </header>
+        </nav>
 
-      {/* Top-Left Compact Mission Alert ("!") + Auto-Collapsing Active Mission Card + Holding/Riding */}
-      <aside className="pointer-events-none absolute top-[72px] left-3 z-20 flex max-w-[calc(100%-128px)] flex-col items-start gap-2 sm:top-16 sm:left-5 sm:max-w-sm">
-        <div ref={missionAreaRef} className="pointer-events-auto flex flex-col items-start gap-1.5">
-          {/* Compact Circular Warning Button ("!") */}
-          <button
-            type="button"
-            onClick={handleToggleMission}
-            aria-label={missionExpanded ? 'Sembunyikan Info Misi Aktif' : 'Lihat Info Misi Aktif'}
-            aria-expanded={missionExpanded}
-            className={`relative inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border-2 text-lg font-black shadow-lg transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-amber-300 ${
-              missionExpanded
-                ? 'border-amber-200 bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 shadow-[0_3px_0_#92400e]'
-                : hasUnreadMission
-                  ? 'animate-pulse-pop border-amber-200 bg-gradient-to-b from-amber-500 to-orange-600 text-white shadow-[0_3px_0_#9a3412,0_0_16px_rgba(245,158,11,0.55)]'
-                  : 'border-amber-400/80 bg-slate-900/92 text-amber-300 shadow-[0_3px_0_#0f172a] hover:border-amber-300 hover:bg-slate-800'
-            }`}
-          >
-            <span aria-hidden="true" className="font-[var(--font-display)] leading-none">
-              !
-            </span>
-
-            {/* Unread Red Notification Dot & Subtle Pulse */}
-            {hasUnreadMission && !missionExpanded && (
-              <span className="pointer-events-none absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-85" />
-                <span className="relative inline-flex h-3.5 w-3.5 rounded-full border-2 border-slate-950 bg-rose-500" />
-              </span>
-            )}
-          </button>
-
-          {/* Auto-Collapsing Full Active Mission Card (4s timer or tap to close) */}
-          {missionExpanded && (
-            <div
-              key={timerCycle}
-              role="button"
-              tabIndex={0}
-              onClick={handleDismissCard}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
-                  e.preventDefault();
-                  handleDismissCard();
-                }
-              }}
-              aria-label="Kartu Active Mission. Ketuk untuk menutup."
-              className="animate-mission-in relative w-full cursor-pointer overflow-hidden rounded-xl border border-amber-400/55 bg-slate-900/96 px-3.5 pt-2.5 pb-3 text-left shadow-2xl"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[10px] font-extrabold tracking-wider text-amber-400 uppercase">
-                  Active Mission · {activeRegion.name}
-                </div>
-                <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-slate-400">
-                  <span>Ketuk tutup</span>
-                  <X className="h-3 w-3" />
-                </span>
-              </div>
-
-              <p className="mt-0.5 text-xs leading-snug font-bold text-slate-50">{trackerDesc}</p>
-
-              {state.missionInProgress && (
-                <p className="mt-1 text-[10.5px] font-bold text-sky-300">
-                  Officer Bob Lesson: {state.activeLessonIdx + 1}/10
-                </p>
-              )}
-
-              {nextWorldQuest ? (
-                <p className="mt-1 text-[10.5px] leading-snug font-semibold text-emerald-300">
-                  World Quest: {nextWorldQuest.titleEn}
-                </p>
-              ) : (
-                <p className="mt-1 text-[10.5px] leading-snug font-semibold text-emerald-300">
-                  All {WORLD_QUESTS.length} World Quests Complete!
-                </p>
-              )}
-
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-semibold text-sky-300">
-                <span>{untilInfo.ver}</span>
-                <span aria-hidden="true" className="text-slate-600">
-                  ·
-                </span>
-                <span>Mode: {inputModeLabel}</span>
-              </div>
-
-              <div className="mt-1 flex items-start gap-1 text-[10.5px] leading-snug font-semibold text-amber-200">
-                <Sparkles className="mt-0.5 h-3 w-3 shrink-0 text-amber-400" />
-                <span>Skill: {untilInfo.shortSkill}</span>
-              </div>
-
-              {/* Active Shop Gear Buff Summary */}
-              {(buffs.coinBonusPct > 0 ||
-                buffs.extraHearts > 0 ||
-                buffs.speedBonusPct > 0 ||
-                buffs.hasMistakeShield) && (
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 border-t border-slate-800 pt-1 text-[10px] font-bold text-emerald-300">
-                  {buffs.coinBonusPct > 0 && <span>+{buffs.coinBonusPct}% LexBux</span>}
-                  {buffs.extraHearts > 0 && <span>{buffs.maxHearts}♥ Max</span>}
-                  {buffs.speedBonusPct > 0 && (
-                    <span className="inline-flex items-center gap-0.5">
-                      <Zap className="h-2.5 w-2.5" />+{buffs.speedBonusPct}% Spd
-                    </span>
-                  )}
-                  {buffs.hasMistakeShield && (
-                    <span className="inline-flex items-center gap-0.5 text-sky-300">
-                      <Shield className="h-2.5 w-2.5" />
-                      {state.missionShieldUsed ? 'Shield Used' : '1x Shield'}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {/* Subtle 4-second auto-collapse countdown bar */}
-              <div className="absolute right-0 bottom-0 left-0 h-1 bg-slate-800/90">
-                <div className="animate-mission-timer h-full w-full bg-gradient-to-r from-amber-400 to-orange-500" />
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 1-Slot Hand Carry (players[localPlayerId].heldItem) & Active Vehicle Indicator */}
-        {(heldItemMeta || ridingMeta) && (
-          <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
-            {heldItemMeta && (
-              <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-amber-400/60 bg-slate-950/95 px-3 py-1.5 text-[11px] font-extrabold text-amber-200 shadow-lg">
-                <span className="inline-flex items-center gap-1.5">
-                  <Hand className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                  <span>
-                    Holding: {heldItemMeta.nameEn}{' '}
-                    <span className="font-semibold text-slate-400">({heldItemMeta.nameId})</span>
+        {/* BARIS 3 (DI BAWAH BARIS 2): Kartu Misi Aktif / Holding di Kiri & Radar Minimap di Kanan */}
+        <div className="flex items-start justify-between gap-2">
+          {/* Left Column: Auto-Collapsing Mission Card + Holding/Riding Indicators */}
+          <div className="flex min-w-0 max-w-sm flex-1 flex-col items-start gap-2">
+            {missionExpanded && (
+              <div
+                key={timerCycle}
+                role="button"
+                tabIndex={0}
+                onClick={handleDismissCard}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+                    e.preventDefault();
+                    handleDismissCard();
+                  }
+                }}
+                aria-label="Kartu Active Mission. Ketuk untuk menutup."
+                className="animate-mission-in pointer-events-auto relative w-full cursor-pointer overflow-hidden rounded-xl border border-amber-400/55 bg-slate-900/96 px-3.5 pt-2.5 pb-3 text-left shadow-2xl"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[10px] font-extrabold tracking-wider text-amber-400 uppercase">
+                    Active Mission · {activeRegion.name}
+                  </div>
+                  <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-slate-400">
+                    <span>Ketuk tutup</span>
+                    <X className="h-3 w-3" />
                   </span>
-                </span>
-                <button
-                  type="button"
-                  onClick={onReleaseHeldItem}
-                  aria-label={`Lepas dan kembalikan ${heldItemMeta.nameEn}`}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-400/50 bg-rose-500/20 px-2 py-0.5 text-[10px] font-extrabold text-rose-200 transition-colors hover:bg-rose-500/35 active:scale-95 focus-visible:outline-2 focus-visible:outline-rose-300"
-                >
-                  <RotateCcw className="h-2.5 w-2.5" />
-                  <span>Lepas / Kembalikan</span>
-                </button>
-              </div>
-            )}
-            {ridingMeta && (
-              <div className="inline-flex items-center gap-1.5 rounded-xl border border-sky-400/60 bg-slate-950/95 px-3 py-1.5 text-[11px] font-extrabold text-sky-200 shadow-lg">
-                {ridingMeta.id === 'boat' ? (
-                  <Ship className="h-3.5 w-3.5 text-sky-400" />
-                ) : (
-                  <Bike className="h-3.5 w-3.5 text-sky-400" />
+                </div>
+
+                <p className="mt-0.5 text-xs leading-snug font-bold text-slate-50">{trackerDesc}</p>
+
+                {state.missionInProgress && (
+                  <p className="mt-1 text-[10.5px] font-bold text-sky-300">
+                    Officer Bob Lesson: {state.activeLessonIdx + 1}/10
+                  </p>
                 )}
-                <span>
-                  Riding: {ridingMeta.nameEn} (+{ridingMeta.speedBonusPct}%)
-                </span>
+
+                {nextWorldQuest ? (
+                  <p className="mt-1 text-[10.5px] leading-snug font-semibold text-emerald-300">
+                    World Quest: {nextWorldQuest.titleEn}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-[10.5px] leading-snug font-semibold text-emerald-300">
+                    All {WORLD_QUESTS.length} World Quests Complete!
+                  </p>
+                )}
+
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-semibold text-sky-300">
+                  <span>{untilInfo.ver}</span>
+                  <span aria-hidden="true" className="text-slate-600">
+                    ·
+                  </span>
+                  <span>Mode: {inputModeLabel}</span>
+                </div>
+
+                <div className="mt-1 flex items-start gap-1 text-[10.5px] leading-snug font-semibold text-amber-200">
+                  <Sparkles className="mt-0.5 h-3 w-3 shrink-0 text-amber-400" />
+                  <span>Skill: {untilInfo.shortSkill}</span>
+                </div>
+
+                {(buffs.coinBonusPct > 0 ||
+                  buffs.extraHearts > 0 ||
+                  buffs.speedBonusPct > 0 ||
+                  buffs.hasMistakeShield) && (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 border-t border-slate-800 pt-1 text-[10px] font-bold text-emerald-300">
+                    {buffs.coinBonusPct > 0 && <span>+{buffs.coinBonusPct}% LexBux</span>}
+                    {buffs.extraHearts > 0 && <span>{buffs.maxHearts}♥ Max</span>}
+                    {buffs.speedBonusPct > 0 && (
+                      <span className="inline-flex items-center gap-0.5">
+                        <Zap className="h-2.5 w-2.5" />+{buffs.speedBonusPct}% Spd
+                      </span>
+                    )}
+                    {buffs.hasMistakeShield && (
+                      <span className="inline-flex items-center gap-0.5 text-sky-300">
+                        <Shield className="h-2.5 w-2.5" />
+                        {state.missionShieldUsed ? 'Shield Used' : '1x Shield'}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* Subtle 4-second auto-collapse countdown bar */}
+                <div className="absolute right-0 bottom-0 left-0 h-1 bg-slate-800/90">
+                  <div className="animate-mission-timer h-full w-full bg-gradient-to-r from-amber-400 to-orange-500" />
+                </div>
+              </div>
+            )}
+
+            {/* 1-Slot Hand Carry (players[localPlayerId].heldItem) & Active Vehicle Indicator */}
+            {(heldItemMeta || ridingMeta) && (
+              <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+                {heldItemMeta && (
+                  <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-amber-400/60 bg-slate-950/95 px-3 py-1.5 text-[11px] font-extrabold text-amber-200 shadow-lg">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Hand className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                      <span>
+                        Holding: {heldItemMeta.nameEn}{' '}
+                        <span className="font-semibold text-slate-400">({heldItemMeta.nameId})</span>
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onReleaseHeldItem}
+                      aria-label={`Lepas dan kembalikan ${heldItemMeta.nameEn}`}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-400/50 bg-rose-500/20 px-2 py-0.5 text-[10px] font-extrabold text-rose-200 transition-colors hover:bg-rose-500/35 active:scale-95 focus-visible:outline-2 focus-visible:outline-rose-300"
+                    >
+                      <RotateCcw className="h-2.5 w-2.5" />
+                      <span>Lepas / Kembalikan</span>
+                    </button>
+                  </div>
+                )}
+                {ridingMeta && (
+                  <div className="inline-flex items-center gap-1.5 rounded-xl border border-sky-400/60 bg-slate-950/95 px-3 py-1.5 text-[11px] font-extrabold text-sky-200 shadow-lg">
+                    {ridingMeta.id === 'boat' ? (
+                      <Ship className="h-3.5 w-3.5 text-sky-400" />
+                    ) : (
+                      <Bike className="h-3.5 w-3.5 text-sky-400" />
+                    )}
+                    <span>
+                      Riding: {ridingMeta.nameEn} (+{ridingMeta.speedBonusPct}%)
+                    </span>
+                  </div>
+                )}
               </div>
             )}
           </div>
-        )}
-      </aside>
 
-      {/* Top-Right Stack: Glowing Multiplayer Online Pill + Minimap */}
-      <div className="pointer-events-none absolute top-[72px] right-3 z-20 flex flex-col items-end gap-1.5 sm:top-16 sm:right-5">
-        {state.multiplayer.mode === 'multiplayer' && (
-          <div
-            aria-live="polite"
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-extrabold whitespace-nowrap shadow-lg sm:text-xs ${
-              multiplayerStatus === 'error'
-                ? 'border-rose-400/80 bg-rose-950/92 text-rose-100 shadow-[0_0_16px_rgba(244,63,94,0.38)]'
-                : multiplayerStatus === 'connecting'
-                  ? 'border-amber-300/80 bg-amber-950/92 text-amber-100 shadow-[0_0_16px_rgba(245,158,11,0.35)]'
-                  : 'border-emerald-300/85 bg-emerald-950/92 text-emerald-100 shadow-[0_0_18px_rgba(16,185,129,0.48)]'
-            }`}
-          >
-            <span
-              aria-hidden="true"
-              className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${
-                multiplayerStatus === 'error'
-                  ? 'bg-rose-400 shadow-[0_0_8px_#fb7185]'
-                  : multiplayerStatus === 'connecting'
-                    ? 'bg-amber-400 shadow-[0_0_8px_#fbbf24]'
-                    : 'bg-emerald-400 shadow-[0_0_10px_#34d399]'
-              }`}
-            />
-            <Users className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
-            <span>
-              Online:{' '}
-              <strong className="font-[var(--font-mono)] text-white tabular-nums">
-                {onlinePlayerCount} Pemain
-              </strong>{' '}
-              <span className="text-emerald-200/95">
-                ({getCompactRoomLabel(state.multiplayer)})
-              </span>
-            </span>
-          </div>
-        )}
-
-        {/* Minimap */}
-        <div className="overflow-hidden rounded-xl border border-slate-600/80 bg-slate-900/90 shadow-lg">
-          <canvas ref={minimapRef} width={96} height={96} className="block h-24 w-24" />
-          <div className="bg-slate-950/85 px-1 py-0.5 text-center text-[8.5px] font-extrabold tracking-wider text-slate-200">
-            {zoneBanner}
+          {/* Right Column: Interactive Minimap Radar (Supports Zoom & Hover Name Labels for Multiplayer Friends) */}
+          <div className="pointer-events-auto shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleMinimapZoom}
+              onMouseEnter={() => setMinimapHovered(true)}
+              onMouseLeave={() => setMinimapHovered(false)}
+              aria-label={
+                minimapZoomed
+                  ? 'Perkecil Minimap Radar'
+                  : 'Perbesar Minimap Radar untuk melihat nama pemain lain'
+              }
+              title={
+                minimapZoomed
+                  ? 'Ketuk untuk perkecil Minimap'
+                  : 'Ketuk untuk zoom Minimap & lihat nama teman'
+              }
+              className="group block cursor-pointer overflow-hidden rounded-xl border border-slate-600/85 bg-slate-900/92 text-left shadow-lg transition-all hover:border-cyan-400/75 focus-visible:outline-2 focus-visible:outline-cyan-300"
+            >
+              <canvas
+                ref={minimapRef}
+                width={minimapPx}
+                height={minimapPx}
+                data-show-labels={showMinimapLabels ? '1' : '0'}
+                className="block transition-[width,height] duration-150"
+                style={{ width: minimapPx, height: minimapPx }}
+              />
+              <div className="flex items-center justify-between gap-1 bg-slate-950/90 px-1.5 py-0.5 text-[8.5px] font-extrabold tracking-wider text-slate-200">
+                <span className="truncate">{zoneBanner}</span>
+                {minimapZoomed ? (
+                  <Minimize2 className="h-2.5 w-2.5 shrink-0 text-cyan-300" />
+                ) : (
+                  <Maximize2 className="h-2.5 w-2.5 shrink-0 text-slate-400 group-hover:text-cyan-300" />
+                )}
+              </div>
+            </button>
           </div>
         </div>
       </div>
-    </>
+    </div>
   );
 };

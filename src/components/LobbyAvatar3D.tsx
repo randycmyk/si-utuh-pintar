@@ -314,8 +314,8 @@ export const LobbyAvatar3D: React.FC<LobbyAvatar3DProps> = ({
     let animId = 0;
     let timerId: number | null = null;
     let lastTs = performance.now();
-    let camDist = showUntilRef.current ? 5.6 : 4.4;
-    let camTargetY = 1.2;
+    let camDist = showUntilRef.current ? 5.9 : 5.5;
+    let camTargetY = 1.12;
 
     const scheduleNext = (cb: () => void) => {
       if (disposed) return;
@@ -389,10 +389,13 @@ export const LobbyAvatar3D: React.FC<LobbyAvatar3DProps> = ({
           }
         }
 
-        // Smoothly frame Kenzo regardless of Mini vs Giant Hero proportions
-        const goalHeight = Math.max(1.9, kenzoRig.totalHeight);
-        const goalDist = (showUntilRef.current ? 4.4 : 3.35) + goalHeight * 0.56;
-        const goalTargetY = goalHeight * 0.44;
+        // Smoothly frame full avatar (hat/crown/hair to shoes) across all body sizes & phone screen ratios
+        const hasTallHeadgear = Boolean(loadoutRef.current.hat || loadoutRef.current.hair === 'hair_afro' || loadoutRef.current.hair === 'hair_supernova_flame');
+        const effectiveHeight = Math.max(1.95, kenzoRig.totalHeight + (hasTallHeadgear ? 0.34 : 0.14));
+        const aspectBoost = camera.aspect < 1.0 ? 1 / Math.max(0.76, camera.aspect * 0.96) : 1.0;
+        const baseGoalDist = (showUntilRef.current ? 4.65 : 3.95) + effectiveHeight * (showUntilRef.current ? 0.60 : 0.72);
+        const goalDist = baseGoalDist * aspectBoost;
+        const goalTargetY = effectiveHeight * (showUntilRef.current ? 0.45 : 0.47);
         camDist = THREE.MathUtils.damp(camDist, goalDist, 6, dt);
         camTargetY = THREE.MathUtils.damp(camTargetY, goalTargetY, 6, dt);
       }
@@ -410,7 +413,8 @@ export const LobbyAvatar3D: React.FC<LobbyAvatar3DProps> = ({
         }
       }
 
-      camera.position.set(0, camTargetY + 0.52, camDist);
+      const camElevOffset = showUntilRef.current ? 0.46 : 0.32;
+      camera.position.set(0, camTargetY + camElevOffset, camDist);
       camera.lookAt(0, camTargetY, 0);
 
       renderer.render(scene, camera);

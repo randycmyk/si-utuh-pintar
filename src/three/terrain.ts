@@ -28,6 +28,20 @@ export function gameToWorld(gx: number, gy: number, zone: ZoneId): { x: number; 
   };
 }
 
+export function worldToGame(wx: number, wz: number, zone: ZoneId): { x: number; y: number } {
+  if (zone === 'outside') {
+    return {
+      x: wx / WORLD_SCALE + WORLD_W / 2,
+      y: wz / WORLD_SCALE + WORLD_H / 2,
+    };
+  }
+  const { w, h } = getInteriorDimensions(zone);
+  return {
+    x: wx / WORLD_SCALE + w / 2,
+    y: wz / WORLD_SCALE + h / 2,
+  };
+}
+
 /**
  * Organic island coastline radius multiplier around angle theta (0..2PI).
  * Produces natural bays, coves, and headlands instead of a rigid rectangle.

@@ -661,9 +661,16 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 : 'border-slate-800 bg-slate-950/90'
             }`}
           >
-            {/* Preview Header & Mode Indicator */}
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-white">Avatar Preview</span>
+            {/* Preview Header & Mode Indicator (Outside 3D Canvas — Zero Face Occlusion) */}
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-extrabold text-white">Avatar Preview</span>
+                {hasPreviewChanges && (
+                  <span className="rounded-md border border-sky-400/50 bg-sky-500/18 px-1.5 py-0.5 text-[9.5px] font-extrabold text-sky-200">
+                    Preview Mode
+                  </span>
+                )}
+              </div>
               {hasPreviewChanges ? (
                 <span className="inline-flex items-center gap-1 text-[10.5px] font-extrabold text-sky-300">
                   <Eye className="h-3.5 w-3.5 shrink-0" />
@@ -676,11 +683,12 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 
             {/* Viewport + Side Metadata on Mobile Portrait / Stacked on Desktop */}
             <div className="flex flex-row items-stretch gap-2.5 md:flex-1 md:flex-col">
-              {/* 3D Canvas Box */}
-              <div className="relative h-[126px] w-[128px] shrink-0 overflow-hidden rounded-xl bg-slate-900/75 sm:h-[140px] sm:w-[144px] md:h-[262px] md:w-full">
+              {/* 3D Canvas Box (100% Clean, Unobstructed Full-Body Framing) */}
+              <div className="relative h-[148px] w-[132px] shrink-0 overflow-hidden rounded-xl bg-slate-900/75 sm:h-[160px] sm:w-[148px] md:h-[268px] md:w-full">
                 <LobbyAvatar3D
                   loadout={previewLoadout}
                   rankIndex={state.rankIndex}
+                  displayName={getLocalPlayer(state).displayName}
                   showUntil={false}
                   viewSide={viewSide}
                   rotateNonce={rotateNonce}
@@ -688,13 +696,6 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   hideHint
                   className="h-full w-full"
                 />
-
-                {/* Top-left subtle Preview Mode caption */}
-                {hasPreviewChanges && (
-                  <div className="pointer-events-none absolute top-1.5 left-1.5 rounded-md bg-slate-950/85 px-1.5 py-0.5 text-[9.5px] font-extrabold text-sky-200 ring-1 ring-sky-400/50">
-                    Preview Mode
-                  </div>
-                )}
 
                 {/* Bottom-right Putar Front/Back Button */}
                 <button

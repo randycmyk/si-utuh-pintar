@@ -15,7 +15,10 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { renderMinimapScene } from '../canvas/renderers';
+import {
+  type MinimapRemotePlayerMarker,
+  renderMinimapScene,
+} from '../canvas/renderers';
 import { getAvatarAppearanceSignature } from '../data/starterAvatar';
 import {
   BUILDINGS,
@@ -53,7 +56,7 @@ import {
   updateKenzoVfxAnimations,
   VehicleRig,
 } from '../three/models';
-import { getWalkableGroundY, isInsideOrganicIsland } from '../three/terrain';
+import { getWalkableGroundY, isInsideOrganicIsland, worldToGame } from '../three/terrain';
 import { createContactShadowTexture, updateAll3DLabels } from '../three/textures';
 import {
   applyOutsideRegionTheme,
@@ -869,6 +872,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         walkPhase: number;
       }
       const remotePlayerRigs = new Map<PlayerId, RemotePlayerVisual>();
+      const minimapRemoteMarkers: MinimapRemotePlayerMarker[] = [];
 
       const getShadowScaleForBody = (
         bodyId: string | null | undefined,
@@ -2496,10 +2500,27 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
         renderer.render(scene, camera);
 
-        // Update Top-Right 2D Minimap (organic island + pulsing red/gold mission radar wave)
+        // Update Top-Right 2D Minimap (organic island + pulsing mission radar + multiplayer friend radar dots)
         if (minimapRef.current) {
           const mCtx = minimapRef.current.getContext('2d');
           if (mCtx) {
+            minimapRemoteMarkers.length = 0;
+            if (st.multiplayer.mode === 'multiplayer' && activeRemoteMap.size > 0) {
+              activeRemoteMap.forEach((remote, pid) => {
+                if (pid === st.localPlayerId) return;
+                const visual = remotePlayerRigs.get(pid);
+                const wx = visual ? visual.currX : remote.x;
+                const wz = visual ? visual.currZ : remote.z;
+                const gPos = worldToGame(wx, wz, st.currentZone);
+                minimapRemoteMarkers.push({
+                  playerId: pid,
+                  displayName: remote.displayName,
+                  x: gPos.x,
+                  y: gPos.y,
+                });
+              });
+            }
+            const showRemoteLabels = minimapRef.current.dataset.showLabels === '1';
             renderMinimapScene(
               mCtx,
               st.currentZone,
@@ -2510,6 +2531,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               st.currentRegion,
               activeMissionTarget,
               timeSec,
+              minimapRemoteMarkers,
+              showRemoteLabels,
             );
           }
         }

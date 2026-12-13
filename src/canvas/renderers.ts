@@ -2095,6 +2095,13 @@ export function renderWorldScene(params: WorldRenderParams): void {
   ctx.restore();
 }
 
+export interface MinimapRemotePlayerMarker {
+  playerId: string;
+  displayName: string;
+  x: number;
+  y: number;
+}
+
 export function renderMinimapScene(
   mCtx: CanvasRenderingContext2D,
   currentZone: ZoneId,
@@ -2105,27 +2112,31 @@ export function renderMinimapScene(
   currentRegion: WorldRegionId = 'spawn_island',
   activeMissionTarget: { x: number; y: number; zone: ZoneId } | null = null,
   timeSec = 0,
+  remotePlayers: readonly MinimapRemotePlayerMarker[] = [],
+  showRemoteLabels = false,
 ): void {
-  const mw = 96;
-  const mh = 96;
+  const mw = mCtx.canvas.width || 96;
+  const mh = mCtx.canvas.height || 96;
+  const uiScale = mw / 96;
   mCtx.clearRect(0, 0, mw, mh);
 
   // Shared helper to draw a vivid pulsing red/gold concentric radar wave on the active mission target
   const drawMissionRadar = (tx: number, ty: number) => {
-    const cx = Math.max(6, Math.min(mw - 6, tx));
-    const cy = Math.max(6, Math.min(mh - 6, ty));
+    const pad = 6 * uiScale;
+    const cx = Math.max(pad, Math.min(mw - pad, tx));
+    const cy = Math.max(pad, Math.min(mh - pad, ty));
 
     // Two staggered expanding circular radar waves (red & gold)
     for (let w = 0; w < 2; w++) {
       const phase = (timeSec * 0.95 + w * 0.5) % 1;
-      const radius = 3.2 + phase * 12.5;
+      const radius = (3.2 + phase * 12.5) * uiScale;
       const alpha = Math.max(0, (1 - phase) * 0.92);
       mCtx.save();
       mCtx.strokeStyle =
         w === 0
           ? `rgba(239, 68, 68, ${alpha.toFixed(3)})`
           : `rgba(250, 204, 21, ${alpha.toFixed(3)})`;
-      mCtx.lineWidth = 1.9 - phase * 0.9;
+      mCtx.lineWidth = (1.9 - phase * 0.9) * uiScale;
       mCtx.beginPath();
       mCtx.arc(cx, cy, radius, 0, Math.PI * 2);
       mCtx.stroke();
@@ -2133,21 +2144,99 @@ export function renderMinimapScene(
     }
 
     // Pulsing core mission beacon dot (red ring + glowing gold core)
-    const corePulse = 2.6 + Math.sin(timeSec * 6.5) * 0.55;
+    const corePulse = (2.6 + Math.sin(timeSec * 6.5) * 0.55) * uiScale;
     mCtx.save();
     mCtx.fillStyle = '#EF4444';
     mCtx.beginPath();
-    mCtx.arc(cx, cy, corePulse + 1.1, 0, Math.PI * 2);
+    mCtx.arc(cx, cy, corePulse + 1.1 * uiScale, 0, Math.PI * 2);
     mCtx.fill();
 
     mCtx.fillStyle = '#FDE047';
     mCtx.strokeStyle = '#FFFFFF';
-    mCtx.lineWidth = 0.85;
+    mCtx.lineWidth = 0.85 * uiScale;
     mCtx.beginPath();
     mCtx.arc(cx, cy, corePulse, 0, Math.PI * 2);
     mCtx.fill();
     mCtx.stroke();
     mCtx.restore();
+  };
+
+  // Shared helper to draw softly pulsing cyan/bright-green multiplayer friend dots & optional short name labels
+  const drawRemotePlayerMarkers = (
+    projectX: (gx: number) => number,
+    projectY: (gy: number) => number,
+    dotRadiusBase: number,
+  ) => {
+    if (remotePlayers.length === 0) return;
+
+    const edgePad = 4 * uiScale;
+    for (let i = 0; i < remotePlayers.length; i++) {
+      const rp = remotePlayers[i];
+      const rx = Math.max(edgePad, Math.min(mw - edgePad, projectX(rp.x)));
+      const ry = Math.max(edgePad, Math.min(mh - edgePad, projectY(rp.y)));
+
+      // Soft gentle blink/pulse glow ring (cyan / bright emerald)
+      const pulse = 0.5 + 0.5 * Math.sin(timeSec * 4.4 + i * 1.7);
+      const haloR = (dotRadiusBase + 1.5 + pulse * 2.4) * uiScale;
+      const haloAlpha = 0.25 + pulse * 0.55;
+
+      mCtx.save();
+      mCtx.fillStyle = `rgba(34, 211, 238, ${(haloAlpha * 0.45).toFixed(3)})`;
+      mCtx.beginPath();
+      mCtx.arc(rx, ry, haloR, 0, Math.PI * 2);
+      mCtx.fill();
+
+      mCtx.strokeStyle = `rgba(52, 211, 153, ${haloAlpha.toFixed(3)})`;
+      mCtx.lineWidth = 1.15 * uiScale;
+      mCtx.beginPath();
+      mCtx.arc(rx, ry, haloR * 0.88, 0, Math.PI * 2);
+      mCtx.stroke();
+
+      // Vivid cyan-green core dot with high-contrast white outline
+      mCtx.fillStyle = pulse > 0.5 ? '#22D3EE' : '#34D399';
+      mCtx.strokeStyle = '#FFFFFF';
+      mCtx.lineWidth = 1.1 * uiScale;
+      mCtx.beginPath();
+      mCtx.arc(rx, ry, dotRadiusBase * uiScale, 0, Math.PI * 2);
+      mCtx.fill();
+      mCtx.stroke();
+      mCtx.restore();
+
+      // Short player name pill beside dot when Minimap is hovered or zoomed
+      if (showRemoteLabels) {
+        const shortName = (rp.displayName || 'Teman').trim().slice(0, 9);
+        if (shortName) {
+          mCtx.save();
+          const fontSize = Math.max(8, Math.round(6.6 * uiScale));
+          mCtx.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
+          const textW = mCtx.measureText(shortName).width;
+          const pillW = textW + 6;
+          const pillH = fontSize + 4;
+
+          // Prefer right of dot; flip left if close to right border
+          let lx = rx + (dotRadiusBase + 2.5) * uiScale;
+          if (lx + pillW > mw - 2) {
+            lx = rx - (dotRadiusBase + 2.5) * uiScale - pillW;
+          }
+          lx = Math.max(2, Math.min(mw - pillW - 2, lx));
+          const ly = Math.max(2, Math.min(mh - pillH - 2, ry - pillH / 2));
+
+          mCtx.fillStyle = 'rgba(2, 6, 23, 0.86)';
+          mCtx.strokeStyle = 'rgba(34, 211, 238, 0.78)';
+          mCtx.lineWidth = 0.9;
+          mCtx.beginPath();
+          mCtx.roundRect(lx, ly, pillW, pillH, 3);
+          mCtx.fill();
+          mCtx.stroke();
+
+          mCtx.fillStyle = '#CCFBF1';
+          mCtx.textBaseline = 'middle';
+          mCtx.textAlign = 'left';
+          mCtx.fillText(shortName, lx + 3, ly + pillH / 2 + 0.5);
+          mCtx.restore();
+        }
+      }
+    }
   };
 
   if (currentZone !== 'outside') {
@@ -2157,39 +2246,39 @@ export function renderMinimapScene(
     mCtx.fillStyle = room.wallColor;
     mCtx.fillRect(0, 0, mw, mh);
     mCtx.fillStyle = room.floorPrimary;
-    mCtx.fillRect(3, 6, mw - 6, mh - 10);
+    mCtx.fillRect(3 * uiScale, 6 * uiScale, mw - 6 * uiScale, mh - 10 * uiScale);
 
     // Room floor zones (Front Porch wood, Garage concrete, room carpets)
     if (room.zoneSurfaces) {
       room.zoneSurfaces.forEach((z) => {
         mCtx.fillStyle = z.color;
-        mCtx.fillRect(z.x * sx, z.y * sy, Math.max(4, z.w * sx), Math.max(4, z.h * sy));
+        mCtx.fillRect(z.x * sx, z.y * sy, Math.max(4 * uiScale, z.w * sx), Math.max(4 * uiScale, z.h * sy));
       });
     }
 
     // Furniture & garage vehicles
     mCtx.fillStyle = 'rgba(15, 23, 42, 0.52)';
     room.furniture.forEach((f) => {
-      mCtx.fillRect(f.x * sx, f.y * sy, Math.max(3, f.w * sx), Math.max(3, f.h * sy));
+      mCtx.fillRect(f.x * sx, f.y * sy, Math.max(3 * uiScale, f.w * sx), Math.max(3 * uiScale, f.h * sy));
     });
 
     // Multi-room cutaway interior partition walls
     if (room.partitionWalls) {
       mCtx.fillStyle = '#78350F';
       room.partitionWalls.forEach((pw) => {
-        mCtx.fillRect(pw.x * sx, pw.y * sy, Math.max(1.8, pw.w * sx), Math.max(1.8, pw.h * sy));
+        mCtx.fillRect(pw.x * sx, pw.y * sy, Math.max(1.8 * uiScale, pw.w * sx), Math.max(1.8 * uiScale, pw.h * sy));
       });
     }
 
     // Main Exit Door
     mCtx.fillStyle = '#10B981';
-    mCtx.fillRect(room.exitX * sx - 6, room.exitY * sy - 2.5, 12, 5);
+    mCtx.fillRect(room.exitX * sx - 6 * uiScale, room.exitY * sy - 2.5 * uiScale, 12 * uiScale, 5 * uiScale);
 
     // Secondary Exits (e.g., Connected Garage Exit Door)
     if (room.secondaryExits) {
       mCtx.fillStyle = '#0EA5E9';
       room.secondaryExits.forEach((se) => {
-        mCtx.fillRect(se.x * sx - 7, se.y * sy - 2.5, 14, 5);
+        mCtx.fillRect(se.x * sx - 7 * uiScale, se.y * sy - 2.5 * uiScale, 14 * uiScale, 5 * uiScale);
       });
     }
 
@@ -2197,7 +2286,7 @@ export function renderMinimapScene(
     if (room.npc) {
       mCtx.fillStyle = '#FACC15';
       mCtx.beginPath();
-      mCtx.arc(room.npc.x * sx, room.npc.y * sy, 3.6, 0, Math.PI * 2);
+      mCtx.arc(room.npc.x * sx, room.npc.y * sy, 3.6 * uiScale, 0, Math.PI * 2);
       mCtx.fill();
     }
 
@@ -2206,9 +2295,9 @@ export function renderMinimapScene(
       room.familyMembers.forEach((fm) => {
         mCtx.fillStyle = fm.id === 'dad' ? '#60A5FA' : '#F472B6';
         mCtx.strokeStyle = '#FFFFFF';
-        mCtx.lineWidth = 1;
+        mCtx.lineWidth = 1 * uiScale;
         mCtx.beginPath();
-        mCtx.arc(fm.x * sx, fm.y * sy, 3.2, 0, Math.PI * 2);
+        mCtx.arc(fm.x * sx, fm.y * sy, 3.2 * uiScale, 0, Math.PI * 2);
         mCtx.fill();
         mCtx.stroke();
       });
@@ -2219,12 +2308,19 @@ export function renderMinimapScene(
       drawMissionRadar(activeMissionTarget.x * sx, activeMissionTarget.y * sy);
     }
 
-    // Player
+    // Multiplayer Remote Players inside the same building zone
+    drawRemotePlayerMarkers(
+      (gx) => gx * sx,
+      (gy) => gy * sy,
+      3.1,
+    );
+
+    // Local Player
     mCtx.fillStyle = '#38BDF8';
     mCtx.strokeStyle = '#FFFFFF';
-    mCtx.lineWidth = 1.5;
+    mCtx.lineWidth = 1.5 * uiScale;
     mCtx.beginPath();
-    mCtx.arc(player.x * sx, player.y * sy, 3.5, 0, Math.PI * 2);
+    mCtx.arc(player.x * sx, player.y * sy, 3.5 * uiScale, 0, Math.PI * 2);
     mCtx.fill();
     mCtx.stroke();
     return;
@@ -2277,7 +2373,7 @@ export function renderMinimapScene(
 
   // Subtle connecting 4-district highway network on the minimap
   mCtx.strokeStyle = currentRegion === 'metro_town' ? 'rgba(30, 41, 59, 0.72)' : 'rgba(226, 232, 240, 0.45)';
-  mCtx.lineWidth = 2;
+  mCtx.lineWidth = 2 * uiScale;
   mCtx.beginPath();
   // Central N-S Boulevard
   mCtx.moveTo(toMiniX(1600), toMiniY(830));
@@ -2304,7 +2400,7 @@ export function renderMinimapScene(
 
   // Wide River running across the organic island
   const rx = toMiniX(RIVER.x);
-  const rw = Math.max(3.5, RIVER.w * WORLD_SCALE * mapScaleX);
+  const rw = Math.max(3.5 * uiScale, RIVER.w * WORLD_SCALE * mapScaleX);
   mCtx.fillStyle = pal.water;
   mCtx.fillRect(rx, 0, rw, mh);
 
@@ -2313,8 +2409,8 @@ export function renderMinimapScene(
   mCtx.fillRect(
     toMiniX(BRIDGE.x),
     toMiniY(BRIDGE.y),
-    Math.max(4.5, BRIDGE.w * WORLD_SCALE * mapScaleX),
-    Math.max(2.6, BRIDGE.h * WORLD_SCALE * mapScaleZ),
+    Math.max(4.5 * uiScale, BRIDGE.w * WORLD_SCALE * mapScaleX),
+    Math.max(2.6 * uiScale, BRIDGE.h * WORLD_SCALE * mapScaleZ),
   );
 
   // Bridge 2: Southern Connecting Bridge (Warm timber gold)
@@ -2322,14 +2418,14 @@ export function renderMinimapScene(
   mCtx.fillRect(
     toMiniX(BRIDGE_SOUTH.x),
     toMiniY(BRIDGE_SOUTH.y),
-    Math.max(4.5, BRIDGE_SOUTH.w * WORLD_SCALE * mapScaleX),
-    Math.max(2.6, BRIDGE_SOUTH.h * WORLD_SCALE * mapScaleZ),
+    Math.max(4.5 * uiScale, BRIDGE_SOUTH.w * WORLD_SCALE * mapScaleX),
+    Math.max(2.6 * uiScale, BRIDGE_SOUTH.h * WORLD_SCALE * mapScaleZ),
   );
 
   if (currentRegion === 'sky_citadel') {
     mCtx.fillStyle = '#38BDF8';
-    mCtx.fillRect(rx - 1, toMiniY(1000) - 1.2, rw + 2, 2.4);
-    mCtx.fillRect(rx - 1, toMiniY(2560) - 1.2, rw + 2, 2.4);
+    mCtx.fillRect(rx - 1 * uiScale, toMiniY(1000) - 1.2 * uiScale, rw + 2 * uiScale, 2.4 * uiScale);
+    mCtx.fillRect(rx - 1 * uiScale, toMiniY(2560) - 1.2 * uiScale, rw + 2 * uiScale, 2.4 * uiScale);
   }
   mCtx.restore();
 
@@ -2339,17 +2435,17 @@ export function renderMinimapScene(
     mCtx.fillRect(
       toMiniX(b.x),
       toMiniY(b.y),
-      Math.max(3.6, b.w * WORLD_SCALE * mapScaleX),
-      Math.max(2.8, b.h * WORLD_SCALE * mapScaleZ),
+      Math.max(3.6 * uiScale, b.w * WORLD_SCALE * mapScaleX),
+      Math.max(2.8 * uiScale, b.h * WORLD_SCALE * mapScaleZ),
     );
   });
 
   // South Adventure Hills Rank Gate Marker
   mCtx.fillStyle = '#A855F7';
   mCtx.strokeStyle = '#FDE047';
-  mCtx.lineWidth = 0.9;
+  mCtx.lineWidth = 0.9 * uiScale;
   mCtx.beginPath();
-  mCtx.arc(toMiniX(RANK_GATE.x), toMiniY(RANK_GATE.y), 2.3, 0, Math.PI * 2);
+  mCtx.arc(toMiniX(RANK_GATE.x), toMiniY(RANK_GATE.y), 2.3 * uiScale, 0, Math.PI * 2);
   mCtx.fill();
   mCtx.stroke();
 
@@ -2357,14 +2453,14 @@ export function renderMinimapScene(
   mCtx.fillStyle = '#E2E8F0';
   roamingBots.forEach((b) => {
     mCtx.beginPath();
-    mCtx.arc(toMiniX(b.x), toMiniY(b.y), 1.3, 0, Math.PI * 2);
+    mCtx.arc(toMiniX(b.x), toMiniY(b.y), 1.3 * uiScale, 0, Math.PI * 2);
     mCtx.fill();
   });
 
   // Officer Bob (Mission NPC on East Island)
   mCtx.fillStyle = '#FACC15';
   mCtx.beginPath();
-  mCtx.arc(toMiniX(missionNPC.x), toMiniY(missionNPC.y), 2.5, 0, Math.PI * 2);
+  mCtx.arc(toMiniX(missionNPC.x), toMiniY(missionNPC.y), 2.5 * uiScale, 0, Math.PI * 2);
   mCtx.fill();
 
   // Pulsing Red/Gold Radar Wave for Active Main Mission Target (across all 4 Rank Regions)
@@ -2374,14 +2470,17 @@ export function renderMinimapScene(
       : { x: missionNPC.x, y: missionNPC.y };
   drawMissionRadar(toMiniX(radarTarget.x), toMiniY(radarTarget.y));
 
-  // Player Marker (compact scale reflecting the vast 3200 x 3200 island)
-  const px = Math.max(4, Math.min(mw - 4, toMiniX(player.x)));
-  const py = Math.max(4, Math.min(mh - 4, toMiniY(player.y)));
+  // Multiplayer Remote Players Radar Dots (Cyan / Bright Green Soft Pulse + Zoom/Hover Name Labels)
+  drawRemotePlayerMarkers(toMiniX, toMiniY, 2.5);
+
+  // Local Player Marker (compact scale reflecting the vast 3200 x 3200 island)
+  const px = Math.max(4 * uiScale, Math.min(mw - 4 * uiScale, toMiniX(player.x)));
+  const py = Math.max(4 * uiScale, Math.min(mh - 4 * uiScale, toMiniY(player.y)));
   mCtx.fillStyle = '#38BDF8';
   mCtx.strokeStyle = '#FFFFFF';
-  mCtx.lineWidth = 1.25;
+  mCtx.lineWidth = 1.25 * uiScale;
   mCtx.beginPath();
-  mCtx.arc(px, py, 2.6, 0, Math.PI * 2);
+  mCtx.arc(px, py, 2.6 * uiScale, 0, Math.PI * 2);
   mCtx.fill();
   mCtx.stroke();
 }
