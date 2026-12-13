@@ -21,6 +21,7 @@ import {
 } from '../types/game';
 import { defaultLoadout, getLocalPlayer } from '../utils/storage';
 import { filterSafeChatText, type ChatVoiceLang } from '../utils/chatFilter';
+import { pickAvailablePlotIndex, TOTAL_HOUSING_PLOTS } from '../three/remoteHouses';
 
 const BROADCAST_INTERVAL_MS = 67; // ~15 updates/second
 const HEARTBEAT_IDLE_MS = 1200; // keep late-joiners synced even while standing still
@@ -52,6 +53,7 @@ export interface RemotePlayerSyncState {
   rank: (typeof RANKS)[number];
   completedMainMissions: number;
   coins: number;
+  assignedPlotIndex: number | null;
   lastSeenAt: number;
 }
 
@@ -71,6 +73,7 @@ interface PlayerRealtimePayload {
   rank?: (typeof RANKS)[number];
   completedMainMissions?: number;
   coins?: number;
+  assignedPlotIndex?: number;
   ts: number;
 }
 
@@ -178,6 +181,14 @@ function parseRemotePayload(raw: unknown): RemotePlayerSyncState | null {
   const rank = RANKS[Math.min(rankIndex, RANKS.length - 1)];
   const moving = Boolean(p.isMoving);
 
+  const assignedPlotIndex =
+    typeof p.assignedPlotIndex === 'number' &&
+    Number.isInteger(p.assignedPlotIndex) &&
+    p.assignedPlotIndex >= 0 &&
+    p.assignedPlotIndex < TOTAL_HOUSING_PLOTS
+      ? p.assignedPlotIndex
+      : null;
+
   return {
     playerId: p.playerId.trim(),
     displayName,
@@ -194,6 +205,7 @@ function parseRemotePayload(raw: unknown): RemotePlayerSyncState | null {
     rank,
     completedMainMissions,
     coins,
+    assignedPlotIndex,
     lastSeenAt: Date.now(),
   };
 }
@@ -206,8 +218,9 @@ function buildAppearanceSignature(
   rankIndex: number,
   completedMainMissions: number,
   coins: number,
+  assignedPlotIndex: number,
 ): string {
-  return `${displayName}|${getAvatarAppearanceSignature(eq)}|${heldItem ?? ''}|${ridingVehicle ?? ''}|${rankIndex}|${completedMainMissions}|${coins}`;
+  return `${displayName}|${getAvatarAppearanceSignature(eq)}|${heldItem ?? ''}|${ridingVehicle ?? ''}|${rankIndex}|${completedMainMissions}|${coins}|${assignedPlotIndex}`;
 }
 
 function parseIncomingChatPayload(raw: unknown): PlayerChatMessage | null {
@@ -260,6 +273,8 @@ export function useMultiplayerWorldSync(params: {
   const { enabled, state, localTransformRef, onPlayerChat } = params;
 
   const remotePlayersRef = useRef<Map<PlayerId, RemotePlayerSyncState>>(new Map());
+  const localAssignedPlotIndexRef = useRef<number>(0);
+  const [localAssignedPlotIndex, setLocalAssignedPlotIndex] = useState<number>(0);
   const [onlineCount, setOnlineCount] = useState<number>(1);
   const [connectionStatus, setConnectionStatus] = useState<SupabaseConnectionStatus>('idle');
 
@@ -281,6 +296,7 @@ export function useMultiplayerWorldSync(params: {
     state.rankIndex,
     state.completedMainMissions,
     state.coins,
+    localAssignedPlotIndex,
   );
 
   const channelName = getZoneMultiplayerChannelName(
@@ -312,6 +328,7 @@ export function useMultiplayerWorldSync(params: {
       rank: RANKS[Math.min(safeRankIdx, RANKS.length - 1)],
       completedMainMissions: rankProgress.completedMainMissions,
       coins: st.coins,
+      assignedPlotIndex: localAssignedPlotIndexRef.current,
       ts: Date.now(),
     };
   };
@@ -337,6 +354,8 @@ export function useMultiplayerWorldSync(params: {
     if (!enabled) {
       isSubscribedRef.current = false;
       channelRef.current = null;
+      localAssignedPlotIndexRef.current = 0;
+      setLocalAssignedPlotIndex(0);
       setOnlineCount(1);
       setConnectionStatus('idle');
       return;
@@ -366,6 +385,65 @@ export function useMultiplayerWorldSync(params: {
       setOnlineCount(Math.max(1, presenceIds.size));
     };
 
+    /**
+     * Guarantees our local player holds a unique plot index (0..7) not taken by any other online player.
+     * On simultaneous join collisions, lexicographically smaller playerId keeps the plot and the other moves immediately.
+     */
+    const reconcileLocalPlot = (shouldRetrack: boolean): number => {
+      const takenByHigherPriority = new Set<number>();
+      const takenByAnyoneElse = new Set<number>();
+
+      const inspectOther = (otherId: string, plotIdx: number | null) => {
+        if (!otherId || otherId === localPlayerId) return;
+        if (plotIdx === null || plotIdx < 0 || plotIdx >= TOTAL_HOUSING_PLOTS) return;
+        takenByAnyoneElse.add(plotIdx);
+        if (otherId.localeCompare(localPlayerId) < 0) {
+          takenByHigherPriority.add(plotIdx);
+        }
+      };
+
+      const presenceMap = channel.presenceState();
+      Object.values(presenceMap).forEach((entries) => {
+        if (!Array.isArray(entries)) return;
+        for (const entry of entries) {
+          const parsed = parseRemotePayload(entry);
+          if (parsed) inspectOther(parsed.playerId, parsed.assignedPlotIndex);
+        }
+      });
+      remotePlayersRef.current.forEach((remote) => {
+        inspectOther(remote.playerId, remote.assignedPlotIndex);
+      });
+
+      const currentPlot = localAssignedPlotIndexRef.current;
+      const validCurrent =
+        Number.isInteger(currentPlot) &&
+        currentPlot >= 0 &&
+        currentPlot < TOTAL_HOUSING_PLOTS;
+
+      let nextPlot = currentPlot;
+      if (!validCurrent || takenByHigherPriority.has(currentPlot)) {
+        nextPlot = pickAvailablePlotIndex(localPlayerId, takenByAnyoneElse, null);
+      } else if (!shouldRetrack && takenByAnyoneElse.has(currentPlot)) {
+        // Fresh join: avoid picking a plot already occupied by an existing player in the room
+        nextPlot = pickAvailablePlotIndex(localPlayerId, takenByAnyoneElse, null);
+      }
+
+      if (nextPlot !== localAssignedPlotIndexRef.current) {
+        localAssignedPlotIndexRef.current = nextPlot;
+        setLocalAssignedPlotIndex(nextPlot);
+        if (shouldRetrack && isSubscribedRef.current) {
+          const updatedPayload = buildLocalPayload();
+          void channel.track(updatedPayload);
+          void channel.send({
+            type: 'broadcast',
+            event: 'player_state',
+            payload: updatedPayload,
+          });
+        }
+      }
+      return nextPlot;
+    };
+
     const hydrateFromPresenceEntries = (entries: unknown[]) => {
       for (const entry of entries) {
         const parsed = parseRemotePayload(entry);
@@ -383,6 +461,7 @@ export function useMultiplayerWorldSync(params: {
             rank: parsed.rank,
             completedMainMissions: parsed.completedMainMissions,
             coins: parsed.coins,
+            assignedPlotIndex: parsed.assignedPlotIndex ?? existing.assignedPlotIndex,
             lastSeenAt: Date.now(),
           });
         } else {
@@ -410,6 +489,7 @@ export function useMultiplayerWorldSync(params: {
         }
       });
 
+      reconcileLocalPlot(true);
       refreshOnlineCount();
     });
 
@@ -419,6 +499,7 @@ export function useMultiplayerWorldSync(params: {
       if (Array.isArray(newPresences)) {
         hydrateFromPresenceEntries(newPresences);
       }
+      reconcileLocalPlot(true);
       refreshOnlineCount();
       // Immediately send our fresh transform so the joining player sees our exact live position
       if (isSubscribedRef.current && localTransformRef.current.ready) {
@@ -482,6 +563,7 @@ export function useMultiplayerWorldSync(params: {
       if (status === 'SUBSCRIBED') {
         isSubscribedRef.current = true;
         setConnectionStatus('connected');
+        reconcileLocalPlot(false);
         const initialPayload = buildLocalPayload();
         trackedRealTransform = localTransformRef.current.ready;
         void channel.track(initialPayload);
@@ -519,6 +601,7 @@ export function useMultiplayerWorldSync(params: {
         stateRef.current.rankIndex,
         stateRef.current.completedMainMissions,
         stateRef.current.coins,
+        localAssignedPlotIndexRef.current,
       );
 
       const movedEnough =
@@ -647,6 +730,8 @@ export function useMultiplayerWorldSync(params: {
 
   return {
     remotePlayersRef,
+    localAssignedPlotIndex,
+    localAssignedPlotIndexRef,
     onlineCount,
     connectionStatus,
     channelName,

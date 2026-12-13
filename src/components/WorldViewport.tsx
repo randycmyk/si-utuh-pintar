@@ -100,10 +100,13 @@ import {
   updateHallOfFameBillboards,
 } from '../three/leaderboardBillboard';
 import {
-  allocateResidentialPlot,
-  createRemotePlayerHouse3D,
-  type RemoteHouseInstance,
+  buildVacantHousingPlots,
+  createPlayerHouse3D,
+  type DynamicHouseInstance,
+  getPlotDoorWorldPos,
+  type HousingParticipant,
   RESIDENTIAL_HOUSE_PLOTS,
+  resolveUniquePlotAssignments,
 } from '../three/remoteHouses';
 import { getCompactRoomLabel } from '../lib/supabaseClient';
 import {
@@ -179,6 +182,11 @@ const _wallRayHits: THREE.Intersection<THREE.Object3D>[] = [];
 function getFloatingActionLabel(target: InteractTarget): string {
   switch (target.type) {
     case 'enter_building':
+      if (target.zone === 'house' && target.houseOwnerName) {
+        return target.isMissionAction
+          ? `Enter ${target.houseOwnerName}'s House (Mission)`
+          : `Enter ${target.houseOwnerName}'s House`;
+      }
       return target.isMissionAction ? 'Open (Mission)' : 'Open';
     case 'exit_building':
       return 'Exit';
@@ -216,6 +224,17 @@ function resolveInteractAnchor3D(
   animals: AnimalEntity[],
 ): { wx: number; wy: number; wz: number } {
   if (target.type === 'enter_building') {
+    if (target.zone === 'house' && typeof target.housePlotIndex === 'number') {
+      const plot = RESIDENTIAL_HOUSE_PLOTS[target.housePlotIndex];
+      if (plot) {
+        const doorPos = getPlotDoorWorldPos(plot);
+        return {
+          wx: doorPos.doorWx,
+          wy: getWalkableGroundY(doorPos.doorWx, doorPos.doorWz, false) + 2.6,
+          wz: doorPos.doorWz,
+        };
+      }
+    }
     const b = BUILDINGS.find((item) => item.id === target.zone);
     if (b) {
       const p = gameToWorld(b.doorX, b.doorY, 'outside');
@@ -397,6 +416,7 @@ interface WorldViewportProps {
   minimapRef: React.RefObject<HTMLCanvasElement | null>;
   untilBubble: UntilSpeechBubbleData | null;
   remotePlayersRef: React.MutableRefObject<Map<PlayerId, RemotePlayerSyncState>>;
+  localAssignedPlotIndexRef: React.MutableRefObject<number>;
   localTransformRef: React.MutableRefObject<LocalWorldTransformSample>;
   activeChatBubblesRef: React.MutableRefObject<Map<PlayerId, ActivePlayerChatBubbleData>>;
   onInteract: (target: InteractTarget) => void;
@@ -418,6 +438,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       minimapRef,
       untilBubble,
       remotePlayersRef,
+      localAssignedPlotIndexRef,
       localTransformRef,
       activeChatBubblesRef,
       onInteract,
@@ -473,6 +494,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
     const dialogOpenRef = useRef(dialogOpen);
     const untilBubbleDataRef = useRef<UntilSpeechBubbleData | null>(untilBubble);
     const remotePlayersMapRef = useRef(remotePlayersRef);
+    const localPlotOutRef = useRef(localAssignedPlotIndexRef);
     const localTransformOutRef = useRef(localTransformRef);
     const chatBubblesOutRef = useRef(activeChatBubblesRef);
     const onInteractRef = useRef(onInteract);
@@ -492,6 +514,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
     dialogOpenRef.current = dialogOpen;
     untilBubbleDataRef.current = untilBubble;
     remotePlayersMapRef.current = remotePlayersRef;
+    localPlotOutRef.current = localAssignedPlotIndexRef;
     localTransformOutRef.current = localTransformRef;
     chatBubblesOutRef.current = activeChatBubblesRef;
     onInteractRef.current = onInteract;
@@ -889,9 +912,11 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       // Unified Global Lighting & Sky Atmosphere Engine (shared across all 4 Rank Regions)
       const atmo = createGlobalAtmosphere(scene, isSoftwareGl);
 
-      // Build Outside 3D World + 4 Giant Hall of Fame Billboards + All 3 Enterable Interior Rooms
+      // Build Outside 3D World + 8 Vacant Housing Plots + 4 Giant Hall of Fame Billboards + All 3 Enterable Interior Rooms
       const initialLocalName = getLocalPlayer(stateRef.current).displayName;
       const outsideWorld: OutsideWorldRefs = buildOutsideWorld(maxAnisotropy, initialLocalName);
+      const vacantPlotsRig = buildVacantHousingPlots(maxAnisotropy);
+      outsideWorld.group.add(vacantPlotsRig.group);
       const hallOfFameRig = buildZoneLeaderboards(maxAnisotropy);
       outsideWorld.group.add(hallOfFameRig.group);
       scene.add(outsideWorld.group);
@@ -980,18 +1005,16 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         chatBubble: PlayerChatBubble3D | null;
       }
       const remotePlayerRigs = new Map<PlayerId, RemotePlayerVisual>();
-      const remoteHouses = new Map<PlayerId, RemoteHouseInstance>();
-      const occupiedPlotIds = new Set<number>();
+      const dynamicHouses = new Map<PlayerId, DynamicHouseInstance>();
       const minimapRemoteMarkers: MinimapRemotePlayerMarker[] = [];
       let localChatBubble: PlayerChatBubble3D | null = null;
 
-      const removeRemoteHouse = (pid: PlayerId) => {
-        const house = remoteHouses.get(pid);
+      const removeDynamicHouse = (pid: PlayerId) => {
+        const house = dynamicHouses.get(pid);
         if (!house) return;
         outsideWorld.group.remove(house.group);
         disposeObject3D(house.group);
-        occupiedPlotIds.delete(house.plotId);
-        remoteHouses.delete(pid);
+        dynamicHouses.delete(pid);
       };
 
       const getShadowScaleForBody = (
@@ -1278,16 +1301,17 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             return true;
           }
 
-          // Comfortable collision padding around all outdoor buildings while keeping door mat reachable
+          // Comfortable collision padding around outdoor civic buildings (Smart School & Town Market)
           for (const b of BUILDINGS) {
+            if (b.id === 'house') continue;
             if (nx > b.x - 10 && nx < b.x + b.w + 10 && ny > b.y - 10 && ny < b.y + b.h + 8) {
               return true;
             }
           }
 
-          // Solid footprint for dynamically spawned remote players' 3D houses on residential plots
-          for (const rh of remoteHouses.values()) {
-            if (Math.abs(worldCoord.x - rh.wx) < 5.0 && Math.abs(worldCoord.z - rh.wz) < 4.4) {
+          // Solid footprint for all dynamically spawned online players' 3D houses on Plots #1–#8
+          for (const dh of dynamicHouses.values()) {
+            if (Math.abs(worldCoord.x - dh.wx) < 5.8 && Math.abs(worldCoord.z - dh.wz) < 4.5) {
               return true;
             }
           }
@@ -1958,6 +1982,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
             if (!nearest && localPlayer.ridingVehicle !== 'boat') {
               for (const b of BUILDINGS) {
+                if (b.id === 'house') continue;
                 if (Math.hypot(player.x - b.doorX, player.y - b.doorY) < 48) {
                   nearest = {
                     type: 'enter_building',
@@ -1965,6 +1990,37 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                     label: `Enter ${b.nameEn}`,
                   };
                   break;
+                }
+              }
+            }
+
+            // Proximity interaction to enter ANY online player's house (local player or remote visitor!)
+            if (!nearest && localPlayer.ridingVehicle !== 'boat') {
+              let bestHouseDist = 44;
+              for (const dh of dynamicHouses.values()) {
+                const plot = RESIDENTIAL_HOUSE_PLOTS[dh.plotId];
+                if (!plot) continue;
+                const doorWorld = getPlotDoorWorldPos(plot);
+                const doorG = worldToGame(doorWorld.doorWx, doorWorld.doorWz, 'outside');
+                const d = Math.hypot(player.x - doorG.x, player.y - doorG.y);
+                if (d < bestHouseDist) {
+                  bestHouseDist = d;
+                  const spawnG = worldToGame(
+                    doorWorld.spawnOutsideWx,
+                    doorWorld.spawnOutsideWz,
+                    'outside',
+                  );
+                  nearest = {
+                    type: 'enter_building',
+                    zone: 'house',
+                    label: `Enter ${dh.displayName}'s House`,
+                    houseOwnerId: dh.playerId,
+                    houseOwnerName: dh.displayName,
+                    housePlotIndex: dh.plotId,
+                    houseRankIndex: dh.rankIndex,
+                    spawnOutsideX: spawnG.x,
+                    spawnOutsideY: spawnG.y,
+                  };
                 }
               }
             }
@@ -2069,7 +2125,12 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             }
           }
 
-          const activeTargetForProximity = resolveActiveMissionTarget(st, missionNPC, animals);
+          const activeTargetForProximity = resolveActiveMissionTarget(
+            st,
+            missionNPC,
+            animals,
+            localPlotOutRef.current.current,
+          );
           if (nearest) {
             nearest.isMissionAction = isTargetMissionAction(nearest, activeTargetForProximity, st);
           }
@@ -2087,7 +2148,12 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         }
 
         // Resolve Global Active Mission Target for 3D Beacon, Waypoint Arrow & 3D Nameplate deduplication
-        const activeMissionTarget = resolveActiveMissionTarget(st, missionNPC, animals);
+        const activeMissionTarget = resolveActiveMissionTarget(
+          st,
+          missionNPC,
+          animals,
+          localPlotOutRef.current.current,
+        );
         updateGlobalMissionBeacon(
           missionBeacon,
           activeMissionTarget,
@@ -2216,19 +2282,11 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           if (remotePlayerRigs.size > 0) {
             Array.from(remotePlayerRigs.keys()).forEach(removeRemoteVisual);
           }
-          if (remoteHouses.size > 0) {
-            Array.from(remoteHouses.keys()).forEach(removeRemoteHouse);
-          }
         } else {
-          // Prune players & houses who left the channel (Presence leave)
+          // Prune players who left the channel (Presence leave)
           remotePlayerRigs.forEach((_vis, pid) => {
             if (!activeRemoteMap.has(pid) || pid === st.localPlayerId) {
               removeRemoteVisual(pid);
-            }
-          });
-          remoteHouses.forEach((_house, pid) => {
-            if (!activeRemoteMap.has(pid) || pid === st.localPlayerId) {
-              removeRemoteHouse(pid);
             }
           });
 
@@ -2243,50 +2301,6 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             const eq = remote.avatarAppearance;
             const sig = `${remote.displayName}|${getAvatarAppearanceSignature(eq)}|${remote.heldItem ?? ''}`;
             const remoteRank = Number.isFinite(remote.rankIndex) ? remote.rankIndex : 0;
-
-            // Spawn or upgrade this online player's 3D house on an open Spawn Valley residential plot
-            const existingHouse = remoteHouses.get(pid);
-            if (!existingHouse) {
-              const plot = allocateResidentialPlot(pid, occupiedPlotIds);
-              if (plot) {
-                const houseGroup = createRemotePlayerHouse3D(
-                  remote.displayName,
-                  remoteRank,
-                  plot,
-                  maxAnisotropy,
-                );
-                outsideWorld.group.add(houseGroup);
-                occupiedPlotIds.add(plot.id);
-                remoteHouses.set(pid, {
-                  playerId: pid,
-                  plotId: plot.id,
-                  group: houseGroup,
-                  displayName: remote.displayName,
-                  rankIndex: remoteRank,
-                  wx: plot.wx,
-                  wz: plot.wz,
-                });
-              }
-            } else if (
-              existingHouse.displayName !== remote.displayName ||
-              existingHouse.rankIndex !== remoteRank
-            ) {
-              const plot = RESIDENTIAL_HOUSE_PLOTS.find((p) => p.id === existingHouse.plotId);
-              if (plot) {
-                outsideWorld.group.remove(existingHouse.group);
-                disposeObject3D(existingHouse.group);
-                const upgradedGroup = createRemotePlayerHouse3D(
-                  remote.displayName,
-                  remoteRank,
-                  plot,
-                  maxAnisotropy,
-                );
-                outsideWorld.group.add(upgradedGroup);
-                existingHouse.group = upgradedGroup;
-                existingHouse.displayName = remote.displayName;
-                existingHouse.rankIndex = remoteRank;
-              }
-            }
 
             let visual = remotePlayerRigs.get(pid);
             let snappedRemote = false;
@@ -2632,6 +2646,97 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           outsideWorld.waterMesh.position.y = -0.22 + Math.sin(timeSec * 2.2) * 0.025;
           outsideWorld.oceanMesh.position.y = -0.95 + Math.sin(timeSec * 1.4) * 0.04;
 
+          // ==================== DYNAMIC MULTIPLAYER HOUSING PLOTS (PLOT #1 – PLOT #8) ====================
+          // Each online player (local + remote) receives 1 unique plot synced via Supabase Presence;
+          // houses disappear & revert to "Vacant Lot (Kavling Kosong)" the moment their owner goes offline.
+          const houseParticipants: HousingParticipant[] = [
+            {
+              playerId: st.localPlayerId,
+              displayName: localPlayer.displayName,
+              rankIndex: st.rankIndex,
+              assignedPlotIndex: localPlotOutRef.current.current,
+              isLocal: true,
+            },
+          ];
+          if (st.multiplayer.mode === 'multiplayer' && activeRemoteMap.size > 0) {
+            activeRemoteMap.forEach((remote, pid) => {
+              if (pid === st.localPlayerId) return;
+              houseParticipants.push({
+                playerId: pid,
+                displayName: remote.displayName,
+                rankIndex: Number.isFinite(remote.rankIndex) ? remote.rankIndex : 0,
+                assignedPlotIndex: remote.assignedPlotIndex,
+                isLocal: false,
+              });
+            });
+          }
+
+          const resolvedPlots = resolveUniquePlotAssignments(houseParticipants);
+          const activeOwnerIds = new Set<PlayerId>();
+          const occupiedPlotSet = new Set<number>();
+
+          for (const assignment of resolvedPlots) {
+            activeOwnerIds.add(assignment.playerId);
+            occupiedPlotSet.add(assignment.plotIndex);
+            const plot = RESIDENTIAL_HOUSE_PLOTS[assignment.plotIndex];
+            if (!plot) continue;
+
+            const existing = dynamicHouses.get(assignment.playerId);
+            if (!existing) {
+              const houseGroup = createPlayerHouse3D(
+                assignment.displayName,
+                assignment.rankIndex,
+                plot,
+                maxAnisotropy,
+              );
+              outsideWorld.group.add(houseGroup);
+              dynamicHouses.set(assignment.playerId, {
+                playerId: assignment.playerId,
+                plotId: plot.id,
+                group: houseGroup,
+                displayName: assignment.displayName,
+                rankIndex: assignment.rankIndex,
+                wx: plot.wx,
+                wz: plot.wz,
+                rotY: plot.rotY,
+                isLocal: assignment.isLocal,
+              });
+            } else if (
+              existing.plotId !== plot.id ||
+              existing.displayName !== assignment.displayName ||
+              existing.rankIndex !== assignment.rankIndex
+            ) {
+              outsideWorld.group.remove(existing.group);
+              disposeObject3D(existing.group);
+              const rebuiltGroup = createPlayerHouse3D(
+                assignment.displayName,
+                assignment.rankIndex,
+                plot,
+                maxAnisotropy,
+              );
+              outsideWorld.group.add(rebuiltGroup);
+              existing.plotId = plot.id;
+              existing.group = rebuiltGroup;
+              existing.displayName = assignment.displayName;
+              existing.rankIndex = assignment.rankIndex;
+              existing.wx = plot.wx;
+              existing.wz = plot.wz;
+              existing.rotY = plot.rotY;
+            }
+          }
+
+          // Immediately remove & dispose houses of any player who went offline / left server
+          dynamicHouses.forEach((_house, pid) => {
+            if (!activeOwnerIds.has(pid)) {
+              removeDynamicHouse(pid);
+            }
+          });
+
+          // Toggle "Vacant Lot (Kavling Kosong)" signboard on every unoccupied plot (#1–#8)
+          vacantPlotsRig.plots.forEach((vPlot, plotId) => {
+            vPlot.vacantSignGroup.visible = !occupiedPlotSet.has(plotId);
+          });
+
           // Spawn Valley & Unified 4-Tier Landmark + Forcefield Gate Animations
           updateBiomeAnimations(outsideWorld.biomes.animated, 'spawn_island', timeSec, dt);
           updateUnifiedTieredWorld(
@@ -2963,8 +3068,9 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             _desiredCamPos.y = safeFloorY;
           }
 
-          // Keep outdoor camera from ever clipping inside any 3x building mesh
+          // Keep outdoor camera from ever clipping inside any 3x civic building mesh
           for (const b of BUILDINGS) {
+            if (b.id === 'house') continue;
             const pMin = gameToWorld(b.x, b.y, 'outside');
             const pMax = gameToWorld(b.x + b.w, b.y + b.h, 'outside');
             const minX = pMin.x - 1.2;
@@ -3285,7 +3391,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         if (timerId !== null) window.clearTimeout(timerId);
 
         Array.from(remotePlayerRigs.keys()).forEach(removeRemoteVisual);
-        Array.from(remoteHouses.keys()).forEach(removeRemoteHouse);
+        Array.from(dynamicHouses.keys()).forEach(removeDynamicHouse);
         if (localChatBubble) {
           disposePlayerChatBubble3D(localChatBubble);
           localChatBubble = null;

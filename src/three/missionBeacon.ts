@@ -13,9 +13,10 @@ import {
   PersistedGameState,
   ZoneId,
 } from '../types/game';
-import { gameToWorld, getWalkableGroundY } from './terrain';
+import { gameToWorld, getWalkableGroundY, worldToGame } from './terrain';
 import { createMissionBadgeTexture, Label3DMeta } from './textures';
 import { getLocalPlayer } from '../utils/storage';
+import { getPlotDoorWorldPos, RESIDENTIAL_HOUSE_PLOTS } from './remoteHouses';
 
 export interface ActiveMissionTarget {
   /** Unique ownerId matching an entity's regular 3D nameplate ownerId (if any) so we avoid duplicate labels */
@@ -130,6 +131,7 @@ export function resolveActiveMissionTarget(
   state: PersistedGameState,
   missionNPC: NPCEntity,
   animals: AnimalEntity[],
+  localAssignedPlotIndex = 0,
 ): ActiveMissionTarget | null {
   const localPlayer = getLocalPlayer(state);
   const heldItem = localPlayer.heldItem;
@@ -253,9 +255,26 @@ export function resolveActiveMissionTarget(
     if (currentZone === 'house') {
       return getPickupTarget(state, 'wrench', 'house', 'Wrench');
     }
-    return currentZone === 'outside'
-      ? getBuildingDoorTarget('house', `${localPlayer.displayName}'s House`)
-      : getExitDoorTarget(currentZone);
+    if (currentZone === 'outside') {
+      const plot =
+        RESIDENTIAL_HOUSE_PLOTS[
+          Math.max(0, Math.min(RESIDENTIAL_HOUSE_PLOTS.length - 1, localAssignedPlotIndex))
+        ] ?? RESIDENTIAL_HOUSE_PLOTS[0];
+      const doorWorld = getPlotDoorWorldPos(plot);
+      const doorGame = worldToGame(doorWorld.doorWx, doorWorld.doorWz, 'outside');
+      return {
+        ownerId: `plot_house_${plot.id}`,
+        label: `${localPlayer.displayName}'s House (Plot #${plot.plotNumber})`,
+        zone: 'outside',
+        x: doorGame.x,
+        y: doorGame.y,
+        headHeight: 3.1,
+        ringRadius: 1.5,
+        actionType: 'enter_building',
+        matchKey: 'house',
+      };
+    }
+    return getExitDoorTarget(currentZone);
   }
 
   if (nextQuest.id === 'apple_to_teacher') {

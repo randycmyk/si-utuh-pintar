@@ -301,7 +301,18 @@ export type InteractTarget =
   | { type: 'shop'; label: string; isMissionAction?: boolean }
   | { type: 'chest'; label: string; isMissionAction?: boolean }
   | { type: 'bridge'; label: string; isMissionAction?: boolean }
-  | { type: 'enter_building'; zone: Exclude<ZoneId, 'outside'>; label: string; isMissionAction?: boolean }
+  | {
+      type: 'enter_building';
+      zone: Exclude<ZoneId, 'outside'>;
+      label: string;
+      isMissionAction?: boolean;
+      houseOwnerId?: PlayerId;
+      houseOwnerName?: string;
+      housePlotIndex?: number;
+      houseRankIndex?: number;
+      spawnOutsideX?: number;
+      spawnOutsideY?: number;
+    }
   | { type: 'exit_building'; label: string; isMissionAction?: boolean }
   | { type: 'furniture'; furnitureId: string; label: string; isMissionAction?: boolean }
   | {

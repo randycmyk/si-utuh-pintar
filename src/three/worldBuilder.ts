@@ -1246,7 +1246,7 @@ export function buildOutsideWorld(
   // Kenzo's House (705, 2280), Smart School (1415, 712), Town Market (1820, 720),
   // Signal Bridge (2220, 1440), Boat Pier (2101, 1803), South Bridge (2220, 2237),
   // Officer Bob (2550, 1800), Rank Gate Hills (1900, 2670).
-  addDirectionSignpost(1045, 2115, ['← PLAYER HOMES', '→ TOWN & RIVER'], 0.08);
+  addDirectionSignpost(1045, 2115, ['← HOUSING PLOTS 1-8', '→ TOWN & RIVER'], 0.08);
   addDirectionSignpost(1530, 1410, ['↑ SCHOOL & MARKET', '→ SIGNAL BRIDGE'], 0);
   addDirectionSignpost(1600, 1030, ['← SMART SCHOOL', '→ TOWN MARKET'], 0);
   addDirectionSignpost(2035, 1495, ['→ OFFICER BOB', '↓ BOAT PIER'], -0.15);
@@ -1369,14 +1369,10 @@ export function buildOutsideWorld(
   boulderInst.computeBoundingSphere();
   group.add(boulderInst);
 
-  // All 3 Enterable Buildings (core interactive landmarks present in all regions)
+  // Enterable Civic Buildings (Smart School & Town Market; player houses now spawn dynamically on Plots #1–#8)
   BUILDINGS.forEach((b) => {
-    const cleanName = localPlayerName?.trim();
-    const effectiveBuilding =
-      b.id === 'house' && cleanName
-        ? { ...b, signText: `${cleanName.toUpperCase().slice(0, 14)}'S HOUSE` }
-        : b;
-    group.add(buildOutsideBuilding3D(effectiveBuilding, maxAnisotropy));
+    if (b.id === 'house') return;
+    group.add(buildOutsideBuilding3D(b, maxAnisotropy));
   });
 
   // Explorer Treasure Chest

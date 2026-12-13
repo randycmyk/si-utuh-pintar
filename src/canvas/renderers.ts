@@ -30,6 +30,7 @@ import {
   UNIFIED_MAX_WZ,
   UNIFIED_MIN_WZ,
 } from '../three/tieredWorld';
+import { RESIDENTIAL_HOUSE_PLOTS } from '../three/remoteHouses';
 import {
   BUILDINGS,
   INTERIOR_H,
@@ -2515,8 +2516,9 @@ export function renderMinimapScene(
     );
   }
 
-  // Core Buildings in Spawn Valley
+  // Core Civic Buildings in Spawn Valley (Smart School & Town Market)
   BUILDINGS.forEach((b) => {
+    if (b.id === 'house') return;
     mCtx.fillStyle = b.roofColor;
     mCtx.fillRect(
       toMiniX(b.x),
@@ -2525,6 +2527,19 @@ export function renderMinimapScene(
       Math.max(2.2 * uiScale, b.h * OUTSIDE_WORLD_SCALE * mapScaleZ),
     );
   });
+
+  // 8 Dynamic Residential Housing Plots (Plot #1 – Plot #8) in Southwest Spawn Valley
+  for (const plot of RESIDENTIAL_HOUSE_PLOTS) {
+    const px = worldXToMini(plot.wx);
+    const pz = worldZToMini(plot.wz);
+    const pw = Math.max(2.4 * uiScale, 15.2 * mapScaleX);
+    const ph = Math.max(2.0 * uiScale, 13.6 * mapScaleZ);
+    mCtx.fillStyle = 'rgba(251, 191, 36, 0.45)';
+    mCtx.strokeStyle = 'rgba(248, 250, 252, 0.72)';
+    mCtx.lineWidth = 0.65 * uiScale;
+    mCtx.fillRect(px - pw / 2, pz - ph / 2, pw, ph);
+    mCtx.strokeRect(px - pw / 2, pz - ph / 2, pw, ph);
+  }
 
   // South Adventure Hills Rank Gate Marker
   mCtx.fillStyle = '#A855F7';

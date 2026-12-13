@@ -126,6 +126,13 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const [untilBubble, setUntilBubble] = useState<UntilSpeechBubbleData | null>(null);
+  const visitingHouseOwnerRef = useRef<{
+    playerId: string;
+    displayName: string;
+    plotIndex: number;
+    rankIndex: number;
+    isOwnHouse: boolean;
+  } | null>(null);
   const untilBubbleTimerRef = useRef<number | null>(null);
 
   // Realtime Multiplayer transform bridge & Supabase Channel sync (active only when playing in Multiplayer mode)
@@ -202,6 +209,7 @@ export default function App() {
 
   const {
     remotePlayersRef,
+    localAssignedPlotIndexRef,
     onlineCount: onlinePlayerCount,
     connectionStatus: multiplayerStatus,
     sendPlayerChat,
@@ -840,22 +848,38 @@ export default function App() {
         const building = getBuildingById(target.zone);
         const room = INTERIOR_ROOMS[target.zone];
         const isHouse = target.zone === 'house';
-        const nextHomeVisitCount = isHouse ? getLocalPlayerHome(curr).homeVisitCount + 1 : 0;
+        const isOwnHouse =
+          !isHouse || !target.houseOwnerId || target.houseOwnerId === curr.localPlayerId;
+        const houseOwnerName =
+          isHouse && target.houseOwnerName ? target.houseOwnerName : playerName;
+        const housePlotIdx =
+          typeof target.housePlotIndex === 'number'
+            ? target.housePlotIndex
+            : localAssignedPlotIndexRef.current;
+        const houseRankIdx =
+          typeof target.houseRankIndex === 'number' ? target.houseRankIndex : curr.rankIndex;
+        const houseRankLabel = RANKS[Math.max(0, Math.min(RANKS.length - 1, houseRankIdx))] ?? 'NOOB';
+        const exitOutsideX =
+          typeof target.spawnOutsideX === 'number' ? target.spawnOutsideX : building.spawnOutsideX;
+        const exitOutsideY =
+          typeof target.spawnOutsideY === 'number' ? target.spawnOutsideY : building.spawnOutsideY;
+        const nextHomeVisitCount =
+          isHouse && isOwnHouse ? getLocalPlayerHome(curr).homeVisitCount + 1 : 0;
 
         setGameState((prev) => {
           const prevPlayer = getLocalPlayer(prev);
           const nextVehicles = { ...prev.vehiclePositions };
           if (prevPlayer.ridingVehicle && prevPlayer.ridingVehicle !== 'boat') {
             nextVehicles[prevPlayer.ridingVehicle] = {
-              x: building.spawnOutsideX + 42,
-              y: building.spawnOutsideY + 10,
+              x: exitOutsideX + 42,
+              y: exitOutsideY + 10,
             };
           }
           const updated = withUpdatedPlayer(
             {
               ...prev,
-              outsideX: building.spawnOutsideX,
-              outsideY: building.spawnOutsideY,
+              outsideX: exitOutsideX,
+              outsideY: exitOutsideY,
               vehiclePositions: nextVehicles,
             },
             prev.localPlayerId,
@@ -866,20 +890,40 @@ export default function App() {
               ridingVehicle: null,
             },
           );
-          return isHouse ? recordPlayerHomeVisit(updated, prev.localPlayerId) : updated;
+          return isHouse && isOwnHouse ? recordPlayerHomeVisit(updated, prev.localPlayerId) : updated;
         });
 
         if (isHouse) {
-          showToast(
-            `Welcome to ${playerName}'s House! (Visit #${nextHomeVisitCount} · Say hi to Mom & Dad!)`,
-            3400,
-          );
-          VoiceMgr.speak(
-            `Welcome home, ${playerName}! Papa is in his creative studio and Mama is relaxing in the living room!`,
-            'en-US',
-            { interrupt: true, voiceProfile: 'robot' },
-          );
+          visitingHouseOwnerRef.current = {
+            playerId: target.houseOwnerId ?? curr.localPlayerId,
+            displayName: houseOwnerName,
+            plotIndex: housePlotIdx,
+            rankIndex: houseRankIdx,
+            isOwnHouse,
+          };
+          if (isOwnHouse) {
+            showToast(
+              `Welcome to ${playerName}'s House (Plot #${housePlotIdx + 1} · Rank ${houseRankLabel})!`,
+              3400,
+            );
+            VoiceMgr.speak(
+              `Welcome home, ${playerName}! Papa is in his creative studio and Mama is relaxing in the living room!`,
+              'en-US',
+              { interrupt: true, voiceProfile: 'robot' },
+            );
+          } else {
+            showToast(
+              `Visiting ${houseOwnerName}'s House (Plot #${housePlotIdx + 1} · Rank ${houseRankLabel})!`,
+              3400,
+            );
+            VoiceMgr.speak(
+              `Welcome to ${houseOwnerName}'s House! Feel free to explore and practice English together!`,
+              'en-US',
+              { interrupt: true, voiceProfile: 'robot' },
+            );
+          }
         } else {
+          visitingHouseOwnerRef.current = null;
           showToast(`Entered ${building.nameEn}!`);
           VoiceMgr.speak(`Welcome inside ${building.nameEn}!`, 'en-US', {
             interrupt: true,
@@ -891,6 +935,7 @@ export default function App() {
 
       if (target.type === 'exit_building') {
         const activeRegion = getRegionById(curr.currentRegion);
+        visitingHouseOwnerRef.current = null;
         setGameState((prev) =>
           withUpdatedPlayer(prev, prev.localPlayerId, {
             currentZone: 'outside',
@@ -926,9 +971,10 @@ export default function App() {
           AudioMgr.playSFX('coin');
           showToast(`New Vocabulary: ${furn.nameEn} (+${vocabBonus} LexBux)`, 2600);
         }
+        const activeHomeOwner = visitingHouseOwnerRef.current?.displayName || playerName;
         const badgeLabel =
           lp.currentZone === 'house' && furn.roomLabel
-            ? `${playerName}'s Home · ${furn.roomLabel}`
+            ? `${activeHomeOwner}'s House · ${furn.roomLabel}`
             : formatPlayerText(room.titleEn, playerName);
         setLearningCard({
           category: 'Furniture',
@@ -1602,6 +1648,7 @@ export default function App() {
             minimapRef={minimapRef}
             untilBubble={untilBubble}
             remotePlayersRef={remotePlayersRef}
+            localAssignedPlotIndexRef={localAssignedPlotIndexRef}
             localTransformRef={localTransformRef}
             activeChatBubblesRef={activeChatBubblesRef}
             onInteract={handleInteract}
