@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { getInteriorDimensions } from '../data/world';
 import { BRIDGE, BRIDGE_SOUTH, RANK_GATE, RIVER, SHOP_BUILDING, WORLD_H, WORLD_W, ZoneId } from '../types/game';
+import {
+  getNorthernTieredElevation,
+  isInsideNorthernTieredWalkable,
+} from './tieredWorld';
 
 /**
  * Shared Global Terrain & Organic Island Math for all 4 Regions (Zones 1..4)
@@ -70,6 +74,21 @@ export function isInsideOrganicIsland(wx: number, wz: number, marginRatio = 0.94
   return getIslandNormalizedRadius(wx, wz) <= marginRatio;
 }
 
+/**
+ * Unified 4-Tier Outdoor World walkable containment check:
+ * Covers both Spawn Valley (organic island) and the 3 ascending northern tiers
+ * (Explorer Ridge, Adventurer Tech Plaza, PRO Golden Citadel & Honor Balcony).
+ */
+export function isInsideUnifiedOutsideWorld(wx: number, wz: number): boolean {
+  if (wz <= -54) {
+    return isInsideNorthernTieredWalkable(wx, wz);
+  }
+  if (isInsideNorthernTieredWalkable(wx, wz)) {
+    return true;
+  }
+  return isInsideOrganicIsland(wx, wz, 0.94);
+}
+
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(0.0001, edge1 - edge0)));
   return t * t * (3 - 2 * t);
@@ -108,6 +127,8 @@ const FLAT_PADS: Array<{ x: number; z: number; innerR: number; outerR: number }>
   { x: RIVER_CENTER_WX, z: (1800 - WORLD_H / 2) * WORLD_SCALE, innerR: 10.5, outerR: 16.5 },
   // East Island District: Officer Bob & Outpost Plaza
   { x: (2550 - WORLD_W / 2) * WORLD_SCALE, z: (1800 - WORLD_H / 2) * WORLD_SCALE, innerR: 12.5, outerR: 20.0 },
+  // North Ceremonial Approach to Explorer Ridge Forcefield Gate 1 (wx=0, wz=-48)
+  { x: 0, z: -48, innerR: 12.5, outerR: 20.0 },
   // South Adventure Hills: Next-Rank Gate Outpost Pad (gently raised plateau handled below)
   {
     x: (RANK_GATE.x - WORLD_W / 2) * WORLD_SCALE,
@@ -125,6 +146,10 @@ const FLAT_PADS: Array<{ x: number; z: number; innerR: number; outerR: number }>
  * - Slopes smoothly down into the coastal beach rim near rNorm >= 0.94
  */
 export function getGroundHeight(wx: number, wz: number): number {
+  const tieredY = getNorthernTieredElevation(wx, wz);
+  if (tieredY !== null) {
+    return tieredY;
+  }
   const rNorm = getIslandNormalizedRadius(wx, wz);
 
   // River depression mask (0 inside river bed, 1 outside river banks)
@@ -173,6 +198,10 @@ export function getGroundHeight(wx: number, wz: number): number {
  */
 export function getWalkableGroundY(wx: number, wz: number, isBoat = false): number {
   if (isBoat) return -0.22;
+  const tieredY = getNorthernTieredElevation(wx, wz);
+  if (tieredY !== null) {
+    return tieredY;
+  }
   const gx = wx / WORLD_SCALE + WORLD_W / 2;
   const gy = wz / WORLD_SCALE + WORLD_H / 2;
   const onMainBridge =

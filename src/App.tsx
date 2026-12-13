@@ -43,6 +43,7 @@ import {
   type LocalWorldTransformSample,
   useMultiplayerWorldSync,
 } from './hooks/useMultiplayerWorldSync';
+import type { RankForcefieldGateDef } from './three/tieredWorld';
 import {
   CelebrationData,
   EquippedLoadout,
@@ -1219,6 +1220,22 @@ export default function App() {
     showToast(`Peta Aktif: ${region.name} (${region.rankName})`, 2800);
   };
 
+  const handleGateLocked = useCallback(
+    (gate: RankForcefieldGateDef, remainingMissions: number) => {
+      showToast(
+        `Gerbang Terkunci! Selesaikan ${remainingMissions} Misi untuk membuka wilayah ${gate.rankName}`,
+        3600,
+      );
+    },
+    [showToast],
+  );
+
+  const handleRegionEnter = useCallback((regionId: WorldRegionId) => {
+    setGameState((prev) =>
+      prev.currentRegion === regionId ? prev : { ...prev, currentRegion: regionId },
+    );
+  }, []);
+
   const handleBuyShopItem = (id: ShopItemId) => {
     const item = SHOP_CATALOG.find((i) => i.id === id);
     if (!item) return;
@@ -1432,6 +1449,8 @@ export default function App() {
             onExitVehicle={handleExitVehicle}
             onVehicleMove={handleVehicleMove}
             onTriggerVehicleMilestone={handleTriggerVehicleMilestone}
+            onGateLocked={handleGateLocked}
+            onRegionEnter={handleRegionEnter}
           />
 
           {!dialogOpen && (

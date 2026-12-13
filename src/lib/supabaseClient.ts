@@ -39,12 +39,16 @@ export function getActiveRoomChannelName(config: MultiplayerConfig): string {
 
 export function getZoneMultiplayerChannelName(
   config: MultiplayerConfig,
-  region: WorldRegionId,
+  _region: WorldRegionId,
   zone: ZoneId,
 ): string {
   const cleanCode = normalizePrivateRoomCode(config.privateRoomCode);
   const serverKey = cleanCode.length > 0 ? `private-${cleanCode}` : config.serverId;
-  return `room-${serverKey}-${region}-${zone}`;
+  // All 4 Rank Zones live in ONE unified outdoor open world so NOOB and PRO players
+  // in the same server/room share one Realtime Channel and see each other across gates!
+  return zone === 'outside'
+    ? `room-${serverKey}-unified-outside`
+    : `room-${serverKey}-${zone}`;
 }
 
 export function getActiveRoomDisplayLabel(config: MultiplayerConfig): string {

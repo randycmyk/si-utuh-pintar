@@ -56,7 +56,18 @@ import {
   updateKenzoVfxAnimations,
   VehicleRig,
 } from '../three/models';
-import { getWalkableGroundY, isInsideOrganicIsland, worldToGame } from '../three/terrain';
+import {
+  getWalkableGroundY,
+  isInsideOrganicIsland,
+  isInsideUnifiedOutsideWorld,
+  worldToGame,
+} from '../three/terrain';
+import {
+  checkRankGateBlock,
+  getRegionAtWorldZ,
+  type RankForcefieldGateDef,
+  updateUnifiedTieredWorld,
+} from '../three/tieredWorld';
 import { createContactShadowTexture, updateAll3DLabels } from '../three/textures';
 import {
   applyOutsideRegionTheme,
@@ -365,6 +376,8 @@ interface WorldViewportProps {
   onExitVehicle: () => void;
   onVehicleMove: (vehicleId: VehicleId, x: number, y: number) => void;
   onTriggerVehicleMilestone: (milestone: 'bike_to_school' | 'boat_to_east_island') => void;
+  onGateLocked?: (gate: RankForcefieldGateDef, remainingMissions: number) => void;
+  onRegionEnter?: (regionId: WorldRegionId) => void;
 }
 
 export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewportProps>(
@@ -383,6 +396,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       onExitVehicle,
       onVehicleMove,
       onTriggerVehicleMilestone,
+      onGateLocked,
+      onRegionEnter,
     },
     ref,
   ) => {
@@ -407,8 +422,12 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
     const onPositionChangeRef = useRef(onPositionChange);
     const onVehicleMoveRef = useRef(onVehicleMove);
     const onTriggerVehicleMilestoneRef = useRef(onTriggerVehicleMilestone);
+    const onGateLockedRef = useRef(onGateLocked);
+    const onRegionEnterRef = useRef(onRegionEnter);
     const currentTargetRef = useRef<InteractTarget | null>(null);
     const highlightedFurnitureRef = useRef<string | null>(null);
+    const gateBounceRef = useRef({ vy: 0, timer: 0, lastToastAt: 0, lastSfxAt: 0 });
+    const lastDetectedRegionRef = useRef<WorldRegionId>(state.currentRegion);
 
     stateRef.current = state;
     pausedRef.current = paused;
@@ -421,6 +440,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
     onPositionChangeRef.current = onPositionChange;
     onVehicleMoveRef.current = onVehicleMove;
     onTriggerVehicleMilestoneRef.current = onTriggerVehicleMilestone;
+    onGateLockedRef.current = onGateLocked;
+    onRegionEnterRef.current = onRegionEnter;
 
     // 3D Orbit & Zoom Camera state (mutated directly in pointer/wheel/button handlers and damped in loop)
     const cameraCtrlRef = useRef({
@@ -782,12 +803,13 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       scene.environmentIntensity = 0.48;
       pmremGenerator.dispose();
 
-      // Perspective Camera (near=0.1 prevents close-range wall/furniture near-plane clipping)
+      // Perspective Camera (near=0.1 prevents close-range wall/furniture near-plane clipping;
+      // far=760 ensures the distant PRO Golden Citadel & Sky Dome are clearly visible from Spawn Valley)
       const camera = new THREE.PerspectiveCamera(
         52,
         Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
         0.1,
-        560,
+        760,
       );
 
       // Unified Global Lighting & Sky Atmosphere Engine (shared across all 4 Rank Regions)
@@ -1153,28 +1175,28 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         }
 
         const worldCoord = gameToWorld(nx, ny, 'outside');
-        if (!isInsideOrganicIsland(worldCoord.x, worldCoord.z, 0.94)) return true;
+        if (!isInsideUnifiedOutsideWorld(worldCoord.x, worldCoord.z)) return true;
 
-        // >=0.63-unit collision padding around all outdoor buildings while keeping door mat reachable
-        for (const b of BUILDINGS) {
-          if (nx > b.x - 20 && nx < b.x + b.w + 20 && ny > b.y - 18 && ny < b.y + b.h + 14) {
-            return true;
+        // Spawn Valley buildings, river channel & trees only occupy wz > -54
+        if (worldCoord.z > -54) {
+          // >=0.63-unit collision padding around all outdoor buildings while keeping door mat reachable
+          for (const b of BUILDINGS) {
+            if (nx > b.x - 20 && nx < b.x + b.w + 20 && ny > b.y - 18 && ny < b.y + b.h + 14) {
+              return true;
+            }
           }
-        }
 
-        if (nx > RIVER.x - 10 && nx < RIVER.x + RIVER.w + 10) {
-          const onMainBridgeY = ny > BRIDGE.y + 10 && ny < BRIDGE.y + BRIDGE.h - 10;
-          const onSouthBridgeY = ny > BRIDGE_SOUTH.y + 10 && ny < BRIDGE_SOUTH.y + BRIDGE_SOUTH.h - 10;
-          const onCitadelLightBridge =
-            st.currentRegion === 'sky_citadel' &&
-            (Math.abs(ny - 1000) < 36 || Math.abs(ny - 2560) < 36);
-          if (!onSouthBridgeY && !onCitadelLightBridge && (!onMainBridgeY || !st.bridgeRepaired)) {
-            return true;
+          if (nx > RIVER.x - 10 && nx < RIVER.x + RIVER.w + 10) {
+            const onMainBridgeY = ny > BRIDGE.y + 10 && ny < BRIDGE.y + BRIDGE.h - 10;
+            const onSouthBridgeY = ny > BRIDGE_SOUTH.y + 10 && ny < BRIDGE_SOUTH.y + BRIDGE_SOUTH.h - 10;
+            if (!onSouthBridgeY && (!onMainBridgeY || !st.bridgeRepaired)) {
+              return true;
+            }
           }
-        }
 
-        for (const tr of TREES) {
-          if (Math.hypot(nx - tr.x, ny - tr.y) < 25) return true;
+          for (const tr of TREES) {
+            if (Math.hypot(nx - tr.x, ny - tr.y) < 25) return true;
+          }
         }
 
         return false;
@@ -1358,7 +1380,54 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             const ny = player.y + vy * dt;
 
             if (!isBlocked(nx, player.y)) player.x = nx;
-            if (!isBlocked(player.x, ny)) player.y = ny;
+
+            // Asymmetric Rank Forcefield Gate Physics ("Bebas Turun, Terkunci Ke Atas")
+            let blockedByGate = false;
+            if (st.currentZone === 'outside') {
+              const gateHit = checkRankGateBlock(player.y, ny, st.completedMainMissions);
+              if (gateHit) {
+                blockedByGate = true;
+                const safeBarrierGy = gateHit.gate.gateGy + 26;
+                if (player.y < safeBarrierGy) {
+                  player.y = safeBarrierGy;
+                }
+                const bounce = gateBounceRef.current;
+                bounce.vy = 210;
+                bounce.timer = 0.24;
+
+                // Spawn glowing energy barrier ripple particles on contact
+                const hitWorld = gameToWorld(player.x, safeBarrierGy, 'outside');
+                const hitGroundY = getWalkableGroundY(hitWorld.x, hitWorld.z, false);
+                if (ts - bounce.lastSfxAt > 420) {
+                  bounce.lastSfxAt = ts;
+                  AudioMgr.playSFX('wrong');
+                  spawnParticles3D(
+                    hitWorld.x,
+                    hitGroundY + 1.35,
+                    gateHit.gate.gateWz + 0.45,
+                    gateHit.gate.colorHex,
+                    12,
+                  );
+                  spawnParticles3D(
+                    hitWorld.x,
+                    hitGroundY + 1.65,
+                    gateHit.gate.gateWz + 0.35,
+                    '#FFFFFF',
+                    6,
+                  );
+                }
+
+                // Motivational locked-gate notification (throttled cleanly)
+                if (ts - bounce.lastToastAt > 2400) {
+                  bounce.lastToastAt = ts;
+                  onGateLockedRef.current?.(gateHit.gate, gateHit.remainingMissions);
+                }
+              }
+            }
+
+            if (!blockedByGate && !isBlocked(player.x, ny)) {
+              player.y = ny;
+            }
 
             player.facing = resolveFacingDirection(worldMoveX, worldMoveY, player.facing);
             const targetPlayerYaw = Math.atan2(worldMoveX, worldMoveY);
@@ -1435,6 +1504,32 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                 if (st.ridingVehicle && st.currentZone === 'outside') {
                   onVehicleMoveRef.current(st.ridingVehicle, rx, ry);
                 }
+              }
+            }
+          }
+
+          // Smooth southward energy bounce-back when touching a locked Rank Forcefield Gate
+          const bounce = gateBounceRef.current;
+          if (st.currentZone === 'outside' && bounce.timer > 0) {
+            bounce.timer = Math.max(0, bounce.timer - dt);
+            const bounceStepY = player.y + bounce.vy * dt;
+            if (!isBlocked(player.x, bounceStepY)) {
+              player.y = bounceStepY;
+            }
+            bounce.vy *= Math.exp(-8.5 * dt);
+            if (bounce.timer <= 0) {
+              bounce.vy = 0;
+            }
+          }
+
+          // Auto-update active Rank Region label seamlessly as player walks across the 4 unified tiers
+          if (st.currentZone === 'outside') {
+            const liveWp = gameToWorld(player.x, player.y, 'outside');
+            const detectedRegion = getRegionAtWorldZ(liveWp.z);
+            if (detectedRegion !== lastDetectedRegionRef.current) {
+              lastDetectedRegionRef.current = detectedRegion;
+              if (detectedRegion !== st.currentRegion) {
+                onRegionEnterRef.current?.(detectedRegion);
               }
             }
           }
@@ -2245,8 +2340,14 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           outsideWorld.waterMesh.position.y = -0.22 + Math.sin(timeSec * 2.2) * 0.025;
           outsideWorld.oceanMesh.position.y = -0.95 + Math.sin(timeSec * 1.4) * 0.04;
 
-          // Region-specific 3D Landmark Animations (Windmill, Traffic Lights, Fountain, Citadel Halo)
-          updateBiomeAnimations(outsideWorld.biomes.animated, st.currentRegion, timeSec, dt);
+          // Spawn Valley & Unified 4-Tier Landmark + Forcefield Gate Animations
+          updateBiomeAnimations(outsideWorld.biomes.animated, 'spawn_island', timeSec, dt);
+          updateUnifiedTieredWorld(
+            outsideWorld.tieredWorld,
+            timeSec,
+            dt,
+            st.completedMainMissions,
+          );
 
           // Treasure chest lid open/closed
           const targetLidRot = st.chestOpened ? -1.45 : 0;
@@ -2444,8 +2545,14 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           (p.mesh.material as THREE.MeshBasicMaterial).opacity = ratio;
         }
 
-        // Keep directional sun shadow frustum, sky dome & afternoon sun disc aligned with Kenzo
-        syncAtmosphereToPlayer(atmo, playerWorldPos.x, playerWorldPos.z, st.currentZone === 'outside');
+        // Keep directional sun shadow frustum, sky dome & afternoon sun disc aligned with Kenzo (including high citadel elevations)
+        syncAtmosphereToPlayer(
+          atmo,
+          playerWorldPos.x,
+          playerWorldPos.z,
+          st.currentZone === 'outside',
+          playerWorldY,
+        );
 
         // Update 3D Third-Person 360° Spherical Orbit Follow Camera (works identically outdoors & in all interiors)
         const targetY = dialogOpenRef.current ? 0.9 : 1.55;

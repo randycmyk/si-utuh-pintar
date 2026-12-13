@@ -26,6 +26,11 @@ import {
   WORLD_SCALE,
 } from '../three/terrain';
 import {
+  RANK_FORCEFIELD_GATES,
+  UNIFIED_MAX_WZ,
+  UNIFIED_MIN_WZ,
+} from '../three/tieredWorld';
+import {
   BUILDINGS,
   INTERIOR_H,
   INTERIOR_ROOMS,
@@ -2326,24 +2331,23 @@ export function renderMinimapScene(
     return;
   }
 
-  // Per-region ocean / shoreline / land palette matching the 3D organic biome
-  const palette: Record<WorldRegionId, { sea: string; rim: string; land: string; water: string }> = {
-    spawn_island: { sea: '#0369A1', rim: '#FDE68A', land: '#22A559', water: '#38BDF8' },
-    emerald_river: { sea: '#0F766E', rim: '#D6B88A', land: '#15803D', water: '#2DD4BF' },
-    metro_town: { sea: '#1E3A8A', rim: '#CBD5E1', land: '#3F8F6B', water: '#38BDF8' },
-    sky_citadel: { sea: '#B45309', rim: '#F8FAFC', land: '#5BB491', water: '#7DD3FC' },
-  };
-  const pal = palette[currentRegion];
-
-  // Background Ocean / Cloud Sea
-  mCtx.fillStyle = pal.sea;
+  // Unified 4-Tier Open-World Minimap (Spawn Valley -> Explorer Ridge -> Tech Plaza -> PRO Golden Citadel)
+  mCtx.fillStyle = '#0369A1';
   mCtx.fillRect(0, 0, mw, mh);
 
-  // World-to-minimap projection covering the full 3200 x 3200 organic island
-  const mapScaleX = (mw * 0.45) / (ISLAND_RX * 1.12);
-  const mapScaleZ = (mh * 0.45) / (ISLAND_RZ * 1.12);
-  const toMiniX = (gx: number) => mw / 2 + (gx - WORLD_W / 2) * WORLD_SCALE * mapScaleX;
-  const toMiniY = (gy: number) => mh / 2 + (gy - WORLD_H / 2) * WORLD_SCALE * mapScaleZ;
+  // World-to-minimap projection covering Spawn Valley + all 3 Northern Tiered Rank Zones
+  const minWz = UNIFIED_MIN_WZ - 6; // -194
+  const maxWz = UNIFIED_MAX_WZ + 6; // +90
+  const spanZ = maxWz - minWz;
+  const padX = mw * 0.08;
+  const padY = mh * 0.05;
+  const mapScaleZ = (mh - padY * 2) / spanZ;
+  const mapScaleX = Math.min((mw - padX * 2) / (ISLAND_RX * 2.16), mapScaleZ * 1.48);
+
+  const worldXToMini = (wx: number) => mw / 2 + wx * mapScaleX;
+  const worldZToMini = (wz: number) => padY + (wz - minWz) * mapScaleZ;
+  const toMiniX = (gx: number) => worldXToMini((gx - WORLD_W / 2) * WORLD_SCALE);
+  const toMiniY = (gy: number) => worldZToMini((gy - WORLD_H / 2) * WORLD_SCALE);
 
   const traceOrganicIsland = (scale: number) => {
     mCtx.beginPath();
@@ -2351,101 +2355,148 @@ export function renderMinimapScene(
     for (let i = 0; i <= steps; i++) {
       const ang = (i / steps) * Math.PI * 2;
       const coast = getOrganicCoastFactor(ang) * scale;
-      const mx = mw / 2 + Math.cos(ang) * ISLAND_RX * coast * mapScaleX;
-      const my = mh / 2 + Math.sin(ang) * ISLAND_RZ * coast * mapScaleZ;
+      const wx = Math.cos(ang) * ISLAND_RX * coast;
+      const wz = Math.sin(ang) * ISLAND_RZ * coast;
+      const mx = worldXToMini(wx);
+      const my = worldZToMini(wz);
       if (i === 0) mCtx.moveTo(mx, my);
       else mCtx.lineTo(mx, my);
     }
     mCtx.closePath();
   };
 
-  // Sandy / Highland Coastal Rim
+  // Helper to draw rectangular tiered zone landmass
+  const fillWorldRect = (wx1: number, wx2: number, wz1: number, wz2: number, fill: string, stroke?: string) => {
+    const x1 = worldXToMini(wx1);
+    const x2 = worldXToMini(wx2);
+    const y1 = worldZToMini(wz1);
+    const y2 = worldZToMini(wz2);
+    mCtx.fillStyle = fill;
+    mCtx.fillRect(x1, y1, x2 - x1, y2 - y1);
+    if (stroke) {
+      mCtx.strokeStyle = stroke;
+      mCtx.lineWidth = 0.85 * uiScale;
+      mCtx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+    }
+  };
+
+  // Zona 1: Spawn Valley Organic Island Base
   traceOrganicIsland(1.06);
-  mCtx.fillStyle = pal.rim;
+  mCtx.fillStyle = '#FDE68A';
   mCtx.fill();
 
-  // Organic Landmass + Clipped Highways & River Channel
   mCtx.save();
   traceOrganicIsland(0.98);
-  mCtx.fillStyle = pal.land;
+  mCtx.fillStyle = '#22A559';
   mCtx.fill();
   mCtx.clip();
 
-  // Subtle connecting 4-district highway network on the minimap
-  mCtx.strokeStyle = currentRegion === 'metro_town' ? 'rgba(30, 41, 59, 0.72)' : 'rgba(226, 232, 240, 0.45)';
-  mCtx.lineWidth = 2 * uiScale;
+  // Connecting roads in Spawn Valley
+  mCtx.strokeStyle = 'rgba(226, 232, 240, 0.48)';
+  mCtx.lineWidth = 1.4 * uiScale;
   mCtx.beginPath();
-  // Central N-S Boulevard
-  mCtx.moveTo(toMiniX(1600), toMiniY(830));
+  mCtx.moveTo(toMiniX(1600), toMiniY(520));
   mCtx.lineTo(toMiniX(1600), toMiniY(2580));
-  // North Town Square Crossroad
-  mCtx.moveTo(toMiniX(1415), toMiniY(835));
-  mCtx.lineTo(toMiniX(1820), toMiniY(835));
-  // Southwest Highway to Kenzo's House
   mCtx.moveTo(toMiniX(705), toMiniY(2340));
   mCtx.lineTo(toMiniX(705), toMiniY(2170));
   mCtx.lineTo(toMiniX(1600), toMiniY(2170));
-  // Bridge 1 & East Island Loop
   mCtx.moveTo(toMiniX(1600), toMiniY(1440));
   mCtx.lineTo(toMiniX(2550), toMiniY(1440));
   mCtx.lineTo(toMiniX(2550), toMiniY(2235));
   mCtx.lineTo(toMiniX(1600), toMiniY(2235));
-  // Boat Pier Spur
-  mCtx.moveTo(toMiniX(1600), toMiniY(1800));
-  mCtx.lineTo(toMiniX(2550), toMiniY(1800));
-  // South Adventure Hills Spur
-  mCtx.moveTo(toMiniX(1600), toMiniY(2580));
-  mCtx.lineTo(toMiniX(1900), toMiniY(2640));
   mCtx.stroke();
 
-  // Wide River running across the organic island
+  // River inside Spawn Valley
   const rx = toMiniX(RIVER.x);
-  const rw = Math.max(3.5 * uiScale, RIVER.w * WORLD_SCALE * mapScaleX);
-  mCtx.fillStyle = pal.water;
-  mCtx.fillRect(rx, 0, rw, mh);
+  const rw = Math.max(2.6 * uiScale, RIVER.w * WORLD_SCALE * mapScaleX);
+  mCtx.fillStyle = '#38BDF8';
+  mCtx.fillRect(rx, worldZToMini(-54), rw, worldZToMini(88) - worldZToMini(-54));
 
-  // Bridge 1: Signal Bridge (Red when broken, Green when repaired)
+  // Signal Bridge & South Bridge
   mCtx.fillStyle = bridgeRepaired ? '#4ADE80' : '#EF4444';
   mCtx.fillRect(
     toMiniX(BRIDGE.x),
     toMiniY(BRIDGE.y),
-    Math.max(4.5 * uiScale, BRIDGE.w * WORLD_SCALE * mapScaleX),
-    Math.max(2.6 * uiScale, BRIDGE.h * WORLD_SCALE * mapScaleZ),
+    Math.max(3.6 * uiScale, BRIDGE.w * WORLD_SCALE * mapScaleX),
+    Math.max(2.0 * uiScale, BRIDGE.h * WORLD_SCALE * mapScaleZ),
   );
-
-  // Bridge 2: Southern Connecting Bridge (Warm timber gold)
   mCtx.fillStyle = '#F59E0B';
   mCtx.fillRect(
     toMiniX(BRIDGE_SOUTH.x),
     toMiniY(BRIDGE_SOUTH.y),
-    Math.max(4.5 * uiScale, BRIDGE_SOUTH.w * WORLD_SCALE * mapScaleX),
-    Math.max(2.6 * uiScale, BRIDGE_SOUTH.h * WORLD_SCALE * mapScaleZ),
+    Math.max(3.6 * uiScale, BRIDGE_SOUTH.w * WORLD_SCALE * mapScaleX),
+    Math.max(2.0 * uiScale, BRIDGE_SOUTH.h * WORLD_SCALE * mapScaleZ),
   );
-
-  if (currentRegion === 'sky_citadel') {
-    mCtx.fillStyle = '#38BDF8';
-    mCtx.fillRect(rx - 1 * uiScale, toMiniY(1000) - 1.2 * uiScale, rw + 2 * uiScale, 2.4 * uiScale);
-    mCtx.fillRect(rx - 1 * uiScale, toMiniY(2560) - 1.2 * uiScale, rw + 2 * uiScale, 2.4 * uiScale);
-  }
   mCtx.restore();
 
-  // Core Buildings across widely separated districts
+  // Spawn Valley Northern Approach Avenue to Gate 1
+  fillWorldRect(-10, 10, -54, -44, '#CBD5E1');
+
+  // Zona 2: Explorer Ridge (Grand Wooden Bridge + Emerald Highland Plateau)
+  fillWorldRect(-7.5, 7.5, -68, -54, '#B45309');
+  fillWorldRect(-35, 35, -98, -68, '#16A34A', '#4ADE80');
+
+  // Zona 3: Adventurer Tech Plaza (Cyber Ramp + Neon Cyan District)
+  fillWorldRect(-7.5, 7.5, -110, -98, '#0284C7');
+  fillWorldRect(-31, 31, -142, -110, '#1E293B', '#38BDF8');
+
+  // Zona 4: PRO Golden Citadel (Arrival Pad + Twin Golden Ramps + Honor Balcony + Golden Palace)
+  fillWorldRect(-17.5, 17.5, -145.5, -142, '#CBD5E1');
+  fillWorldRect(-17.0, -10.0, -156, -145.5, '#F59E0B');
+  fillWorldRect(10.0, 17.0, -156, -145.5, '#F59E0B');
+  fillWorldRect(-8.5, 8.5, -156, -147.8, '#FDE047', '#FFFFFF');
+  fillWorldRect(-27, 27, -184, -156, '#FEF3C7', '#FACC15');
+  fillWorldRect(-13.5, 13.5, -183, -173, '#F59E0B');
+
+  // 3 Glowing Rank Forcefield Gate Bars across the unified tier borders
+  RANK_FORCEFIELD_GATES.forEach((gate) => {
+    const gyPx = worldZToMini(gate.gateWz);
+    const gx1 = worldXToMini(-gate.halfWidth * 0.92);
+    const gx2 = worldXToMini(gate.halfWidth * 0.92);
+    mCtx.strokeStyle = gate.colorHex;
+    mCtx.lineWidth = 2.0 * uiScale;
+    mCtx.beginPath();
+    mCtx.moveTo(gx1, gyPx);
+    mCtx.lineTo(gx2, gyPx);
+    mCtx.stroke();
+  });
+
+  // Highlight active tier border subtly so player immediately reads which tier they occupy
+  const activeTierBounds: Record<WorldRegionId, [number, number, number, number, string]> = {
+    spawn_island: [-45, 45, -54, 65, 'rgba(74, 222, 128, 0.35)'],
+    emerald_river: [-35, 35, -98, -68, 'rgba(52, 211, 153, 0.7)'],
+    metro_town: [-31, 31, -142, -110, 'rgba(56, 189, 248, 0.78)'],
+    sky_citadel: [-27, 27, -184, -147.8, 'rgba(250, 204, 21, 0.85)'],
+  };
+  const [tx1, tx2, tz1, tz2, tierStroke] = activeTierBounds[currentRegion];
+  if (currentRegion !== 'spawn_island') {
+    mCtx.strokeStyle = tierStroke;
+    mCtx.lineWidth = 1.3 * uiScale;
+    mCtx.strokeRect(
+      worldXToMini(tx1),
+      worldZToMini(tz1),
+      worldXToMini(tx2) - worldXToMini(tx1),
+      worldZToMini(tz2) - worldZToMini(tz1),
+    );
+  }
+
+  // Core Buildings in Spawn Valley
   BUILDINGS.forEach((b) => {
     mCtx.fillStyle = b.roofColor;
     mCtx.fillRect(
       toMiniX(b.x),
       toMiniY(b.y),
-      Math.max(3.6 * uiScale, b.w * WORLD_SCALE * mapScaleX),
-      Math.max(2.8 * uiScale, b.h * WORLD_SCALE * mapScaleZ),
+      Math.max(2.8 * uiScale, b.w * WORLD_SCALE * mapScaleX),
+      Math.max(2.2 * uiScale, b.h * WORLD_SCALE * mapScaleZ),
     );
   });
 
   // South Adventure Hills Rank Gate Marker
   mCtx.fillStyle = '#A855F7';
   mCtx.strokeStyle = '#FDE047';
-  mCtx.lineWidth = 0.9 * uiScale;
+  mCtx.lineWidth = 0.8 * uiScale;
   mCtx.beginPath();
-  mCtx.arc(toMiniX(RANK_GATE.x), toMiniY(RANK_GATE.y), 2.3 * uiScale, 0, Math.PI * 2);
+  mCtx.arc(toMiniX(RANK_GATE.x), toMiniY(RANK_GATE.y), 1.9 * uiScale, 0, Math.PI * 2);
   mCtx.fill();
   mCtx.stroke();
 
@@ -2453,34 +2504,34 @@ export function renderMinimapScene(
   mCtx.fillStyle = '#E2E8F0';
   roamingBots.forEach((b) => {
     mCtx.beginPath();
-    mCtx.arc(toMiniX(b.x), toMiniY(b.y), 1.3 * uiScale, 0, Math.PI * 2);
+    mCtx.arc(toMiniX(b.x), toMiniY(b.y), 1.1 * uiScale, 0, Math.PI * 2);
     mCtx.fill();
   });
 
   // Officer Bob (Mission NPC on East Island)
   mCtx.fillStyle = '#FACC15';
   mCtx.beginPath();
-  mCtx.arc(toMiniX(missionNPC.x), toMiniY(missionNPC.y), 2.5 * uiScale, 0, Math.PI * 2);
+  mCtx.arc(toMiniX(missionNPC.x), toMiniY(missionNPC.y), 2.1 * uiScale, 0, Math.PI * 2);
   mCtx.fill();
 
-  // Pulsing Red/Gold Radar Wave for Active Main Mission Target (across all 4 Rank Regions)
+  // Pulsing Red/Gold Radar Wave for Active Main Mission Target
   const radarTarget =
     activeMissionTarget && activeMissionTarget.zone === 'outside'
       ? activeMissionTarget
       : { x: missionNPC.x, y: missionNPC.y };
   drawMissionRadar(toMiniX(radarTarget.x), toMiniY(radarTarget.y));
 
-  // Multiplayer Remote Players Radar Dots (Cyan / Bright Green Soft Pulse + Zoom/Hover Name Labels)
-  drawRemotePlayerMarkers(toMiniX, toMiniY, 2.5);
+  // Multiplayer Remote Players Radar Dots across ALL 4 unified tiers
+  drawRemotePlayerMarkers(toMiniX, toMiniY, 2.3);
 
-  // Local Player Marker (compact scale reflecting the vast 3200 x 3200 island)
+  // Local Player Marker
   const px = Math.max(4 * uiScale, Math.min(mw - 4 * uiScale, toMiniX(player.x)));
   const py = Math.max(4 * uiScale, Math.min(mh - 4 * uiScale, toMiniY(player.y)));
   mCtx.fillStyle = '#38BDF8';
   mCtx.strokeStyle = '#FFFFFF';
-  mCtx.lineWidth = 1.25 * uiScale;
+  mCtx.lineWidth = 1.2 * uiScale;
   mCtx.beginPath();
-  mCtx.arc(px, py, 2.6 * uiScale, 0, Math.PI * 2);
+  mCtx.arc(px, py, 2.5 * uiScale, 0, Math.PI * 2);
   mCtx.fill();
   mCtx.stroke();
 }

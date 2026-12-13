@@ -49,6 +49,11 @@ import {
   createWoodPlankTexture,
 } from './textures';
 
+import {
+  buildUnifiedTieredWorld,
+  UnifiedTieredWorldBundle,
+} from './tieredWorld';
+
 export { gameToWorld, WORLD_SCALE };
 
 function makeStdMat(
@@ -83,6 +88,7 @@ export interface OutsideWorldRefs {
   chestLidPivot: THREE.Group;
   pickups: PickupVisual[];
   biomes: FourBiomesBundle;
+  tieredWorld: UnifiedTieredWorldBundle;
 }
 
 export interface WallFadeSegment {
@@ -1391,12 +1397,17 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
     group.add(pv.group);
   });
 
-  // Build All 4 Rank Biomes (Spawn Island, Emerald River & Farm, Metro Smart Town, Sky Innovation Citadel)
+  // Build Spawn Valley ground landmarks (permanently visible in the unified 4-tier world)
   const biomes = buildAllFourBiomes(maxAnisotropy);
   (Object.keys(biomes.groups) as WorldRegionId[]).forEach((rId) => {
     biomes.groups[rId].visible = rId === 'spawn_island';
     group.add(biomes.groups[rId]);
   });
+
+  // Build Unified Northern Tiered Zones (Zona 2 Explorer Ridge, Zona 3 Adventurer Tech Plaza,
+  // Zona 4 PRO Golden Citadel + Honor Balcony) & all 3 Translucent Rank Forcefield Energy Gates
+  const tieredWorld = buildUnifiedTieredWorld(maxAnisotropy);
+  group.add(tieredWorld.group);
 
   return {
     group,
@@ -1412,41 +1423,28 @@ export function buildOutsideWorld(maxAnisotropy: number): OutsideWorldRefs {
     chestLidPivot,
     pickups,
     biomes,
+    tieredWorld,
   };
 }
 
-/** Switches organic terrain palette, coast rim, ocean/cloud floor, and visible 3D biome landmarks */
+/** Keeps the unified 4-tier open world visually coherent across all Rank elevations */
 export function applyOutsideRegionTheme(
   world: OutsideWorldRefs,
-  regionId: WorldRegionId,
+  _regionId: WorldRegionId,
 ): void {
   const islandMat = world.islandMesh.material as THREE.MeshStandardMaterial;
-  if (islandMat.map !== world.islandTextures[regionId]) {
-    islandMat.map = world.islandTextures[regionId];
+  if (islandMat.map !== world.islandTextures.spawn_island) {
+    islandMat.map = world.islandTextures.spawn_island;
     islandMat.needsUpdate = true;
   }
 
-  if (regionId === 'spawn_island') {
-    world.beachRimMat.color.set('#FDE68A');
-    world.oceanMat.color.set('#0284C7');
-    world.oceanMat.emissive.set('#0369A1');
-  } else if (regionId === 'emerald_river') {
-    world.beachRimMat.color.set('#D6B88A');
-    world.oceanMat.color.set('#0D9488');
-    world.oceanMat.emissive.set('#0F766E');
-  } else if (regionId === 'metro_town') {
-    world.beachRimMat.color.set('#CBD5E1');
-    world.oceanMat.color.set('#1D4ED8');
-    world.oceanMat.emissive.set('#1E3A8A');
-  } else {
-    // Sky Innovation Citadel: golden-white highland cliff rim over warm sunset cloud sea
-    world.beachRimMat.color.set('#F8FAFC');
-    world.oceanMat.color.set('#FDBA74');
-    world.oceanMat.emissive.set('#C2410C');
-  }
+  world.beachRimMat.color.set('#FDE68A');
+  world.oceanMat.color.set('#0284C7');
+  world.oceanMat.emissive.set('#0369A1');
 
+  // Keep Spawn Valley biome permanently visible beneath the 3 always-visible northern tiered zones
   (Object.keys(world.biomes.groups) as WorldRegionId[]).forEach((rId) => {
-    world.biomes.groups[rId].visible = rId === regionId;
+    world.biomes.groups[rId].visible = rId === 'spawn_island';
   });
 }
 
