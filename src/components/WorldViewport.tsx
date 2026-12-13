@@ -870,6 +870,14 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         currZ: number;
         currYaw: number;
         walkPhase: number;
+        untilHolder: THREE.Group;
+        untilRig: UntilRig;
+        untilRankIndex: number;
+        untilX: number;
+        untilY: number;
+        untilZ: number;
+        untilYaw: number;
+        untilBobOffset: number;
       }
       const remotePlayerRigs = new Map<PlayerId, RemotePlayerVisual>();
       const minimapRemoteMarkers: MinimapRemotePlayerMarker[] = [];
@@ -890,6 +898,35 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         return 1.0;
       };
 
+      const computeRemoteUntilTargetXZ = (
+        ownerX: number,
+        ownerZ: number,
+        ownerYaw: number,
+        zone: ZoneId,
+      ): { x: number; z: number } => {
+        // Matches local Until rear-side offset (40 * 0.05 = 2.0 behind, 22 * 0.05 = 1.1 side)
+        let tx = ownerX - Math.sin(ownerYaw) * 2.0 - Math.cos(ownerYaw) * 1.1;
+        let tz = ownerZ - Math.cos(ownerYaw) * 2.0 + Math.sin(ownerYaw) * 1.1;
+        if (zone !== 'outside') {
+          const { w: roomW, h: roomH } = getInteriorDimensions(zone);
+          const minWX = (36 - roomW / 2) * WORLD_SCALE;
+          const maxWX = (roomW - 36 - roomW / 2) * WORLD_SCALE;
+          const minWZ = (72 - roomH / 2) * WORLD_SCALE;
+          const maxWZ = (roomH - 36 - roomH / 2) * WORLD_SCALE;
+          tx = Math.max(minWX, Math.min(maxWX, tx));
+          tz = Math.max(minWZ, Math.min(maxWZ, tz));
+        }
+        return { x: tx, z: tz };
+      };
+
+      const computeBobPhaseOffset = (pid: PlayerId): number => {
+        let hash = 0;
+        for (let i = 0; i < pid.length; i++) {
+          hash = (hash * 31 + pid.charCodeAt(i)) | 0;
+        }
+        return (Math.abs(hash) % 628) / 100;
+      };
+
       const removeRemoteVisual = (pid: PlayerId) => {
         const visual = remotePlayerRigs.get(pid);
         if (!visual) return;
@@ -899,6 +936,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         if (visual.vehicleRig) {
           disposeObject3D(visual.vehicleRig.root);
         }
+        scene.remove(visual.untilHolder);
+        disposeObject3D(visual.untilRig.root);
         remotePlayerRigs.delete(pid);
       };
 
@@ -995,16 +1034,36 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         }
       };
 
+      const spawnUntilEvolutionFlash = (wx: number, wy: number, wz: number, newRankIdx: number) => {
+        const primary =
+          newRankIdx >= 3 ? '#FACC15' : newRankIdx === 2 ? '#38BDF8' : newRankIdx === 1 ? '#34D399' : '#BAE6FD';
+        spawnParticles3D(wx, wy + 1.0, wz, '#FFFFFF', 12);
+        spawnParticles3D(wx, wy + 1.15, wz, primary, 18);
+        spawnParticles3D(wx, wy + 0.85, wz, '#FDE047', 10);
+      };
+
       const syncUntilRig = () => {
         const rIdx = stateRef.current.rankIndex;
         if (rIdx !== untilRankBuilt || !untilRig) {
+          const didEvolve = untilRankBuilt !== -1 && rIdx !== untilRankBuilt;
           if (untilRig) {
             untilHolder.remove(untilRig.root);
             disposeObject3D(untilRig.root);
           }
-          untilRig = createUntilModel(rIdx, maxAnisotropy);
+          untilRig = createUntilModel(rIdx, maxAnisotropy, true);
           untilHolder.add(untilRig.root);
           untilRankBuilt = rIdx;
+          if (didEvolve) {
+            spawnUntilEvolutionFlash(
+              untilHolder.position.x,
+              untilHolder.position.y,
+              untilHolder.position.z,
+              rIdx,
+            );
+            untilReactRef.current.active = true;
+            untilReactRef.current.elapsed = 0;
+            untilReactRef.current.duration = 1.35;
+          }
         }
       };
 
@@ -1841,13 +1900,18 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
           const posLerpAlpha = 1 - Math.exp(-12 * dt);
           const rotLerpAlpha = 1 - Math.exp(-14 * dt);
+          const untilPosLerpAlpha = 1 - Math.exp(-4.5 * dt);
+          const untilYawMoveAlpha = 1 - Math.exp(-10 * dt);
+          const untilYawIdleAlpha = 1 - Math.exp(-6 * dt);
 
           activeRemoteMap.forEach((remote, pid) => {
             if (pid === st.localPlayerId) return;
             const eq = remote.avatarAppearance;
             const sig = `${remote.displayName}|${getAvatarAppearanceSignature(eq)}|${remote.heldItem ?? ''}`;
+            const remoteRank = Number.isFinite(remote.rankIndex) ? remote.rankIndex : 0;
 
             let visual = remotePlayerRigs.get(pid);
+            let snappedRemote = false;
             if (!visual) {
               const holder = new THREE.Group();
               const shadowDisc = new THREE.Mesh(remoteShadowGeo, shadowDiscMat);
@@ -1876,6 +1940,31 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               holder.rotation.y = remote.rotationY;
               scene.add(holder);
 
+              // Dedicated 3D Robot Cat Until companion for this remote player
+              // (includeHitProxy = false so Raycaster only ever triggers on local player's Until)
+              const remoteUntilHolder = new THREE.Group();
+              remoteUntilHolder.userData.isRemoteUntil = true;
+              const remoteUntilRig = createUntilModel(remoteRank, maxAnisotropy, false);
+              remoteUntilHolder.add(remoteUntilRig.root);
+              const initUntilPos = computeRemoteUntilTargetXZ(
+                remote.x,
+                remote.z,
+                remote.rotationY,
+                st.currentZone,
+              );
+              const initUntilGroundY =
+                st.currentZone === 'outside'
+                  ? getWalkableGroundY(initUntilPos.x, initUntilPos.z, false)
+                  : 0;
+              const bobOffset = computeBobPhaseOffset(pid);
+              remoteUntilHolder.position.set(
+                initUntilPos.x,
+                initUntilGroundY + 0.18 + Math.sin(timeSec * 4.2 + bobOffset) * 0.14,
+                initUntilPos.z,
+              );
+              remoteUntilHolder.rotation.y = remote.rotationY;
+              scene.add(remoteUntilHolder);
+
               visual = {
                 holder,
                 rig,
@@ -1888,6 +1977,14 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                 currZ: remote.z,
                 currYaw: remote.rotationY,
                 walkPhase: 0,
+                untilHolder: remoteUntilHolder,
+                untilRig: remoteUntilRig,
+                untilRankIndex: remoteRank,
+                untilX: initUntilPos.x,
+                untilY: initUntilGroundY,
+                untilZ: initUntilPos.z,
+                untilYaw: remote.rotationY,
+                untilBobOffset: bobOffset,
               };
               remotePlayerRigs.set(pid, visual);
             } else {
@@ -1906,6 +2003,21 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                 const sScale = getShadowScaleForBody(eq.body, eq.starterBody);
                 visual.shadowDisc.scale.set(sScale, sScale, 1);
                 visual.appearanceSig = sig;
+              }
+
+              // Upgrade remote player's Until model live if their Rank evolves
+              if (visual.untilRankIndex !== remoteRank) {
+                visual.untilHolder.remove(visual.untilRig.root);
+                disposeObject3D(visual.untilRig.root);
+                visual.untilRig = createUntilModel(remoteRank, maxAnisotropy, false);
+                visual.untilHolder.add(visual.untilRig.root);
+                visual.untilRankIndex = remoteRank;
+                spawnUntilEvolutionFlash(
+                  visual.untilHolder.position.x,
+                  visual.untilHolder.position.y,
+                  visual.untilHolder.position.z,
+                  remoteRank,
+                );
               }
 
               const desiredVehicle =
@@ -1932,6 +2044,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                 visual.currY = remote.y;
                 visual.currZ = remote.z;
                 visual.currYaw = remote.rotationY;
+                snappedRemote = true;
               } else {
                 visual.currX = THREE.MathUtils.lerp(visual.currX, remote.x, posLerpAlpha);
                 visual.currY = THREE.MathUtils.lerp(visual.currY, remote.y, posLerpAlpha);
@@ -1941,6 +2054,67 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
               visual.holder.position.set(visual.currX, visual.currY, visual.currZ);
               visual.holder.rotation.y = visual.currYaw;
+            }
+
+            // Smoothly follow owner's rear-side offset + floating bobbing animation for remote Until
+            const untilTargetXZ = computeRemoteUntilTargetXZ(
+              visual.currX,
+              visual.currZ,
+              visual.currYaw,
+              st.currentZone,
+            );
+            const targetUntilGroundY =
+              st.currentZone === 'outside'
+                ? getWalkableGroundY(untilTargetXZ.x, untilTargetXZ.z, false)
+                : 0;
+            const untilDeltaX = untilTargetXZ.x - visual.untilX;
+            const untilDeltaZ = untilTargetXZ.z - visual.untilZ;
+            const untilDistSq = untilDeltaX * untilDeltaX + untilDeltaZ * untilDeltaZ;
+
+            if (snappedRemote || untilDistSq > 324) {
+              visual.untilX = untilTargetXZ.x;
+              visual.untilY = targetUntilGroundY;
+              visual.untilZ = untilTargetXZ.z;
+              visual.untilYaw = visual.currYaw;
+            } else {
+              visual.untilX = THREE.MathUtils.lerp(visual.untilX, untilTargetXZ.x, untilPosLerpAlpha);
+              visual.untilY = THREE.MathUtils.lerp(visual.untilY, targetUntilGroundY, untilPosLerpAlpha);
+              visual.untilZ = THREE.MathUtils.lerp(visual.untilZ, untilTargetXZ.z, untilPosLerpAlpha);
+              if (untilDistSq > 0.0625) {
+                const travelYaw = Math.atan2(untilDeltaX, untilDeltaZ);
+                visual.untilYaw += shortestAngleDiff(visual.untilYaw, travelYaw) * untilYawMoveAlpha;
+              } else {
+                visual.untilYaw += shortestAngleDiff(visual.untilYaw, visual.currYaw) * untilYawIdleAlpha;
+              }
+            }
+
+            const remoteUntilHoverY = 0.18 + Math.sin(timeSec * 4.2 + visual.untilBobOffset) * 0.14;
+            visual.untilHolder.position.set(
+              visual.untilX,
+              visual.untilY + remoteUntilHoverY,
+              visual.untilZ,
+            );
+            visual.untilHolder.rotation.y = visual.untilYaw;
+            visual.untilRig.tailPivot.rotation.y = Math.sin(timeSec * 3.4 + visual.untilBobOffset) * 0.18;
+            visual.untilRig.tailPivot.rotation.z = 0;
+            if (visual.untilRig.leftWing && visual.untilRig.rightWing) {
+              const rFlap = Math.sin(timeSec * 6.5 + visual.untilBobOffset) * 0.22;
+              visual.untilRig.leftWing.rotation.y = rFlap;
+              visual.untilRig.rightWing.rotation.y = -rFlap;
+            }
+            if (visual.untilRig.orbitRing) {
+              visual.untilRig.orbitRing.rotation.y = timeSec * 2.2 + visual.untilBobOffset;
+            }
+            if (visual.untilRig.haloRing) {
+              visual.untilRig.haloRing.position.y =
+                1.88 + Math.sin(timeSec * 3.8 + visual.untilBobOffset) * 0.05;
+              visual.untilRig.haloRing.rotation.z =
+                Math.sin(timeSec * 2.2 + visual.untilBobOffset) * 0.07;
+            }
+            if (visual.untilRig.radarBeacon) {
+              visual.untilRig.radarBeacon.rotation.y = timeSec * 3.2 + visual.untilBobOffset;
+              const rPulse = 0.92 + Math.sin(timeSec * 5.2 + visual.untilBobOffset) * 0.14;
+              visual.untilRig.radarBeacon.scale.setScalar(rPulse);
             }
 
             visual.shadowDisc.visible = visual.vehicleId !== 'boat';
@@ -2046,6 +2220,15 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           }
           if (untilRig.orbitRing) {
             untilRig.orbitRing.rotation.y = timeSec * (isUntilReacting ? 6.5 : 2.2);
+          }
+          if (untilRig.haloRing) {
+            untilRig.haloRing.position.y = 1.88 + Math.sin(timeSec * 3.8) * 0.05;
+            untilRig.haloRing.rotation.z = Math.sin(timeSec * 2.2) * 0.07;
+          }
+          if (untilRig.radarBeacon) {
+            untilRig.radarBeacon.rotation.y = timeSec * (isUntilReacting ? 9.0 : 3.2);
+            const radarPulse = 0.92 + Math.sin(timeSec * 5.2) * 0.14;
+            untilRig.radarBeacon.scale.setScalar(radarPulse);
           }
         }
 

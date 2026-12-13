@@ -1103,17 +1103,40 @@ export function createUntilFaceTexture(
   rankIndex: number,
 ): THREE.CanvasTexture {
   const [c, ctx] = createCanvas(128, 128);
-  ctx.fillStyle = '#4E342E';
+  // Base head casing color matches each evolution tier
+  if (rankIndex >= 3) {
+    ctx.fillStyle = '#FFFBEB'; // Sovereign pearl-white armor casing
+  } else if (rankIndex === 2) {
+    ctx.fillStyle = '#F1F5F9'; // Guardian futuristic white armor casing
+  } else {
+    ctx.fillStyle = '#4E342E'; // Cadet & Scout classic warm brown casing
+  }
   ctx.fillRect(0, 0, 128, 128);
 
+  // Evolution trim border around visor frame
+  if (rankIndex >= 3) {
+    ctx.strokeStyle = '#FACC15';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(4, 4, 120, 120);
+  } else if (rankIndex === 2) {
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(4, 4, 120, 120);
+  } else if (rankIndex === 1) {
+    ctx.strokeStyle = '#CBD5E1';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, 120, 120);
+  }
+
   // Dark LED screen
-  ctx.fillStyle = '#0F172A';
+  ctx.fillStyle = rankIndex >= 3 ? '#1E1B4B' : '#0F172A';
   ctx.beginPath();
   ctx.roundRect(14, 18, 100, 56, 14);
   ctx.fill();
 
-  if (rankIndex <= 1) {
-    ctx.strokeStyle = rankIndex === 1 ? '#4ADE80' : '#38BDF8';
+  if (rankIndex === 0) {
+    // NOOB (Until Cadet): Cheerful sky-blue ^ ^ LED eyes
+    ctx.strokeStyle = '#38BDF8';
     ctx.lineWidth = 8;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -1125,26 +1148,78 @@ export function createUntilFaceTexture(
     ctx.lineTo(86, 36);
     ctx.lineTo(100, 52);
     ctx.stroke();
-  } else if (rankIndex === 2) {
-    ctx.fillStyle = '#22D3EE';
+  } else if (rankIndex === 1) {
+    // EXPLORER (Until Scout): Glowing emerald radar eyes
+    ctx.strokeStyle = '#34D399';
+    ctx.lineWidth = 8;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.roundRect(22, 32, 36, 18, 6);
-    ctx.roundRect(70, 32, 36, 18, 6);
+    ctx.moveTo(27, 52);
+    ctx.lineTo(42, 34);
+    ctx.lineTo(57, 52);
+    ctx.moveTo(71, 52);
+    ctx.lineTo(86, 34);
+    ctx.lineTo(101, 52);
+    ctx.stroke();
+    ctx.fillStyle = '#A7F3D0';
+    ctx.beginPath();
+    ctx.arc(42, 47, 4, 0, Math.PI * 2);
+    ctx.arc(86, 47, 4, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (rankIndex === 2) {
+    // ADVENTURER (Until Guardian): Sleek neon-blue visor eyes with cyan core
+    ctx.fillStyle = '#0EA5E9';
+    ctx.beginPath();
+    ctx.roundRect(21, 30, 38, 22, 7);
+    ctx.roundRect(69, 30, 38, 22, 7);
+    ctx.fill();
+    ctx.fillStyle = '#BAE6FD';
+    ctx.beginPath();
+    ctx.roundRect(27, 35, 26, 10, 4);
+    ctx.roundRect(75, 35, 26, 10, 4);
     ctx.fill();
   } else {
-    ctx.fillStyle = '#FACC15';
-    ctx.beginPath();
-    ctx.roundRect(24, 30, 34, 22, 6);
-    ctx.roundRect(70, 30, 34, 22, 6);
-    ctx.fill();
+    // PRO (Until Sovereign): Radiant diamond crystal eyes with golden-white sparkle
+    const drawCrystalEye = (cx: number, cy: number) => {
+      const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, 22);
+      grad.addColorStop(0, '#FFFFFF');
+      grad.addColorStop(0.45, '#FEF08A');
+      grad.addColorStop(0.85, '#38BDF8');
+      grad.addColorStop(1, 'rgba(250, 204, 21, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#FEF08A';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 16);
+      ctx.lineTo(cx + 14, cy);
+      ctx.lineTo(cx, cy + 16);
+      ctx.lineTo(cx - 14, cy);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 9);
+      ctx.lineTo(cx + 7, cy);
+      ctx.lineTo(cx, cy + 9);
+      ctx.lineTo(cx - 7, cy);
+      ctx.closePath();
+      ctx.fill();
+    };
+    drawCrystalEye(41, 46);
+    drawCrystalEye(87, 46);
   }
 
-  // Cute white muzzle & pink nose
-  ctx.fillStyle = '#FFFFFF';
+  // Cute white muzzle & cat nose
+  ctx.fillStyle = rankIndex >= 2 ? '#FFFFFF' : '#FFF8F0';
   ctx.beginPath();
   ctx.ellipse(64, 96, 36, 20, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#F472B6';
+  ctx.fillStyle = rankIndex >= 3 ? '#F59E0B' : rankIndex === 2 ? '#0EA5E9' : '#F472B6';
   ctx.beginPath();
   ctx.arc(64, 90, 9, 0, Math.PI * 2);
   ctx.fill();

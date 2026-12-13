@@ -9,12 +9,14 @@ import {
   supabase,
   type SupabaseConnectionStatus,
 } from '../lib/supabaseClient';
-import type {
-  CarryItemId,
-  EquippedLoadout,
-  PersistedGameState,
-  PlayerId,
-  VehicleId,
+import { computeRankFromMainMissions } from '../data/regions';
+import {
+  RANKS,
+  type CarryItemId,
+  type EquippedLoadout,
+  type PersistedGameState,
+  type PlayerId,
+  type VehicleId,
 } from '../types/game';
 import { defaultLoadout, getLocalPlayer } from '../utils/storage';
 
@@ -42,6 +44,9 @@ export interface RemotePlayerSyncState {
   avatarAppearance: EquippedLoadout;
   heldItem: CarryItemId | null;
   ridingVehicle: VehicleId | null;
+  rankIndex: number;
+  rank: (typeof RANKS)[number];
+  completedMainMissions: number;
   lastSeenAt: number;
 }
 
@@ -56,6 +61,9 @@ interface PlayerRealtimePayload {
   avatarAppearance: EquippedLoadout;
   heldItem: CarryItemId | null;
   ridingVehicle: VehicleId | null;
+  rankIndex?: number;
+  rank?: (typeof RANKS)[number];
+  completedMainMissions?: number;
   ts: number;
 }
 
@@ -100,6 +108,22 @@ function parseRemotePayload(raw: unknown): RemotePlayerSyncState | null {
       ? p.displayName.trim().slice(0, 20)
       : 'Pemain';
 
+  const hasMainCount =
+    typeof p.completedMainMissions === 'number' && Number.isFinite(p.completedMainMissions);
+  const completedMainMissions = hasMainCount
+    ? Math.max(0, Math.min(100, Math.floor(p.completedMainMissions as number)))
+    : 0;
+  let rankIndex = 0;
+  if (hasMainCount) {
+    rankIndex = computeRankFromMainMissions(completedMainMissions).rankIndex;
+  } else if (typeof p.rankIndex === 'number' && Number.isFinite(p.rankIndex)) {
+    rankIndex = Math.max(0, Math.min(3, Math.floor(p.rankIndex)));
+  } else if (typeof p.rank === 'string') {
+    const idx = RANKS.indexOf(p.rank as (typeof RANKS)[number]);
+    if (idx >= 0) rankIndex = idx;
+  }
+  const rank = RANKS[Math.min(rankIndex, RANKS.length - 1)];
+
   return {
     playerId: p.playerId.trim(),
     displayName,
@@ -111,6 +135,9 @@ function parseRemotePayload(raw: unknown): RemotePlayerSyncState | null {
     avatarAppearance: sanitizeLoadout(p.avatarAppearance),
     heldItem: typeof p.heldItem === 'string' ? (p.heldItem as CarryItemId) : null,
     ridingVehicle: typeof p.ridingVehicle === 'string' ? (p.ridingVehicle as VehicleId) : null,
+    rankIndex,
+    rank,
+    completedMainMissions,
     lastSeenAt: Date.now(),
   };
 }
@@ -120,8 +147,9 @@ function buildAppearanceSignature(
   eq: EquippedLoadout,
   heldItem: CarryItemId | null,
   ridingVehicle: VehicleId | null,
+  rankIndex: number,
 ): string {
-  return `${displayName}|${getAvatarAppearanceSignature(eq)}|${heldItem ?? ''}|${ridingVehicle ?? ''}`;
+  return `${displayName}|${getAvatarAppearanceSignature(eq)}|${heldItem ?? ''}|${ridingVehicle ?? ''}|${rankIndex}`;
 }
 
 export function useMultiplayerWorldSync(params: {
@@ -147,6 +175,7 @@ export function useMultiplayerWorldSync(params: {
     localPlayer.avatarAppearance,
     localPlayer.heldItem,
     localPlayer.ridingVehicle,
+    state.rankIndex,
   );
 
   const channelName = getZoneMultiplayerChannelName(
@@ -160,6 +189,8 @@ export function useMultiplayerWorldSync(params: {
     const st = stateRef.current;
     const lp = getLocalPlayer(st);
     const t = localTransformRef.current;
+    const rankProgress = computeRankFromMainMissions(st.completedMainMissions);
+    const safeRankIdx = rankProgress.rankIndex;
     return {
       playerId: st.localPlayerId,
       displayName: lp.displayName,
@@ -171,6 +202,9 @@ export function useMultiplayerWorldSync(params: {
       avatarAppearance: lp.avatarAppearance,
       heldItem: lp.heldItem,
       ridingVehicle: lp.ridingVehicle,
+      rankIndex: safeRankIdx,
+      rank: RANKS[Math.min(safeRankIdx, RANKS.length - 1)],
+      completedMainMissions: rankProgress.completedMainMissions,
       ts: Date.now(),
     };
   };
@@ -238,6 +272,9 @@ export function useMultiplayerWorldSync(params: {
             avatarAppearance: parsed.avatarAppearance,
             heldItem: parsed.heldItem,
             ridingVehicle: parsed.ridingVehicle,
+            rankIndex: parsed.rankIndex,
+            rank: parsed.rank,
+            completedMainMissions: parsed.completedMainMissions,
             lastSeenAt: Date.now(),
           });
         } else {
@@ -362,6 +399,7 @@ export function useMultiplayerWorldSync(params: {
         lp.avatarAppearance,
         lp.heldItem,
         lp.ridingVehicle,
+        stateRef.current.rankIndex,
       );
 
       const movedEnough =

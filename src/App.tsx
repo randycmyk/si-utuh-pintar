@@ -53,6 +53,7 @@ import {
   RANKS,
   RIVER,
   SHOP_CATALOG,
+  UNTIL_META,
   ScreenState,
   ShopItemId,
   VehicleId,
@@ -1093,8 +1094,16 @@ export default function App() {
     flashAutoSaved();
 
     const nextRankName = RANKS[Math.min(nextProgress.rankIndex, RANKS.length - 1)];
+    const nextUntilMeta = UNTIL_META[Math.min(nextProgress.rankIndex, UNTIL_META.length - 1)];
 
-    if (newestUnlockedRegion) {
+    if (rankedUp) {
+      showToast(
+        newestUnlockedRegion
+          ? `Until berevolusi! Kini ${nextUntilMeta.title} (${nextRankName}) · Wilayah Baru: ${newestUnlockedRegion.name}!`
+          : `Until berevolusi! Kini ${nextUntilMeta.title} (${nextRankName})!`,
+        5200,
+      );
+    } else if (newestUnlockedRegion) {
       showToast(
         `Naik Rank ${nextRankName}! Wilayah Baru Terbuka: ${newestUnlockedRegion.name}!`,
         4400,
@@ -1117,7 +1126,7 @@ export default function App() {
     }
 
     const rewardParts = [`+${missionCoins} Mission`];
-    if (perfectCoins > 0) rewardParts.push(`+${perfectCoins} Perfect (Until v3.0+)`);
+    if (perfectCoins > 0) rewardParts.push(`+${perfectCoins} Perfect (Until Guardian+)`);
     if (dailyCoins > 0) rewardParts.push(`+${dailyCoins} Daily Bonus`);
     const rewardSummary = `${rewardParts.join(' · ')} LexBux!`;
 
@@ -1126,7 +1135,7 @@ export default function App() {
       setCelebration({
         emoji: '👑',
         title: '100/100 MISI UTAMA TAMAT!',
-        desc: `Luar biasa, ${playerName}! Kamu telah menamatkan seluruh 100 Misi Utama Bahasa Inggris sebagai PRO ★5 di Sky Innovation Citadel!`,
+        desc: `Luar biasa, ${playerName}! Kamu telah menamatkan seluruh 100 Misi Utama Bahasa Inggris sebagai PRO ★5 bersama ${nextUntilMeta.title}!`,
         reward: rewardSummary,
       });
       VoiceMgr.speak(
@@ -1137,7 +1146,7 @@ export default function App() {
     } else if (dailyJustFinished) {
       setCelebration({
         emoji: '🎉',
-        title: 'DAILY TARGET COMPLETE!',
+        title: rankedUp ? `UNTIL BEREVOLUSI: ${nextUntilMeta.title.toUpperCase()}!` : 'DAILY TARGET COMPLETE!',
         desc: `Awesome job, ${playerName}! You completed 10/10 missions today! Misi Utama: ${nextCompletedMain}/${MAX_MAIN_MISSIONS} (${nextRankName} ★${nextProgress.star}).`,
         reward: rewardSummary,
       });
@@ -1148,19 +1157,23 @@ export default function App() {
       );
     } else {
       setCelebration({
-        emoji: rankedUp ? '🚀' : isPerfect && perfectCoins > 0 ? '🌟' : justFixedBridge ? '🌉' : '🏆',
+        emoji: rankedUp ? '✨' : isPerfect && perfectCoins > 0 ? '🌟' : justFixedBridge ? '🌉' : '🏆',
         title: rankedUp
-          ? `RANK UP: ${nextRankName}!`
+          ? `UNTIL BEREVOLUSI: ${nextUntilMeta.title.toUpperCase()}!`
           : justFixedBridge
             ? 'SIGNAL BRIDGE FIXED!'
             : isPerfect && perfectCoins > 0
               ? 'PERFECT MISSION!'
               : 'MISSION COMPLETE!',
-        desc: `Misi Utama selesai: ${nextCompletedMain}/${MAX_MAIN_MISSIONS} (${nextRankName} ★${nextProgress.star}). Daily Progress: ${nextDailyCount}/10 Missions Today.`,
+        desc: rankedUp
+          ? `Selamat naik ke Rank ${nextRankName}! Until berevolusi menjadi ${nextUntilMeta.title} — ${nextUntilMeta.desc}.`
+          : `Misi Utama selesai: ${nextCompletedMain}/${MAX_MAIN_MISSIONS} (${nextRankName} ★${nextProgress.star}). Daily Progress: ${nextDailyCount}/10 Missions Today.`,
         reward: rewardSummary,
       });
       VoiceMgr.speak(
-        `Mission complete! Amazing work, ${playerName}! You earned ${totalBonusCoins} bonus LexBux!`,
+        rankedUp
+          ? `Rank up! Until has evolved into ${nextUntilMeta.title}! Amazing work, ${playerName}!`
+          : `Mission complete! Amazing work, ${playerName}! You earned ${totalBonusCoins} bonus LexBux!`,
         'en-US',
         { voiceProfile: 'robot' },
       );

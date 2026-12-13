@@ -411,6 +411,15 @@ export const LobbyAvatar3D: React.FC<LobbyAvatar3DProps> = ({
         if (untilRig.orbitRing) {
           untilRig.orbitRing.rotation.y = timeSec * 2.1;
         }
+        if (untilRig.haloRing) {
+          untilRig.haloRing.position.y = 1.88 + Math.sin(timeSec * 3.8) * 0.05;
+          untilRig.haloRing.rotation.z = Math.sin(timeSec * 2.2) * 0.07;
+        }
+        if (untilRig.radarBeacon) {
+          untilRig.radarBeacon.rotation.y = timeSec * 3.2;
+          const pulse = 0.92 + Math.sin(timeSec * 5.2) * 0.14;
+          untilRig.radarBeacon.scale.setScalar(pulse);
+        }
       }
 
       const camElevOffset = showUntilRef.current ? 0.46 : 0.32;
