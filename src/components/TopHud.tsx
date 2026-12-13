@@ -13,11 +13,16 @@ import {
   ShoppingBag,
   Sparkles,
   Target,
+  Users,
   X,
   Zap,
 } from 'lucide-react';
 import { getRegionById } from '../data/regions';
 import { CARRY_ITEMS, INTERIOR_ROOMS, VEHICLES, WORLD_QUESTS } from '../data/world';
+import {
+  getCompactRoomLabel,
+  type SupabaseConnectionStatus,
+} from '../lib/supabaseClient';
 import { PersistedGameState, RANKS, UNTIL_META } from '../types/game';
 import { AudioMgr } from '../utils/audio';
 import { computeActiveBuffs } from '../utils/buffs';
@@ -28,6 +33,8 @@ const MISSION_AUTO_HIDE_MS = 4000;
 interface TopHudProps {
   state: PersistedGameState;
   minimapRef: React.RefObject<HTMLCanvasElement | null>;
+  onlinePlayerCount: number;
+  multiplayerStatus: SupabaseConnectionStatus;
   onOpenWorldMap: () => void;
   onOpenShop: () => void;
   onOpenWorldQuests: () => void;
@@ -39,6 +46,8 @@ interface TopHudProps {
 export const TopHud: React.FC<TopHudProps> = ({
   state,
   minimapRef,
+  onlinePlayerCount,
+  multiplayerStatus,
   onOpenWorldMap,
   onOpenShop,
   onOpenWorldQuests,
@@ -392,11 +401,48 @@ export const TopHud: React.FC<TopHudProps> = ({
         )}
       </aside>
 
-      {/* Minimap (Top Right) */}
-      <div className="pointer-events-none absolute top-[72px] right-3 z-15 overflow-hidden rounded-xl border border-slate-600/80 bg-slate-900/90 shadow-lg sm:top-16 sm:right-5">
-        <canvas ref={minimapRef} width={96} height={96} className="block h-24 w-24" />
-        <div className="bg-slate-950/85 px-1 py-0.5 text-center text-[8.5px] font-extrabold tracking-wider text-slate-200">
-          {zoneBanner}
+      {/* Top-Right Stack: Glowing Multiplayer Online Pill + Minimap */}
+      <div className="pointer-events-none absolute top-[72px] right-3 z-20 flex flex-col items-end gap-1.5 sm:top-16 sm:right-5">
+        {state.multiplayer.mode === 'multiplayer' && (
+          <div
+            aria-live="polite"
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-extrabold whitespace-nowrap shadow-lg sm:text-xs ${
+              multiplayerStatus === 'error'
+                ? 'border-rose-400/80 bg-rose-950/92 text-rose-100 shadow-[0_0_16px_rgba(244,63,94,0.38)]'
+                : multiplayerStatus === 'connecting'
+                  ? 'border-amber-300/80 bg-amber-950/92 text-amber-100 shadow-[0_0_16px_rgba(245,158,11,0.35)]'
+                  : 'border-emerald-300/85 bg-emerald-950/92 text-emerald-100 shadow-[0_0_18px_rgba(16,185,129,0.48)]'
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${
+                multiplayerStatus === 'error'
+                  ? 'bg-rose-400 shadow-[0_0_8px_#fb7185]'
+                  : multiplayerStatus === 'connecting'
+                    ? 'bg-amber-400 shadow-[0_0_8px_#fbbf24]'
+                    : 'bg-emerald-400 shadow-[0_0_10px_#34d399]'
+              }`}
+            />
+            <Users className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+            <span>
+              Online:{' '}
+              <strong className="font-[var(--font-mono)] text-white tabular-nums">
+                {onlinePlayerCount} Pemain
+              </strong>{' '}
+              <span className="text-emerald-200/95">
+                ({getCompactRoomLabel(state.multiplayer)})
+              </span>
+            </span>
+          </div>
+        )}
+
+        {/* Minimap */}
+        <div className="overflow-hidden rounded-xl border border-slate-600/80 bg-slate-900/90 shadow-lg">
+          <canvas ref={minimapRef} width={96} height={96} className="block h-24 w-24" />
+          <div className="bg-slate-950/85 px-1 py-0.5 text-center text-[8.5px] font-extrabold tracking-wider text-slate-200">
+            {zoneBanner}
+          </div>
         </div>
       </div>
     </>

@@ -63,6 +63,10 @@ import {
   OutsideWorldRefs,
   WORLD_SCALE,
 } from '../three/worldBuilder';
+import type {
+  LocalWorldTransformSample,
+  RemotePlayerSyncState,
+} from '../hooks/useMultiplayerWorldSync';
 import {
   AnimalEntity,
   BRIDGE,
@@ -72,6 +76,7 @@ import {
   InteractTarget,
   NPCEntity,
   PersistedGameState,
+  PlayerId,
   RIVER,
   TREES,
   VehicleId,
@@ -348,6 +353,8 @@ interface WorldViewportProps {
   dialogOpen: boolean;
   minimapRef: React.RefObject<HTMLCanvasElement | null>;
   untilBubble: UntilSpeechBubbleData | null;
+  remotePlayersRef: React.MutableRefObject<Map<PlayerId, RemotePlayerSyncState>>;
+  localTransformRef: React.MutableRefObject<LocalWorldTransformSample>;
   onInteract: (target: InteractTarget) => void;
   onTouchUntil: () => void;
   onPositionChange: (x: number, y: number) => void;
@@ -364,6 +371,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       dialogOpen,
       minimapRef,
       untilBubble,
+      remotePlayersRef,
+      localTransformRef,
       onInteract,
       onTouchUntil,
       onPositionChange,
@@ -387,6 +396,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
     const pausedRef = useRef(paused);
     const dialogOpenRef = useRef(dialogOpen);
     const untilBubbleDataRef = useRef<UntilSpeechBubbleData | null>(untilBubble);
+    const remotePlayersMapRef = useRef(remotePlayersRef);
+    const localTransformOutRef = useRef(localTransformRef);
     const onInteractRef = useRef(onInteract);
     const onTouchUntilRef = useRef(onTouchUntil);
     const onPositionChangeRef = useRef(onPositionChange);
@@ -399,6 +410,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
     pausedRef.current = paused;
     dialogOpenRef.current = dialogOpen;
     untilBubbleDataRef.current = untilBubble;
+    remotePlayersMapRef.current = remotePlayersRef;
+    localTransformOutRef.current = localTransformRef;
     onInteractRef.current = onInteract;
     onTouchUntilRef.current = onTouchUntil;
     onPositionChangeRef.current = onPositionChange;
@@ -838,6 +851,46 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       kenzoShadowDisc.rotation.x = -Math.PI / 2;
       kenzoShadowDisc.position.y = 0.04;
       kenzoHolder.add(kenzoShadowDisc);
+
+      // Shared geometry for remote multiplayer players' contact shadows
+      const remoteShadowGeo = new THREE.PlaneGeometry(1.45, 1.45);
+      interface RemotePlayerVisual {
+        holder: THREE.Group;
+        rig: KenzoRig;
+        shadowDisc: THREE.Mesh;
+        vehicleRig: VehicleRig | null;
+        vehicleId: VehicleId | null;
+        appearanceSig: string;
+        currX: number;
+        currY: number;
+        currZ: number;
+        currYaw: number;
+        walkPhase: number;
+      }
+      const remotePlayerRigs = new Map<PlayerId, RemotePlayerVisual>();
+
+      const getShadowScaleForBody = (bodyId: string | null | undefined): number =>
+        bodyId === 'body_mini'
+          ? 0.78
+          : bodyId === 'body_slim'
+            ? 0.88
+            : bodyId === 'body_chubby'
+              ? 1.24
+              : bodyId === 'body_giant'
+                ? 1.3
+                : 1.0;
+
+      const removeRemoteVisual = (pid: PlayerId) => {
+        const visual = remotePlayerRigs.get(pid);
+        if (!visual) return;
+        scene.remove(visual.holder);
+        visual.holder.remove(visual.shadowDisc);
+        disposeObject3D(visual.rig.root);
+        if (visual.vehicleRig) {
+          disposeObject3D(visual.vehicleRig.root);
+        }
+        remotePlayerRigs.delete(pid);
+      };
 
       let kenzoRig: KenzoRig | null = null;
       let kenzoSig = '';
@@ -1678,9 +1731,19 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             ? getWalkableGroundY(playerWorldPos.x, playerWorldPos.z, st.ridingVehicle === 'boat')
             : 0;
         const boatWave = st.ridingVehicle === 'boat' ? Math.sin(timeSec * 3.2) * 0.05 : 0;
-        kenzoHolder.position.set(playerWorldPos.x, playerGroundY + boatWave, playerWorldPos.z);
+        const playerWorldY = playerGroundY + boatWave;
+        kenzoHolder.position.set(playerWorldPos.x, playerWorldY, playerWorldPos.z);
         kenzoHolder.rotation.y = player.yaw;
         kenzoShadowDisc.visible = st.ridingVehicle !== 'boat';
+
+        // Publish local player's live 3D transform to Multiplayer Realtime broadcaster (zero allocations)
+        const localSample = localTransformOutRef.current.current;
+        localSample.x = playerWorldPos.x;
+        localSample.y = playerWorldY;
+        localSample.z = playerWorldPos.z;
+        localSample.rotationY = player.yaw;
+        localSample.isMoving = isPlayerMoving;
+        localSample.ready = true;
 
         if (kenzoRig) {
           const swing = isPlayerMoving ? Math.sin(player.walkPhase) * 0.65 : 0;
@@ -1759,6 +1822,180 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               oar.rotation.y = Math.sin(timeSec * 6) * 0.42 * side;
             });
           }
+        }
+
+        // ==================== SYNC & INTERPOLATE REMOTE MULTIPLAYER AVATARS ====================
+        const activeRemoteMap = remotePlayersMapRef.current.current;
+        if (st.multiplayer.mode !== 'multiplayer' || activeRemoteMap.size === 0) {
+          if (remotePlayerRigs.size > 0) {
+            Array.from(remotePlayerRigs.keys()).forEach(removeRemoteVisual);
+          }
+        } else {
+          // Prune players who left the channel (Presence leave)
+          remotePlayerRigs.forEach((_vis, pid) => {
+            if (!activeRemoteMap.has(pid) || pid === st.localPlayerId) {
+              removeRemoteVisual(pid);
+            }
+          });
+
+          const posLerpAlpha = 1 - Math.exp(-12 * dt);
+          const rotLerpAlpha = 1 - Math.exp(-14 * dt);
+
+          activeRemoteMap.forEach((remote, pid) => {
+            if (pid === st.localPlayerId) return;
+            const eq = remote.avatarAppearance;
+            const sig = `${remote.displayName}|${eq.face ?? ''}|${eq.body ?? ''}|${eq.hair ?? ''}|${eq.hat ?? ''}|${eq.outfit ?? ''}|${eq.pants ?? ''}|${eq.shoes ?? ''}|${eq.accessory ?? ''}|${eq.backVfx ?? ''}|${eq.auraVfx ?? ''}|${remote.heldItem ?? ''}`;
+
+            let visual = remotePlayerRigs.get(pid);
+            if (!visual) {
+              const holder = new THREE.Group();
+              const shadowDisc = new THREE.Mesh(remoteShadowGeo, shadowDiscMat);
+              shadowDisc.rotation.x = -Math.PI / 2;
+              shadowDisc.position.y = 0.04;
+              const sScale = getShadowScaleForBody(eq.body);
+              shadowDisc.scale.set(sScale, sScale, 1);
+              holder.add(shadowDisc);
+
+              const rig = createKenzoModel(
+                eq,
+                remote.heldItem,
+                maxAnisotropy,
+                true,
+                remote.displayName,
+              );
+              holder.add(rig.root);
+
+              let vehicleRig: VehicleRig | null = null;
+              if (remote.ridingVehicle && st.currentZone === 'outside') {
+                vehicleRig = createVehicleModel(remote.ridingVehicle, false);
+                holder.add(vehicleRig.root);
+              }
+
+              holder.position.set(remote.x, remote.y, remote.z);
+              holder.rotation.y = remote.rotationY;
+              scene.add(holder);
+
+              visual = {
+                holder,
+                rig,
+                shadowDisc,
+                vehicleRig,
+                vehicleId: remote.ridingVehicle && st.currentZone === 'outside' ? remote.ridingVehicle : null,
+                appearanceSig: sig,
+                currX: remote.x,
+                currY: remote.y,
+                currZ: remote.z,
+                currYaw: remote.rotationY,
+                walkPhase: 0,
+              };
+              remotePlayerRigs.set(pid, visual);
+            } else {
+              // Rebuild 3D avatar cleanly if remote player customized appearance, name, or held item
+              if (visual.appearanceSig !== sig) {
+                visual.holder.remove(visual.rig.root);
+                disposeObject3D(visual.rig.root);
+                visual.rig = createKenzoModel(
+                  eq,
+                  remote.heldItem,
+                  maxAnisotropy,
+                  true,
+                  remote.displayName,
+                );
+                visual.holder.add(visual.rig.root);
+                const sScale = getShadowScaleForBody(eq.body);
+                visual.shadowDisc.scale.set(sScale, sScale, 1);
+                visual.appearanceSig = sig;
+              }
+
+              const desiredVehicle =
+                remote.ridingVehicle && st.currentZone === 'outside' ? remote.ridingVehicle : null;
+              if (visual.vehicleId !== desiredVehicle) {
+                if (visual.vehicleRig) {
+                  visual.holder.remove(visual.vehicleRig.root);
+                  disposeObject3D(visual.vehicleRig.root);
+                  visual.vehicleRig = null;
+                }
+                visual.vehicleId = desiredVehicle;
+                if (desiredVehicle) {
+                  visual.vehicleRig = createVehicleModel(desiredVehicle, false);
+                  visual.holder.add(visual.vehicleRig.root);
+                }
+              }
+
+              // Smooth position & yaw interpolation (snap cleanly on large teleports)
+              const distSq =
+                (remote.x - visual.currX) * (remote.x - visual.currX) +
+                (remote.z - visual.currZ) * (remote.z - visual.currZ);
+              if (distSq > 324) {
+                visual.currX = remote.x;
+                visual.currY = remote.y;
+                visual.currZ = remote.z;
+                visual.currYaw = remote.rotationY;
+              } else {
+                visual.currX = THREE.MathUtils.lerp(visual.currX, remote.x, posLerpAlpha);
+                visual.currY = THREE.MathUtils.lerp(visual.currY, remote.y, posLerpAlpha);
+                visual.currZ = THREE.MathUtils.lerp(visual.currZ, remote.z, posLerpAlpha);
+                visual.currYaw += shortestAngleDiff(visual.currYaw, remote.rotationY) * rotLerpAlpha;
+              }
+
+              visual.holder.position.set(visual.currX, visual.currY, visual.currZ);
+              visual.holder.rotation.y = visual.currYaw;
+            }
+
+            visual.shadowDisc.visible = visual.vehicleId !== 'boat';
+
+            const residualDist = Math.hypot(remote.x - visual.currX, remote.z - visual.currZ);
+            const remoteMoving = remote.isMoving || residualDist > 0.08;
+            if (remoteMoving) {
+              visual.walkPhase += dt * 11.5;
+            } else {
+              visual.walkPhase = 0;
+            }
+
+            const rSwing = remoteMoving ? Math.sin(visual.walkPhase) * 0.65 : 0;
+            const rBob = remoteMoving ? Math.abs(Math.cos(visual.walkPhase)) * 0.08 : 0;
+
+            if (visual.vehicleId === 'bicycle') {
+              visual.rig.bodyGroup.position.set(0, 0.56, -0.14);
+              visual.rig.leftLegPivot.rotation.x = Math.sin(visual.walkPhase * 1.4) * 0.55 - 0.3;
+              visual.rig.rightLegPivot.rotation.x = -Math.sin(visual.walkPhase * 1.4) * 0.55 - 0.3;
+              visual.rig.leftArmPivot.rotation.x = -0.82;
+              visual.rig.rightArmPivot.rotation.x = -0.82;
+            } else if (visual.vehicleId === 'scooter') {
+              visual.rig.bodyGroup.position.set(0, 0.36, -0.05);
+              visual.rig.leftLegPivot.rotation.x = 0.05;
+              visual.rig.rightLegPivot.rotation.x = -0.08;
+              visual.rig.leftArmPivot.rotation.x = -0.78;
+              visual.rig.rightArmPivot.rotation.x = -0.78;
+            } else if (visual.vehicleId === 'boat') {
+              visual.rig.bodyGroup.position.set(0, 0.16, -0.12);
+              visual.rig.leftLegPivot.rotation.x = -0.95;
+              visual.rig.rightLegPivot.rotation.x = -0.95;
+              const rowSwing = remoteMoving ? Math.sin(timeSec * 6) * 0.35 : 0;
+              visual.rig.leftArmPivot.rotation.x = -0.55 + rowSwing;
+              visual.rig.rightArmPivot.rotation.x = -0.55 + rowSwing;
+            } else {
+              visual.rig.bodyGroup.position.set(0, rBob, 0);
+              visual.rig.leftLegPivot.rotation.x = rSwing;
+              visual.rig.rightLegPivot.rotation.x = -rSwing;
+              visual.rig.leftArmPivot.rotation.x = -rSwing * 0.78;
+              visual.rig.rightArmPivot.rotation.x = remote.heldItem
+                ? -0.62 + rSwing * 0.15
+                : rSwing * 0.78;
+            }
+
+            updateKenzoVfxAnimations(visual.rig, timeSec, dt, remoteMoving);
+
+            if (visual.vehicleRig && remoteMoving) {
+              for (const w of visual.vehicleRig.wheels) {
+                w.rotation.x += dt * 9.5;
+              }
+              visual.vehicleRig.oars.forEach((oar, idx) => {
+                const side = idx === 0 ? -1 : 1;
+                oar.rotation.y = Math.sin(timeSec * 6) * 0.42 * side;
+              });
+            }
+          });
         }
 
         // Until 3D Position, Floating Animation & Direct Touch 360° Jump-Spin + Tail Wag Reaction
@@ -2288,9 +2525,13 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       return () => {
         disposed = true;
         raycastUntilFnRef.current = null;
+        localTransformOutRef.current.current.ready = false;
         window.removeEventListener('resize', resize);
         if (animId) cancelAnimationFrame(animId);
         if (timerId !== null) window.clearTimeout(timerId);
+
+        Array.from(remotePlayerRigs.keys()).forEach(removeRemoteVisual);
+        remoteShadowGeo.dispose();
 
         particles3D.forEach((p) => {
           scene.remove(p.mesh);
@@ -2631,7 +2872,13 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
 
         {/* Compact 3D Camera Quick-Zoom (+ / - / Reset) Controls (Right edge below Minimap) */}
         {!dialogOpen && (
-          <div className="absolute top-[200px] right-3 z-20 flex flex-col gap-1.5 sm:top-[192px] sm:right-5">
+          <div
+            className={`absolute right-3 z-20 flex flex-col gap-1.5 sm:right-5 ${
+              state.multiplayer.mode === 'multiplayer'
+                ? 'top-[234px] sm:top-[226px]'
+                : 'top-[200px] sm:top-[192px]'
+            }`}
+          >
             <button
               type="button"
               onClick={() => adjustZoom(-3.0)}

@@ -40,9 +40,14 @@ import {
   WORLD_QUESTS,
 } from './data/world';
 import {
+  type LocalWorldTransformSample,
+  useMultiplayerWorldSync,
+} from './hooks/useMultiplayerWorldSync';
+import {
   CelebrationData,
   InteractTarget,
   LearningCardData,
+  MultiplayerConfig,
   PersistedGameState,
   RANKS,
   RIVER,
@@ -69,6 +74,8 @@ import {
   recordPlayerHomeVisit,
   releaseHeldItemForPlayer,
   resetSavedState,
+  sanitizeMultiplayerConfig,
+  savePlayerIdentity,
   saveState,
   withUpdatedPlayer,
 } from './utils/storage';
@@ -105,6 +112,25 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null);
   const [untilBubble, setUntilBubble] = useState<UntilSpeechBubbleData | null>(null);
   const untilBubbleTimerRef = useRef<number | null>(null);
+
+  // Realtime Multiplayer transform bridge & Supabase Channel sync (active only when playing in Multiplayer mode)
+  const localTransformRef = useRef<LocalWorldTransformSample>({
+    x: 0,
+    y: 0,
+    z: 0,
+    rotationY: 0,
+    isMoving: false,
+    ready: false,
+  });
+  const {
+    remotePlayersRef,
+    onlineCount: onlinePlayerCount,
+    connectionStatus: multiplayerStatus,
+  } = useMultiplayerWorldSync({
+    enabled: screen === 'PLAYING' && gameState.multiplayer.mode === 'multiplayer',
+    state: gameState,
+    localTransformRef,
+  });
   const lastUntilReactionKeyRef = useRef<string | undefined>(undefined);
   const [autoSavedVisible, setAutoSavedVisible] = useState(false);
   const autoSaveTimerRef = useRef<number | null>(null);
@@ -208,11 +234,25 @@ export default function App() {
       isFirstMountRef.current = false;
       return;
     }
-    const saved = saveState(gameState);
-    if (saved) {
-      setHasSavedData(true);
+    const localP = getLocalPlayer(gameState);
+    savePlayerIdentity({
+      playerId: gameState.localPlayerId,
+      displayName: localP.displayName,
+      multiplayer: gameState.multiplayer,
+    });
+    const shouldPersistFullSave =
+      screenRef.current === 'PLAYING' ||
+      hasSavedData ||
+      gameState.completedMainMissions > 0 ||
+      gameState.coins > 0 ||
+      gameState.ownedItems.length > 4;
+    if (shouldPersistFullSave) {
+      const saved = saveState(gameState);
+      if (saved) {
+        setHasSavedData(true);
+      }
     }
-  }, [gameState]);
+  }, [gameState, hasSavedData]);
 
   // Always revalidate Rank, Stars, and Unlocked Regions from completedMainMissions on Main Lobby
   useEffect(() => {
@@ -383,15 +423,28 @@ export default function App() {
   }, [showToast]);
 
   const handleChangeDisplayName = useCallback(
-    (nextName: string) => {
+    (nextName: string, silent = false) => {
       const clean = nextName.trim().slice(0, 20);
       if (!clean) return;
       setGameState((prev) => withUpdatedPlayer(prev, prev.localPlayerId, { displayName: clean }));
-      flashAutoSaved();
-      showToast(`Nama avatar diperbarui menjadi "${clean}"!`, 2400);
+      if (!silent) {
+        flashAutoSaved();
+        showToast(`Nama avatar diperbarui menjadi "${clean}"!`, 2400);
+      }
     },
     [flashAutoSaved, showToast],
   );
+
+  const handleUpdateMultiplayer = useCallback((patch: Partial<MultiplayerConfig>) => {
+    AudioMgr.playSFX('click');
+    setGameState((prev) => ({
+      ...prev,
+      multiplayer: sanitizeMultiplayerConfig({
+        ...prev.multiplayer,
+        ...patch,
+      }),
+    }));
+  }, []);
 
   const handleCompleteNpcExchange = useCallback((): number => {
     const curr = gameStateRef.current;
@@ -589,13 +642,30 @@ export default function App() {
     [showToast],
   );
 
-  const handleContinueAdventure = () => {
-    const fresh = loadState();
-    launchAdventure(fresh, hasSavedData);
+  const handleContinueAdventure = (committedName?: string) => {
+    const current = gameStateRef.current;
+    const cleanName = committedName?.trim().slice(0, 20);
+    const readyState = cleanName
+      ? withUpdatedPlayer(current, current.localPlayerId, { displayName: cleanName })
+      : current;
+    const lp = getLocalPlayer(readyState);
+    savePlayerIdentity({
+      playerId: readyState.localPlayerId,
+      displayName: lp.displayName,
+      multiplayer: readyState.multiplayer,
+    });
+    launchAdventure(readyState, hasSavedData);
   };
 
   const handleConfirmNewGame = () => {
     AudioMgr.playSFX('click');
+    const prev = gameStateRef.current;
+    const prevPlayer = getLocalPlayer(prev);
+    savePlayerIdentity({
+      playerId: prev.localPlayerId,
+      displayName: prevPlayer.displayName,
+      multiplayer: prev.multiplayer,
+    });
     const fresh = resetSavedState();
     setActiveMissionIdx(0);
     setHasSavedData(false);
@@ -1311,6 +1381,8 @@ export default function App() {
             AudioMgr.playSFX('click');
             setShopOpen(true);
           }}
+          onChangeDisplayName={handleChangeDisplayName}
+          onUpdateMultiplayer={handleUpdateMultiplayer}
         />
       ) : (
         <section className="relative h-full w-full overflow-hidden">
@@ -1321,6 +1393,8 @@ export default function App() {
             dialogOpen={dialogOpen}
             minimapRef={minimapRef}
             untilBubble={untilBubble}
+            remotePlayersRef={remotePlayersRef}
+            localTransformRef={localTransformRef}
             onInteract={handleInteract}
             onTouchUntil={handleTouchUntil}
             onPositionChange={handlePositionChange}
@@ -1333,6 +1407,8 @@ export default function App() {
             <TopHud
               state={gameState}
               minimapRef={minimapRef}
+              onlinePlayerCount={onlinePlayerCount}
+              multiplayerStatus={multiplayerStatus}
               onOpenWorldMap={() => {
                 AudioMgr.playSFX('click');
                 setWorldMapOpen(true);

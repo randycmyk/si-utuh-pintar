@@ -1,8 +1,41 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Flame, Map as MapIcon, Play, RotateCcw, ShoppingBag, Sparkles } from 'lucide-react';
+import {
+  Flame,
+  KeyRound,
+  Map as MapIcon,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  Server,
+  ShoppingBag,
+  Sparkles,
+  User,
+  Users,
+  Wifi,
+  WifiOff,
+  X,
+} from 'lucide-react';
 import { drawKenzo, drawUntil } from '../canvas/renderers';
-import { PersistedGameState, RANKS, UNTIL_META } from '../types/game';
-import { getInputMode, getInputModeLabel, getLocalPlayer } from '../utils/storage';
+import {
+  getActiveRoomDisplayLabel,
+  normalizePrivateRoomCode,
+  subscribeSupabaseHealth,
+  type SupabaseConnectionStatus,
+} from '../lib/supabaseClient';
+import {
+  MultiplayerConfig,
+  MultiplayerServerId,
+  PersistedGameState,
+  PlayMode,
+  RANKS,
+  UNTIL_META,
+} from '../types/game';
+import {
+  DEFAULT_PLAYER_DISPLAY_NAME,
+  getInputMode,
+  getInputModeLabel,
+  getLocalPlayer,
+} from '../utils/storage';
 import { LobbyAvatar3D } from './LobbyAvatar3D';
 
 const SPLASH_DURATION_MS = 2800;
@@ -15,11 +48,13 @@ let introSplashShownOnce = false;
 interface SplashScreenProps {
   state: PersistedGameState;
   hasSavedData: boolean;
-  onContinue: () => void;
+  onContinue: (committedName?: string) => void;
   onRequestNewGame: () => void;
   onOpenEvolutions: () => void;
   onOpenWorldMap: () => void;
   onOpenShop: () => void;
+  onChangeDisplayName: (name: string, silent?: boolean) => void;
+  onUpdateMultiplayer: (patch: Partial<MultiplayerConfig>) => void;
 }
 
 interface StarParticle {
@@ -61,12 +96,40 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   onOpenEvolutions,
   onOpenWorldMap,
   onOpenShop,
+  onChangeDisplayName,
+  onUpdateMultiplayer,
 }) => {
   const [stage, setStage] = useState<'INTRO' | 'LOBBY'>(() =>
     introSplashShownOnce ? 'LOBBY' : 'INTRO',
   );
   const [introFading, setIntroFading] = useState(false);
   const [progressPct, setProgressPct] = useState(0);
+
+  const localPlayer = getLocalPlayer(state);
+  const [nameDraft, setNameDraft] = useState<string>(localPlayer.displayName);
+  const [supabaseStatus, setSupabaseStatus] = useState<SupabaseConnectionStatus>('idle');
+  const [supabaseErrorDetail, setSupabaseErrorDetail] = useState<string | null>(null);
+  const [reconnectNonce, setReconnectNonce] = useState(0);
+
+  useEffect(() => {
+    setNameDraft(localPlayer.displayName);
+  }, [localPlayer.displayName]);
+
+  // Verify live Supabase Realtime connection whenever Multiplayer mode is active in the Lobby
+  useEffect(() => {
+    if (stage !== 'LOBBY' || state.multiplayer.mode !== 'multiplayer') {
+      setSupabaseStatus('idle');
+      setSupabaseErrorDetail(null);
+      return;
+    }
+
+    const unsubscribe = subscribeSupabaseHealth((status, detail) => {
+      setSupabaseStatus(status);
+      setSupabaseErrorDetail(detail ?? null);
+    });
+
+    return unsubscribe;
+  }, [stage, state.multiplayer.mode, reconnectNonce]);
 
   const skyCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const introCharCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -244,6 +307,50 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   const untilInfo = UNTIL_META[Math.min(state.rankIndex, UNTIL_META.length - 1)];
   const inputMode = getInputModeLabel(getInputMode(state.rankIndex, state.star));
   const dailyPct = Math.min(100, (state.dailyCount / 10) * 100);
+  const isMultiplayer = state.multiplayer.mode === 'multiplayer';
+  const activeRoomLabel = getActiveRoomDisplayLabel(state.multiplayer);
+  const hasPrivateRoomCode = normalizePrivateRoomCode(state.multiplayer.privateRoomCode).length > 0;
+
+  const handleNameInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value.slice(0, 20);
+    setNameDraft(raw);
+    const trimmed = raw.trim();
+    if (trimmed.length > 0) {
+      onChangeDisplayName(trimmed, true);
+    }
+  };
+
+  const handleNameInputBlur = () => {
+    const trimmed = nameDraft.trim().slice(0, 20);
+    if (!trimmed) {
+      setNameDraft(DEFAULT_PLAYER_DISPLAY_NAME);
+      onChangeDisplayName(DEFAULT_PLAYER_DISPLAY_NAME, true);
+    } else if (trimmed !== nameDraft) {
+      setNameDraft(trimmed);
+      onChangeDisplayName(trimmed, true);
+    }
+  };
+
+  const handleSelectMode = (mode: PlayMode) => {
+    if (state.multiplayer.mode === mode) return;
+    onUpdateMultiplayer({ mode });
+  };
+
+  const handleSelectServer = (serverId: MultiplayerServerId) => {
+    onUpdateMultiplayer({ serverId, privateRoomCode: '' });
+  };
+
+  const handlePrivateRoomChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const normalized = normalizePrivateRoomCode(e.target.value);
+    onUpdateMultiplayer({ privateRoomCode: normalized });
+  };
+
+  const handlePlayClick = () => {
+    const finalName = nameDraft.trim().slice(0, 20) || DEFAULT_PLAYER_DISPLAY_NAME;
+    setNameDraft(finalName);
+    onChangeDisplayName(finalName, true);
+    onContinue(finalName);
+  };
 
   // ==================== RENDER STAGE 1: ANIMATED SPLASH SCREEN (100dvh, NO MENU BUTTONS) ====================
   if (stage === 'INTRO') {
@@ -324,12 +431,12 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
     );
   }
 
-  // ==================== RENDER STAGE 2: FIT-TO-SCREEN CHARACTER LOBBY (100dvh, NO MOBILE SCROLL) ====================
+  // ==================== RENDER STAGE 2: MAIN LOBBY (IDENTITY, MODE/SERVER & 3D PREVIEW) ====================
   return (
-    <div className="animate-lobby-reveal relative flex h-[100dvh] w-full flex-col overflow-hidden bg-[radial-gradient(ellipse_at_top,#1e3a8a_0%,#0f172a_56%,#020617_100%)] px-4 py-3 sm:px-6 sm:py-5 lg:justify-center lg:px-10">
-      <div className="mx-auto flex h-full w-full max-w-md flex-col justify-between gap-2.5 lg:grid lg:h-auto lg:max-w-5xl lg:grid-cols-12 lg:items-center lg:gap-x-10 lg:gap-y-4">
+    <div className="animate-lobby-reveal relative flex h-[100dvh] w-full flex-col overflow-y-auto bg-[radial-gradient(ellipse_at_top,#1e3a8a_0%,#0f172a_56%,#020617_100%)] px-4 py-3 sm:px-6 sm:py-5 lg:justify-center lg:overflow-hidden lg:px-10">
+      <div className="mx-auto flex w-full max-w-md flex-col gap-3 pb-4 lg:grid lg:h-auto lg:max-w-5xl lg:grid-cols-12 lg:items-center lg:gap-x-10 lg:gap-y-4 lg:pb-0">
         {/* TOP HEADER (Mobile: compact top bar; Desktop: top-left of 2-column grid) */}
-        <header className="flex shrink-0 flex-col items-center text-center lg:col-span-6 lg:col-start-1 lg:row-start-1 lg:items-start lg:text-left">
+        <header className="order-1 flex shrink-0 flex-col items-center text-center lg:order-none lg:col-span-6 lg:col-start-1 lg:row-start-1 lg:items-start lg:text-left">
           <h1
             className="font-[var(--font-display)] text-2xl leading-tight font-bold tracking-tight text-white sm:text-3xl lg:text-5xl"
             style={{ textShadow: '0 3px 0 #1d4ed8, 0 8px 20px rgba(0,0,0,0.45)' }}
@@ -343,19 +450,19 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           </div>
         </header>
 
-        {/* MIDDLE SECTION: Single Live 3D Character Preview Card (Local Player w/ Active Shop Avatar + Until Evolution) */}
+        {/* LEFT / BOTTOM ON MOBILE: Live 3D Character Preview Card (Local Player w/ Active Shop Avatar + Until Evolution) */}
         <section
-          aria-label={`Pratinjau Karakter 3D ${getLocalPlayer(state).displayName} dan Until`}
-          className="flex min-h-0 flex-1 flex-col justify-center lg:col-span-6 lg:col-start-1 lg:row-start-2 lg:flex-none"
+          aria-label={`Pratinjau Karakter 3D ${localPlayer.displayName} dan Until`}
+          className="order-3 flex shrink-0 flex-col justify-center lg:order-none lg:col-span-6 lg:col-start-1 lg:row-start-2"
         >
-          <div className="flex max-h-full w-full flex-col overflow-hidden rounded-2xl border border-sky-300/25 bg-slate-900/75 p-2.5 shadow-2xl sm:p-4">
-            <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl bg-[radial-gradient(ellipse_at_center,rgba(56,189,248,0.14)_0%,rgba(15,23,42,0.55)_72%)]">
+          <div className="flex w-full flex-col overflow-hidden rounded-2xl border border-sky-300/25 bg-slate-900/75 p-2.5 shadow-2xl sm:p-4">
+            <div className="relative flex items-center justify-center overflow-hidden rounded-xl bg-[radial-gradient(ellipse_at_center,rgba(56,189,248,0.14)_0%,rgba(15,23,42,0.55)_72%)]">
               <LobbyAvatar3D
-                loadout={getLocalPlayer(state).avatarAppearance}
+                loadout={localPlayer.avatarAppearance}
                 rankIndex={state.rankIndex}
                 showUntil
                 hideHint
-                className="h-[23dvh] min-h-[124px] max-h-[192px] w-full lg:h-[224px] lg:max-h-[224px]"
+                className="h-[22dvh] min-h-[144px] max-h-[192px] w-full lg:h-[236px] lg:max-h-[236px]"
               />
               <span className="pointer-events-none absolute right-2 bottom-1 text-[10px] font-semibold text-sky-200/75">
                 Geser 360°
@@ -365,7 +472,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
             {/* Compact Character Status Metadata */}
             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 border-t border-slate-800/85 px-1 pt-1.5 text-[11px] font-semibold text-slate-300 sm:text-xs">
               <span>
-                {getLocalPlayer(state).displayName} ·{' '}
+                {localPlayer.displayName} ·{' '}
                 <strong className="text-white">
                   {rankName} ★{state.star}
                 </strong>
@@ -411,13 +518,196 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           </div>
         </section>
 
-        {/* BOTTOM SECTION (Mobile: anchored in natural thumb zone, zero scroll; Desktop: right column) */}
+        {/* RIGHT / PRIMARY ON MOBILE: Player Identity, Play Mode / Server Selector, Daily Target & Start CTA */}
         <section
-          aria-label="Target Harian dan Tombol Mulai"
-          className="flex shrink-0 flex-col gap-2.5 lg:col-span-6 lg:col-start-7 lg:row-start-1 lg:row-span-2 lg:gap-4"
+          aria-label="Identitas Pemain, Pilihan Server, dan Tombol Mulai"
+          className="order-2 flex shrink-0 flex-col gap-2.5 lg:order-none lg:col-span-6 lg:col-start-7 lg:row-start-1 lg:row-span-2 lg:gap-3"
         >
+          {/* Player Identity & Solo / Multiplayer Server Selector Card */}
+          <div className="rounded-2xl border border-sky-400/25 bg-slate-900/90 p-3.5 shadow-xl sm:p-4">
+            {/* Player Name Input + Permanent Unique Player ID */}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label
+                  htmlFor="lobby-player-name"
+                  className="text-xs font-bold tracking-wide text-white"
+                >
+                  Tulis Nama Pemain
+                </label>
+                <span
+                  title="ID unik pemain tersimpan permanen di perangkat ini"
+                  className="font-[var(--font-mono)] text-[10.5px] font-semibold text-slate-400"
+                >
+                  ID: {state.localPlayerId}
+                </span>
+              </div>
+              <div className="relative">
+                <User className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-sky-300" />
+                <input
+                  id="lobby-player-name"
+                  type="text"
+                  value={nameDraft}
+                  onChange={handleNameInputChange}
+                  onBlur={handleNameInputBlur}
+                  maxLength={20}
+                  placeholder="Tulis Nama Pemain (misal: Kenzo)"
+                  autoComplete="nickname"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950/85 py-2 pr-3 pl-9 text-sm font-bold text-white placeholder-slate-500 transition-colors focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/30"
+                />
+              </div>
+            </div>
+
+            {/* Play Mode Buttons: Solo vs Multiplayer Server / Private Room */}
+            <div className="mt-3">
+              <p className="mb-1.5 text-xs font-bold tracking-wide text-slate-300">Mode Bermain</p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => handleSelectMode('solo')}
+                  aria-pressed={!isMultiplayer}
+                  className={`flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-bold transition-all active:scale-[0.98] ${
+                    !isMultiplayer
+                      ? 'border-emerald-400/80 bg-emerald-500/20 text-emerald-100 shadow-[0_0_0_1px_rgba(52,211,153,0.35)]'
+                      : 'border-slate-700/80 bg-slate-950/60 text-slate-300 hover:border-slate-500 hover:text-white'
+                  }`}
+                >
+                  <User className="h-4 w-4 shrink-0" />
+                  <span className="leading-tight">Main Sendiri (Solo)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectMode('multiplayer')}
+                  aria-pressed={isMultiplayer}
+                  className={`flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-bold transition-all active:scale-[0.98] ${
+                    isMultiplayer
+                      ? 'border-sky-400/85 bg-sky-500/22 text-sky-100 shadow-[0_0_0_1px_rgba(56,189,248,0.4)]'
+                      : 'border-slate-700/80 bg-slate-950/60 text-slate-300 hover:border-slate-500 hover:text-white'
+                  }`}
+                >
+                  <Users className="h-4 w-4 shrink-0" />
+                  <span className="flex flex-col leading-tight">
+                    <span>Main Bareng</span>
+                    <span className="text-[10px] font-semibold opacity-80">
+                      Server 1 / Server 2 / Room Privat
+                    </span>
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* Multiplayer Server Selector, Private Room Code & Live Supabase Connection Status */}
+            {isMultiplayer && (
+              <div className="mt-3 space-y-2.5 rounded-xl border border-sky-400/30 bg-slate-950/75 p-3">
+                {/* Supabase Connection Status Indicator */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-bold">
+                    {supabaseStatus === 'connected' ? (
+                      <>
+                        <span className="relative flex h-2.5 w-2.5 shrink-0">
+                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                        </span>
+                        <Wifi className="h-3.5 w-3.5 text-emerald-400" />
+                        <span className="text-emerald-300">Connected to Supabase</span>
+                      </>
+                    ) : supabaseStatus === 'error' ? (
+                      <>
+                        <span className="inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-rose-400" />
+                        <WifiOff className="h-3.5 w-3.5 text-rose-400" />
+                        <span className="text-rose-300">
+                          {supabaseErrorDetail || 'Gagal terhubung ke Supabase'}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="inline-flex h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-amber-400" />
+                        <Wifi className="h-3.5 w-3.5 text-amber-300" />
+                        <span className="text-amber-200">Connecting to Supabase...</span>
+                      </>
+                    )}
+                  </div>
+
+                  {supabaseStatus === 'error' && (
+                    <button
+                      type="button"
+                      onClick={() => setReconnectNonce((n) => n + 1)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-600 bg-slate-800 px-2 py-1 text-[11px] font-bold text-slate-200 hover:bg-slate-700"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      <span>Coba Lagi</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Public Server Selection: Server 1 & Server 2 */}
+                <div className="grid grid-cols-2 gap-2">
+                  {(['server_1', 'server_2'] as const).map((srvId) => {
+                    const isSelected = !hasPrivateRoomCode && state.multiplayer.serverId === srvId;
+                    const label = srvId === 'server_1' ? 'Server 1' : 'Server 2';
+                    return (
+                      <button
+                        key={srvId}
+                        type="button"
+                        onClick={() => handleSelectServer(srvId)}
+                        aria-pressed={isSelected}
+                        className={`flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors ${
+                          isSelected
+                            ? 'border-sky-400 bg-sky-500/25 text-white'
+                            : 'border-slate-700/80 bg-slate-900/80 text-slate-300 hover:border-slate-500 hover:text-white'
+                        }`}
+                      >
+                        <Server className="h-3.5 w-3.5 shrink-0 text-sky-300" />
+                        <span>{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Private Room Code Input (e.g. KELAS4B) */}
+                <div>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="lobby-private-room"
+                      className="text-[11px] font-bold text-slate-300"
+                    >
+                      Kode Room Privat
+                    </label>
+                    <span className="text-[10.5px] font-semibold text-sky-300">
+                      {activeRoomLabel}
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <KeyRound className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-amber-300" />
+                    <input
+                      id="lobby-private-room"
+                      type="text"
+                      value={state.multiplayer.privateRoomCode}
+                      onChange={handlePrivateRoomChange}
+                      maxLength={16}
+                      placeholder="Misal: KELAS4B"
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="w-full rounded-lg border border-slate-700 bg-slate-900/90 py-1.5 pr-8 pl-8 font-[var(--font-mono)] text-xs font-bold tracking-wider text-amber-100 uppercase placeholder-slate-500 transition-colors focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/25"
+                    />
+                    {hasPrivateRoomCode && (
+                      <button
+                        type="button"
+                        onClick={() => onUpdateMultiplayer({ privateRoomCode: '' })}
+                        aria-label="Hapus kode room privat"
+                        className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Compact Daily Target & Day Streak Card */}
-          <div className="rounded-2xl border border-slate-700/75 bg-slate-900/90 px-3.5 py-2.5 shadow-xl sm:p-4">
+          <div className="rounded-2xl border border-slate-700/75 bg-slate-900/90 px-3.5 py-2.5 shadow-xl sm:px-4 sm:py-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-baseline gap-2">
                 <h2 className="text-xs font-bold text-white sm:text-sm">Daily Target</h2>
@@ -434,14 +724,14 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
               </div>
             </div>
 
-            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800 sm:mt-2.5 sm:h-2.5">
+            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-[width] duration-300"
                 style={{ width: `${dailyPct}%` }}
               />
             </div>
 
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-slate-300 sm:text-xs">
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-slate-300 sm:text-xs">
               <span>
                 Mode: <strong className="text-slate-100">{inputMode}</strong>
               </span>
@@ -449,19 +739,21 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
             </div>
           </div>
 
-          {/* Primary Green CTA + Compact Secondary New Game Button */}
+          {/* Primary Green CTA: Mulai Bermain (Play) + Compact Secondary New Game Button */}
           {hasSavedData ? (
             <div className="flex flex-col gap-2">
               <button
                 type="button"
-                onClick={onContinue}
-                className="flex min-h-[54px] w-full cursor-pointer flex-col items-center justify-center rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 px-5 py-2.5 text-slate-950 shadow-[0_4px_0_#047857,0_10px_24px_rgba(16,185,129,0.35)] transition-transform duration-150 hover:brightness-105 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300 sm:py-3.5"
+                onClick={handlePlayClick}
+                className="flex min-h-[56px] w-full cursor-pointer flex-col items-center justify-center rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 px-5 py-2.5 text-slate-950 shadow-[0_4px_0_#047857,0_10px_24px_rgba(16,185,129,0.35)] transition-transform duration-150 hover:brightness-105 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300 sm:py-3"
               >
                 <span className="flex items-center gap-2 font-[var(--font-display)] text-base font-bold tracking-wide sm:text-lg">
                   <Play className="h-4 w-4 fill-slate-950 sm:h-5 sm:w-5" />
-                  <span>CONTINUE ADVENTURE</span>
+                  <span>Mulai Bermain (Play)</span>
                 </span>
                 <span className="mt-0.5 flex flex-wrap items-center justify-center gap-x-1.5 text-[10.5px] font-extrabold text-emerald-950/90 sm:text-[11px]">
+                  <span>{nameDraft.trim() || localPlayer.displayName}</span>
+                  <span aria-hidden="true">·</span>
                   <span>
                     {rankName} ★{state.star}
                   </span>
@@ -470,9 +762,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                     {state.completedMainMissions}/100 Misi
                   </span>
                   <span aria-hidden="true">·</span>
-                  <span className="font-[var(--font-mono)] tabular-nums">
-                    {state.coins} LexBux
-                  </span>
+                  <span>{isMultiplayer ? activeRoomLabel : 'Solo'}</span>
                   {(state.missionInProgress || state.activeLessonIdx > 0) && (
                     <>
                       <span aria-hidden="true">·</span>
@@ -485,7 +775,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
               <button
                 type="button"
                 onClick={onRequestNewGame}
-                className="mx-auto inline-flex min-h-[38px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/80 px-4 py-1.5 text-xs font-bold text-slate-300 transition-colors hover:border-rose-400/70 hover:bg-rose-950/35 hover:text-rose-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400 sm:min-h-[42px]"
+                className="mx-auto inline-flex min-h-[38px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/80 px-4 py-1.5 text-xs font-bold text-slate-300 transition-colors hover:border-rose-400/70 hover:bg-rose-950/35 hover:text-rose-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400 sm:min-h-[40px]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>New Game</span>
@@ -494,11 +784,17 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           ) : (
             <button
               type="button"
-              onClick={onContinue}
-              className="flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 px-6 py-3.5 font-[var(--font-display)] text-base font-bold tracking-wide text-slate-950 shadow-[0_4px_0_#047857,0_10px_24px_rgba(16,185,129,0.35)] transition-transform duration-150 hover:brightness-105 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300 sm:text-lg"
+              onClick={handlePlayClick}
+              className="flex min-h-[56px] w-full cursor-pointer flex-col items-center justify-center rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 px-6 py-3 font-[var(--font-display)] text-base font-bold tracking-wide text-slate-950 shadow-[0_4px_0_#047857,0_10px_24px_rgba(16,185,129,0.35)] transition-transform duration-150 hover:brightness-105 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300 sm:text-lg"
             >
-              <Play className="h-5 w-5 fill-slate-950" />
-              <span>START ADVENTURE</span>
+              <span className="flex items-center gap-2">
+                <Play className="h-5 w-5 fill-slate-950" />
+                <span>Mulai Bermain (Play)</span>
+              </span>
+              <span className="mt-0.5 font-sans text-[11px] font-extrabold text-emerald-950/85">
+                {nameDraft.trim() || localPlayer.displayName} ·{' '}
+                {isMultiplayer ? activeRoomLabel : 'Solo'}
+              </span>
             </button>
           )}
         </section>

@@ -183,12 +183,23 @@ export interface PlayerHomeState {
   lastHomeBonusVisit: number;
 }
 
+export type PlayMode = 'solo' | 'multiplayer';
+
+export type MultiplayerServerId = 'server_1' | 'server_2';
+
+export interface MultiplayerConfig {
+  mode: PlayMode;
+  serverId: MultiplayerServerId;
+  privateRoomCode: string;
+}
+
 export interface PersistedGameState {
   // Generic multiplayer-ready player, home & world-item state
   localPlayerId: PlayerId;
   players: Record<PlayerId, PlayerRecord>;
   playerHomes: Record<PlayerId, PlayerHomeState>;
   worldItems: WorldItemInstance[];
+  multiplayer: MultiplayerConfig;
 
   completedMainMissions: number;
   rankIndex: number;

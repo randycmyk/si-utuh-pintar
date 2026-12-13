@@ -14,7 +14,10 @@ import {
   EquippedLoadout,
   FamilyMemberId,
   InputMode,
+  MultiplayerConfig,
+  MultiplayerServerId,
   PersistedGameState,
+  PlayMode,
   PlayerHomeState,
   PlayerId,
   PlayerRecord,
@@ -31,7 +34,105 @@ export const DEFAULT_PLAYER_DISPLAY_NAME = 'Kenzo';
 export const DEFAULT_PLAYER_X = 960;
 export const DEFAULT_PLAYER_Y = 2160;
 const LEGACY_STORAGE_KEY = 'si_utuh_pintar_v1_state';
+const PLAYER_IDENTITY_KEY = 'si_utuh_pintar_player_identity';
 const VALID_ZONES: ZoneId[] = ['outside', 'house', 'school', 'market'];
+
+export interface StoredPlayerIdentity {
+  playerId: PlayerId;
+  displayName: string;
+  multiplayer: MultiplayerConfig;
+}
+
+export function defaultMultiplayerConfig(): MultiplayerConfig {
+  return {
+    mode: 'solo',
+    serverId: 'server_1',
+    privateRoomCode: '',
+  };
+}
+
+export function sanitizeMultiplayerConfig(raw?: Partial<MultiplayerConfig> | null): MultiplayerConfig {
+  const mode: PlayMode = raw?.mode === 'multiplayer' ? 'multiplayer' : 'solo';
+  const serverId: MultiplayerServerId = raw?.serverId === 'server_2' ? 'server_2' : 'server_1';
+  const privateRoomCode =
+    typeof raw?.privateRoomCode === 'string'
+      ? raw.privateRoomCode
+          .toUpperCase()
+          .replace(/[^A-Z0-9_-]/g, '')
+          .slice(0, 16)
+      : '';
+  return { mode, serverId, privateRoomCode };
+}
+
+function generateUniquePlayerId(): PlayerId {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return `player_${crypto.randomUUID().replace(/-/g, '').slice(0, 10)}`;
+    }
+  } catch {
+    // Fallback below
+  }
+  const rand = Math.random().toString(36).slice(2, 8);
+  const stamp = Date.now().toString(36).slice(-4);
+  return `player_${rand}${stamp}`;
+}
+
+export function loadOrCreatePlayerIdentity(): StoredPlayerIdentity {
+  try {
+    const raw = localStorage.getItem(PLAYER_IDENTITY_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<StoredPlayerIdentity>;
+      const validId =
+        typeof parsed?.playerId === 'string' &&
+        parsed.playerId.trim().length > 0 &&
+        parsed.playerId !== DEFAULT_LOCAL_PLAYER_ID
+          ? parsed.playerId.trim()
+          : generateUniquePlayerId();
+      const displayName =
+        typeof parsed?.displayName === 'string' && parsed.displayName.trim().length > 0
+          ? parsed.displayName.trim().slice(0, 20)
+          : DEFAULT_PLAYER_DISPLAY_NAME;
+      const identity: StoredPlayerIdentity = {
+        playerId: validId,
+        displayName,
+        multiplayer: sanitizeMultiplayerConfig(parsed?.multiplayer),
+      };
+      if (validId !== parsed?.playerId) {
+        localStorage.setItem(PLAYER_IDENTITY_KEY, JSON.stringify(identity));
+      }
+      return identity;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+
+  const created: StoredPlayerIdentity = {
+    playerId: generateUniquePlayerId(),
+    displayName: DEFAULT_PLAYER_DISPLAY_NAME,
+    multiplayer: defaultMultiplayerConfig(),
+  };
+  try {
+    localStorage.setItem(PLAYER_IDENTITY_KEY, JSON.stringify(created));
+  } catch {
+    // Ignore storage write errors
+  }
+  return created;
+}
+
+export function savePlayerIdentity(identity: StoredPlayerIdentity): void {
+  try {
+    localStorage.setItem(
+      PLAYER_IDENTITY_KEY,
+      JSON.stringify({
+        playerId: identity.playerId,
+        displayName: identity.displayName.trim().slice(0, 20) || DEFAULT_PLAYER_DISPLAY_NAME,
+        multiplayer: sanitizeMultiplayerConfig(identity.multiplayer),
+      }),
+    );
+  } catch {
+    // Ignore storage write errors
+  }
+}
 
 export function createDefaultWorldItems(): WorldItemInstance[] {
   return WORLD_ITEM_SPAWNS.map((s) => ({
@@ -308,10 +409,11 @@ export function defaultLoadout(): EquippedLoadout {
 export function defaultState(): PersistedGameState {
   const today = getTodayStr();
   const initialLoadout = defaultLoadout();
-  const localPlayerId = DEFAULT_LOCAL_PLAYER_ID;
+  const identity = loadOrCreatePlayerIdentity();
+  const localPlayerId = identity.playerId;
   const localPlayer: PlayerRecord = {
     playerId: localPlayerId,
-    displayName: DEFAULT_PLAYER_DISPLAY_NAME,
+    displayName: identity.displayName,
     heldItem: null,
     heldWorldItemId: null,
     avatarAppearance: initialLoadout,
@@ -331,6 +433,7 @@ export function defaultState(): PersistedGameState {
       [localPlayerId]: createDefaultPlayerHome(localPlayerId),
     },
     worldItems: createDefaultWorldItems(),
+    multiplayer: identity.multiplayer,
     completedMainMissions: 0,
     rankIndex: 0,
     star: 1,
@@ -639,21 +742,42 @@ export function loadState(): PersistedGameState {
     st.lastPlayedDate = today;
 
     // Normalize & synchronize generic multiplayer-ready localPlayerId, players[playerId], and worldItems
-    const localPlayerId =
+    const identity = loadOrCreatePlayerIdentity();
+    const rawSavedPlayerId =
       typeof parsed?.localPlayerId === 'string' && parsed.localPlayerId.trim().length > 0
         ? parsed.localPlayerId.trim()
-        : DEFAULT_LOCAL_PLAYER_ID;
+        : null;
+
+    // Migrate legacy hardcoded 'player_local_1' to this device's unique persistent playerId
+    const localPlayerId =
+      rawSavedPlayerId && rawSavedPlayerId !== DEFAULT_LOCAL_PLAYER_ID
+        ? rawSavedPlayerId
+        : identity.playerId;
+    const migratedFromLegacyId =
+      rawSavedPlayerId === DEFAULT_LOCAL_PLAYER_ID && localPlayerId !== DEFAULT_LOCAL_PLAYER_ID;
     st.localPlayerId = localPlayerId;
 
-    const rawSavedLocal =
+    const rawPlayersMap =
       parsed?.players && typeof parsed.players === 'object'
-        ? (parsed.players as Record<string, Partial<PlayerRecord>>)[localPlayerId]
-        : undefined;
+        ? (parsed.players as Record<string, Partial<PlayerRecord>>)
+        : {};
+    const rawSavedLocal =
+      rawPlayersMap[localPlayerId] ??
+      (migratedFromLegacyId ? rawPlayersMap[DEFAULT_LOCAL_PLAYER_ID] : undefined);
 
     const displayName =
       typeof rawSavedLocal?.displayName === 'string' && rawSavedLocal.displayName.trim().length > 0
         ? rawSavedLocal.displayName.trim().slice(0, 20)
-        : DEFAULT_PLAYER_DISPLAY_NAME;
+        : identity.displayName || DEFAULT_PLAYER_DISPLAY_NAME;
+
+    st.multiplayer = sanitizeMultiplayerConfig(parsed?.multiplayer ?? identity.multiplayer);
+
+    // Keep permanent player identity key synced with active playerId, displayName, and multiplayer prefs
+    savePlayerIdentity({
+      playerId: localPlayerId,
+      displayName,
+      multiplayer: st.multiplayer,
+    });
 
     const baseWorldItems = createDefaultWorldItems();
     const rawWorldItems = Array.isArray(parsed?.worldItems)
@@ -673,6 +797,9 @@ export function loadState(): PersistedGameState {
       const savedEntry = rawWorldItems.find((w) => w.id === defItem.id);
       let heldBy: PlayerId | null =
         typeof savedEntry?.heldByPlayerId === 'string' ? savedEntry.heldByPlayerId : null;
+      if (migratedFromLegacyId && heldBy === DEFAULT_LOCAL_PLAYER_ID) {
+        heldBy = localPlayerId;
+      }
       // Ensure local player ownership matches localPlayer.heldItem consistently
       if (heldBy === localPlayerId && defItem.itemId !== savedHeldItem) {
         heldBy = null;
@@ -708,8 +835,15 @@ export function loadState(): PersistedGameState {
     }
 
     st.worldItems = hydratedWorldItems;
+    const cleanedPlayers: Record<PlayerId, PlayerRecord> = {};
+    Object.entries(rawPlayersMap).forEach(([pid, rec]) => {
+      if (migratedFromLegacyId && pid === DEFAULT_LOCAL_PLAYER_ID) return;
+      if (rec && typeof rec === 'object') {
+        cleanedPlayers[pid] = rec as PlayerRecord;
+      }
+    });
     st.players = {
-      ...(parsed?.players && typeof parsed.players === 'object' ? parsed.players : {}),
+      ...cleanedPlayers,
       [localPlayerId]: {
         playerId: localPlayerId,
         displayName,
@@ -736,8 +870,9 @@ export function loadState(): PersistedGameState {
     const sanitizedHomes: Record<PlayerId, PlayerHomeState> = {};
     Object.entries(rawHomes).forEach(([pid, h]) => {
       if (!h || typeof h !== 'object') return;
-      sanitizedHomes[pid] = {
-        ownerPlayerId: pid,
+      const targetPid = migratedFromLegacyId && pid === DEFAULT_LOCAL_PLAYER_ID ? localPlayerId : pid;
+      sanitizedHomes[targetPid] = {
+        ownerPlayerId: targetPid,
         homeVisitCount:
           typeof h.homeVisitCount === 'number' && Number.isFinite(h.homeVisitCount) && h.homeVisitCount >= 0
             ? Math.floor(h.homeVisitCount)
@@ -765,7 +900,7 @@ export function loadState(): PersistedGameState {
     st.playerHomes = sanitizedHomes;
 
     const reconciled = reconcileRankProgress(st);
-    if (rankMismatchInStorage) {
+    if (rankMismatchInStorage || migratedFromLegacyId) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(reconciled));
       } catch {
@@ -782,9 +917,16 @@ export function saveState(state: PersistedGameState): boolean {
   try {
     const payload: PersistedGameState = reconcileRankProgress({
       ...state,
+      multiplayer: sanitizeMultiplayerConfig(state.multiplayer),
       lastPlayedDate: getTodayStr(),
     });
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    const localPlayer = getLocalPlayer(payload);
+    savePlayerIdentity({
+      playerId: payload.localPlayerId,
+      displayName: localPlayer.displayName,
+      multiplayer: payload.multiplayer,
+    });
     return true;
   } catch {
     return false;
@@ -795,10 +937,10 @@ export function resetSavedState(): PersistedGameState {
   try {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(LEGACY_STORAGE_KEY);
-    // Wipe any stale si_utuh_pintar keys so New Game starts strictly at pure 0
+    // Wipe any stale si_utuh_pintar progress keys while preserving the permanent unique playerId & profile
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
-      if (k && k.startsWith('si_utuh_pintar')) {
+      if (k && k.startsWith('si_utuh_pintar') && k !== PLAYER_IDENTITY_KEY) {
         localStorage.removeItem(k);
       }
     }
