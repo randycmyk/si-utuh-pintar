@@ -44,6 +44,7 @@ import {
   VEHICLES,
   WORLD_QUESTS,
 } from './data/world';
+import { useDailyPlaytime } from './hooks/useDailyPlaytime';
 import {
   type LocalWorldTransformSample,
   type PlayerChatMessage,
@@ -246,6 +247,22 @@ export default function App() {
     }
   }, []);
 
+  const localPlayerForPlaytime = getLocalPlayer(gameState);
+  const isDailyPlaytimeActive =
+    screen === 'PLAYING' && !pauseOpen && !exitSummaryOpen && !backConfirmOpen;
+
+  const {
+    todayPlaySeconds,
+    todayPlaySecondsRef,
+    playDateRef,
+    dbPlaytimeRecordsRef,
+  } = useDailyPlaytime({
+    isActive: isDailyPlaytimeActive,
+    playerId: gameState.localPlayerId,
+    displayName: localPlayerForPlaytime.displayName,
+    rankIndex: gameState.rankIndex,
+  });
+
   const {
     remotePlayersRef,
     localAssignedPlotIndexRef,
@@ -256,6 +273,7 @@ export default function App() {
     enabled: screen === 'PLAYING' && gameState.multiplayer.mode === 'multiplayer',
     state: gameState,
     localTransformRef,
+    localPlaySecondsRef: todayPlaySecondsRef,
     onPlayerChat: handleIncomingPlayerChat,
   });
   remotePlayersLookupRef.current = remotePlayersRef.current;
@@ -1715,6 +1733,9 @@ export default function App() {
             localAssignedPlotIndexRef={localAssignedPlotIndexRef}
             localTransformRef={localTransformRef}
             activeChatBubblesRef={activeChatBubblesRef}
+            localPlaySecondsRef={todayPlaySecondsRef}
+            playDateRef={playDateRef}
+            dbPlaytimeRecordsRef={dbPlaytimeRecordsRef}
             onInteract={handleInteract}
             onTouchUntil={handleTouchUntil}
             onPositionChange={handlePositionChange}
@@ -1742,6 +1763,7 @@ export default function App() {
               minimapRef={minimapRef}
               onlinePlayerCount={onlinePlayerCount}
               multiplayerStatus={multiplayerStatus}
+              todayPlaySeconds={todayPlaySeconds}
               activeHouseTitle={
                 gameState.currentZone === 'house'
                   ? `${activeHouseView.displayName}'s House · Lv.${activeHouseView.houseProfile.houseLevel}`

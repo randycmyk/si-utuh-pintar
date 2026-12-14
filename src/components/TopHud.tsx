@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Bike,
+  Clock,
   Coins,
   Compass,
   Hand,
@@ -31,6 +32,7 @@ import {
 import { PersistedGameState, RANKS, UNTIL_META } from '../types/game';
 import { AudioMgr } from '../utils/audio';
 import { computeActiveBuffs } from '../utils/buffs';
+import { formatPlayDuration } from '../utils/dailyPlaytime';
 import { getInputMode, getInputModeLabel, getLocalPlayer } from '../utils/storage';
 
 const MISSION_AUTO_HIDE_MS = 4000;
@@ -40,6 +42,7 @@ interface TopHudProps {
   minimapRef: React.RefObject<HTMLCanvasElement | null>;
   onlinePlayerCount: number;
   multiplayerStatus: SupabaseConnectionStatus;
+  todayPlaySeconds: number;
   activeHouseTitle?: string | null;
   onOpenWorldMap: () => void;
   onOpenShop: () => void;
@@ -54,6 +57,7 @@ export const TopHud: React.FC<TopHudProps> = ({
   minimapRef,
   onlinePlayerCount,
   multiplayerStatus,
+  todayPlaySeconds,
   activeHouseTitle,
   onOpenWorldMap,
   onOpenShop,
@@ -214,6 +218,16 @@ export const TopHud: React.FC<TopHudProps> = ({
             <span className="inline-flex items-center gap-1 font-[var(--font-mono)] whitespace-nowrap text-amber-300 tabular-nums">
               <Coins className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
               {state.coins.toLocaleString('en-US')} LexBux
+            </span>
+            <span aria-hidden="true" className="text-slate-600">
+              ·
+            </span>
+            <span
+              title="Today's Active Playtime"
+              className="inline-flex items-center gap-1 font-[var(--font-mono)] whitespace-nowrap text-cyan-300 tabular-nums"
+            >
+              <Clock className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+              {formatPlayDuration(todayPlaySeconds)}
             </span>
           </div>
 

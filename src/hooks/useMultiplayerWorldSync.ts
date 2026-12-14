@@ -30,6 +30,7 @@ import {
   getLocalPlayerHouseProfile,
 } from '../utils/storage';
 import { filterSafeChatText, type ChatVoiceLang } from '../utils/chatFilter';
+import { cacheDailyRosterRecord, getLocalPlayDate } from '../utils/dailyPlaytime';
 import { pickAvailablePlotIndex, TOTAL_HOUSING_PLOTS } from '../three/remoteHouses';
 
 const BROADCAST_INTERVAL_MS = 67; // ~15 updates/second
@@ -62,6 +63,7 @@ export interface RemotePlayerSyncState {
   rank: (typeof RANKS)[number];
   completedMainMissions: number;
   coins: number;
+  todayPlaySeconds: number;
   assignedPlotIndex: number | null;
   houseProfile: HouseProfile;
   lastSeenAt: number;
@@ -83,6 +85,7 @@ interface PlayerRealtimePayload {
   rank?: (typeof RANKS)[number];
   completedMainMissions?: number;
   coins?: number;
+  todayPlaySeconds?: number;
   assignedPlotIndex?: number;
   houseProfile?: HouseProfile;
   ts: number;
@@ -202,6 +205,10 @@ function parseRemotePayload(raw: unknown): RemotePlayerSyncState | null {
 
   const cleanPid = p.playerId.trim();
   const houseProfile = sanitizeHouseProfile(p.houseProfile, cleanPid, rankIndex);
+  const todayPlaySeconds =
+    typeof p.todayPlaySeconds === 'number' && Number.isFinite(p.todayPlaySeconds)
+      ? Math.max(0, Math.floor(p.todayPlaySeconds))
+      : 0;
 
   return {
     playerId: cleanPid,
@@ -219,6 +226,7 @@ function parseRemotePayload(raw: unknown): RemotePlayerSyncState | null {
     rank,
     completedMainMissions,
     coins,
+    todayPlaySeconds,
     assignedPlotIndex,
     houseProfile,
     lastSeenAt: Date.now(),
@@ -284,9 +292,10 @@ export function useMultiplayerWorldSync(params: {
   enabled: boolean;
   state: PersistedGameState;
   localTransformRef: React.MutableRefObject<LocalWorldTransformSample>;
+  localPlaySecondsRef: React.MutableRefObject<number>;
   onPlayerChat?: (message: PlayerChatMessage) => void;
 }) {
-  const { enabled, state, localTransformRef, onPlayerChat } = params;
+  const { enabled, state, localTransformRef, localPlaySecondsRef, onPlayerChat } = params;
 
   const remotePlayersRef = useRef<Map<PlayerId, RemotePlayerSyncState>>(new Map());
   const localAssignedPlotIndexRef = useRef<number>(0);
@@ -347,6 +356,7 @@ export function useMultiplayerWorldSync(params: {
       rank: RANKS[Math.min(safeRankIdx, RANKS.length - 1)],
       completedMainMissions: rankProgress.completedMainMissions,
       coins: st.coins,
+      todayPlaySeconds: Math.max(0, Math.floor(localPlaySecondsRef.current || 0)),
       assignedPlotIndex: localAssignedPlotIndexRef.current,
       houseProfile,
       ts: Date.now(),
@@ -464,6 +474,18 @@ export function useMultiplayerWorldSync(params: {
       return nextPlot;
     };
 
+    const recordRemoteDailyPlaytime = (remote: RemotePlayerSyncState) => {
+      if (remote.todayPlaySeconds <= 0) return;
+      cacheDailyRosterRecord({
+        playerId: remote.playerId,
+        displayName: remote.displayName,
+        rank: remote.rank,
+        rankIndex: remote.rankIndex,
+        playDate: getLocalPlayDate(),
+        totalSeconds: remote.todayPlaySeconds,
+      });
+    };
+
     const hydrateFromPresenceEntries = (entries: unknown[]) => {
       for (const entry of entries) {
         const parsed = parseRemotePayload(entry);
@@ -471,7 +493,7 @@ export function useMultiplayerWorldSync(params: {
         const existing = remotePlayersRef.current.get(parsed.playerId);
         // Preserve fresher broadcast coordinates if we already received a newer movement packet
         if (existing && Date.now() - existing.lastSeenAt < 3500) {
-          remotePlayersRef.current.set(parsed.playerId, {
+          const merged: RemotePlayerSyncState = {
             ...existing,
             displayName: parsed.displayName,
             avatarAppearance: parsed.avatarAppearance,
@@ -481,12 +503,16 @@ export function useMultiplayerWorldSync(params: {
             rank: parsed.rank,
             completedMainMissions: parsed.completedMainMissions,
             coins: parsed.coins,
+            todayPlaySeconds: Math.max(existing.todayPlaySeconds, parsed.todayPlaySeconds),
             assignedPlotIndex: parsed.assignedPlotIndex ?? existing.assignedPlotIndex,
             houseProfile: parsed.houseProfile,
             lastSeenAt: Date.now(),
-          });
+          };
+          remotePlayersRef.current.set(parsed.playerId, merged);
+          recordRemoteDailyPlaytime(merged);
         } else {
           remotePlayersRef.current.set(parsed.playerId, parsed);
+          recordRemoteDailyPlaytime(parsed);
         }
       }
     };
@@ -562,8 +588,15 @@ export function useMultiplayerWorldSync(params: {
       const parsed = parseRemotePayload(payload);
       if (!parsed || parsed.playerId === localPlayerId) return;
 
-      const isNew = !remotePlayersRef.current.has(parsed.playerId);
+      const existing = remotePlayersRef.current.get(parsed.playerId);
+      const isNew = !existing;
+      if (existing && parsed.todayPlaySeconds < existing.todayPlaySeconds) {
+        parsed.todayPlaySeconds = existing.todayPlaySeconds;
+      }
       remotePlayersRef.current.set(parsed.playerId, parsed);
+      if (isNew || Math.floor(parsed.todayPlaySeconds / 15) !== Math.floor((existing?.todayPlaySeconds ?? 0) / 15)) {
+        recordRemoteDailyPlaytime(parsed);
+      }
       if (isNew) {
         refreshOnlineCount();
       }
@@ -606,6 +639,7 @@ export function useMultiplayerWorldSync(params: {
     let lastSentAction: PlayerActionState = 'idle';
     let lastSentSig = '';
     let lastSentAt = 0;
+    let lastPresencePlayBucket = -1;
 
     const broadcastTimer = window.setInterval(() => {
       if (disposed || !isSubscribedRef.current) return;
@@ -648,8 +682,10 @@ export function useMultiplayerWorldSync(params: {
         lastSentSig = currentSig;
         lastSentAt = now;
 
-        if (!trackedRealTransform) {
+        const playBucket = Math.floor((payload.todayPlaySeconds ?? 0) / 15);
+        if (!trackedRealTransform || playBucket !== lastPresencePlayBucket) {
           trackedRealTransform = true;
+          lastPresencePlayBucket = playBucket;
           void channel.track(payload);
         }
 

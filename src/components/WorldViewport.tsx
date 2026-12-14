@@ -96,9 +96,13 @@ import {
 } from '../three/playerActions';
 import {
   buildZoneLeaderboards,
+  buildZonePlaytimeBillboards,
   type LeaderboardEntry,
+  type PlaytimeLeaderboardEntry,
   updateHallOfFameBillboards,
+  updatePlaytimeBillboards,
 } from '../three/leaderboardBillboard';
+import type { DailyPlaytimeRecord } from '../utils/dailyPlaytime';
 import {
   buildVacantHousingPlots,
   createPlayerHouse3D,
@@ -428,6 +432,9 @@ interface WorldViewportProps {
   localAssignedPlotIndexRef: React.MutableRefObject<number>;
   localTransformRef: React.MutableRefObject<LocalWorldTransformSample>;
   activeChatBubblesRef: React.MutableRefObject<Map<PlayerId, ActivePlayerChatBubbleData>>;
+  localPlaySecondsRef: React.MutableRefObject<number>;
+  playDateRef: React.MutableRefObject<string>;
+  dbPlaytimeRecordsRef: React.MutableRefObject<DailyPlaytimeRecord[]>;
   onInteract: (target: InteractTarget) => void;
   onTouchUntil: () => void;
   onPositionChange: (x: number, y: number) => void;
@@ -455,6 +462,9 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       localAssignedPlotIndexRef,
       localTransformRef,
       activeChatBubblesRef,
+      localPlaySecondsRef,
+      playDateRef,
+      dbPlaytimeRecordsRef,
       onInteract,
       onTouchUntil,
       onPositionChange,
@@ -936,6 +946,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       outsideWorld.group.add(vacantPlotsRig.group);
       const hallOfFameRig = buildZoneLeaderboards(maxAnisotropy);
       outsideWorld.group.add(hallOfFameRig.group);
+      const playtimeBillboardsRig = buildZonePlaytimeBillboards(maxAnisotropy);
+      outsideWorld.group.add(playtimeBillboardsRig.group);
       scene.add(outsideWorld.group);
 
       let activeHouseInteriorDef: InteriorRoomDef = getHouseInteriorDef(
@@ -2861,6 +2873,63 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           updateHallOfFameBillboards(
             hallOfFameRig,
             leaderboardEntries,
+            serverOnlineCount,
+            serverTitle,
+            timeSec,
+          );
+
+          // Live-update all 4 Giant 2nd 3D Billboards ("TODAY'S PLAYTIME RECORD")
+          // Merges saved Supabase/offline daily records + live online Presence + local player
+          const playtimeMap = new Map<string, PlaytimeLeaderboardEntry>();
+          const savedTodayRows = dbPlaytimeRecordsRef.current;
+          for (let i = 0; i < savedTodayRows.length; i++) {
+            const row = savedTodayRows[i];
+            if (!row || !row.playerId) continue;
+            playtimeMap.set(row.playerId, {
+              playerId: row.playerId,
+              displayName: row.displayName,
+              rank: row.rank,
+              rankIndex: row.rankIndex,
+              todayPlaySeconds: row.totalSeconds,
+              isOnline: false,
+              isLocal: row.playerId === st.localPlayerId,
+            });
+          }
+          if (st.multiplayer.mode === 'multiplayer' && activeRemoteMap.size > 0) {
+            activeRemoteMap.forEach((remote, pid) => {
+              if (pid === st.localPlayerId) return;
+              const prev = playtimeMap.get(pid);
+              const rIdx = Math.max(0, Math.min(RANKS.length - 1, remote.rankIndex || 0));
+              playtimeMap.set(pid, {
+                playerId: pid,
+                displayName: remote.displayName,
+                rank: RANKS[rIdx] ?? 'NOOB',
+                rankIndex: rIdx,
+                todayPlaySeconds: Math.max(prev?.todayPlaySeconds ?? 0, remote.todayPlaySeconds || 0),
+                isOnline: true,
+                isLocal: false,
+              });
+            });
+          }
+          const prevLocalPlay = playtimeMap.get(st.localPlayerId);
+          const localPlaySecs = Math.max(
+            prevLocalPlay?.todayPlaySeconds ?? 0,
+            Math.floor(localPlaySecondsRef.current || 0),
+          );
+          playtimeMap.set(st.localPlayerId, {
+            playerId: st.localPlayerId,
+            displayName: localPlayer.displayName,
+            rank: RANKS[Math.max(0, Math.min(RANKS.length - 1, st.rankIndex))] ?? 'NOOB',
+            rankIndex: st.rankIndex,
+            todayPlaySeconds: localPlaySecs,
+            isOnline: true,
+            isLocal: true,
+          });
+
+          updatePlaytimeBillboards(
+            playtimeBillboardsRig,
+            Array.from(playtimeMap.values()),
+            playDateRef.current,
             serverOnlineCount,
             serverTitle,
             timeSec,
