@@ -7,6 +7,7 @@ import {
   FamilyNpcDef,
   INTERIOR_ROOMS,
   InteriorFurniture,
+  InteriorRoomDef,
   WEST_PIER,
   WORLD_ITEM_SPAWNS,
 } from '../data/world';
@@ -2111,6 +2112,264 @@ function buildFurniture3D(
     const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.32, 0.1), makeStdMat('#EF4444', 0.4));
     crossH.position.set(0, 0.7, d / 2 + 0.04);
     g.add(counter, crossV, crossH);
+  } else if (f.kind === 'swivel_chair') {
+    const chromeMat = makeStdMat('#CBD5E1', 0.25, 0.8);
+    const cushionMat = makeStdMat('#0284C7', 0.58, 0.08);
+    const darkMat = makeStdMat('#1E293B', 0.48, 0.35);
+    // 5-spoke rolling star base
+    for (let i = 0; i < 5; i++) {
+      const ang = (i / 5) * Math.PI * 2;
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.78), darkMat);
+      spoke.position.set(Math.sin(ang) * 0.34, 0.14, Math.cos(ang) * 0.34);
+      spoke.rotation.y = ang;
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.08, 8), darkMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(Math.sin(ang) * 0.68, 0.08, Math.cos(ang) * 0.68);
+      g.add(spoke, wheel);
+    }
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.62, 10), chromeMat);
+    stem.position.y = 0.45;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.18, 1.05), cushionMat);
+    seat.position.y = 0.8;
+    const backrest = new THREE.Mesh(new THREE.BoxGeometry(1.04, 1.15, 0.18), cushionMat);
+    backrest.position.set(0, 1.44, 0.44);
+    const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.28, 0.2), darkMat);
+    headrest.position.set(0, 2.08, 0.44);
+    for (const sx of [-0.56, 0.56]) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.38, 0.68), darkMat);
+      arm.position.set(sx, 1.08, 0.08);
+      g.add(arm);
+    }
+    g.add(stem, seat, backrest, headrest);
+    labelY = 2.65;
+  } else if (f.kind === 'wall_map') {
+    // Framed World Map canvas texture mounted on wooden gallery legs/frame
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#0284C7';
+    ctx.fillRect(0, 0, 512, 256);
+    // Subtle lat/lon grid lines
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.25)';
+    ctx.lineWidth = 1.5;
+    for (let x = 0; x <= 512; x += 64) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, 256);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= 256; y += 64) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(512, y);
+      ctx.stroke();
+    }
+    // Stylized continents
+    ctx.fillStyle = '#22C55E';
+    const blobs: Array<[number, number, number, number]> = [
+      [115, 92, 62, 42],
+      [148, 178, 36, 46],
+      [272, 82, 74, 38],
+      [276, 152, 44, 52],
+      [388, 102, 70, 44],
+      [424, 188, 40, 26],
+    ];
+    blobs.forEach(([bx, by, rx, ry]) => {
+      ctx.beginPath();
+      ctx.ellipse(bx, by, rx, ry, 0.15, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    // Golden explorer route pins
+    ctx.strokeStyle = '#FACC15';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.moveTo(118, 92);
+    ctx.quadraticCurveTo(205, 50, 278, 95);
+    ctx.quadraticCurveTo(340, 128, 402, 105);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#EF4444';
+    for (const [px, py] of [
+      [118, 92],
+      [278, 95],
+      [402, 105],
+      [424, 186],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(px, py, 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const mapTex = new THREE.CanvasTexture(canvas);
+    mapTex.colorSpace = THREE.SRGBColorSpace;
+    mapTex.anisotropy = maxAnisotropy;
+
+    const frameMat = makeStdMat('#78350F', 0.58, 0.12);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(w, 2.25, 0.24), frameMat);
+    back.position.y = 1.95;
+    const face = new THREE.Mesh(
+      new THREE.PlaneGeometry(w - 0.34, 1.92),
+      new THREE.MeshStandardMaterial({ map: mapTex, roughness: 0.42 }),
+    );
+    face.position.set(0, 1.95, 0.13);
+    for (const sx of [-w * 0.36, w * 0.36]) {
+      const stand = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.0, 0.36), frameMat);
+      stand.position.set(sx, 0.5, 0);
+      g.add(stand);
+    }
+    g.add(back, face);
+    labelY = 3.35;
+  } else if (f.kind === 'display_shelf') {
+    const frameMat = makeStdMat('#0F172A', 0.35, 0.55);
+    const glassMat = makeStdMat('#BAE6FD', 0.12, 0.25, {
+      transparent: true,
+      opacity: 0.42,
+      emissive: '#38BDF8',
+      emissiveIntensity: 0.28,
+    });
+    const ledMat = makeStdMat('#22D3EE', 0.15, 0.2, {
+      emissive: '#06B6D4',
+      emissiveIntensity: 0.95,
+    });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(w, 0.32, d), frameMat);
+    base.position.y = 0.16;
+    const topCap = new THREE.Mesh(new THREE.BoxGeometry(w, 0.24, d), frameMat);
+    topCap.position.y = 2.86;
+    const ledBar = new THREE.Mesh(new THREE.BoxGeometry(w - 0.24, 0.08, 0.14), ledMat);
+    ledBar.position.set(0, 2.7, d * 0.22);
+    g.add(base, topCap, ledBar);
+    for (const sx of [-w / 2 + 0.1, w / 2 - 0.1]) {
+      const postF = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.75, 0.14), frameMat);
+      postF.position.set(sx, 1.48, d / 2 - 0.1);
+      const postB = postF.clone();
+      postB.position.z = -d / 2 + 0.1;
+      g.add(postF, postB);
+    }
+    const backGlass = new THREE.Mesh(new THREE.BoxGeometry(w - 0.16, 2.55, 0.08), glassMat);
+    backGlass.position.set(0, 1.52, -d / 2 + 0.12);
+    g.add(backGlass);
+    const gemCols = ['#38BDF8', '#FACC15', '#A855F7', '#F43F5E', '#34D399'];
+    for (let tier = 0; tier < 3; tier++) {
+      const sy = 0.85 + tier * 0.68;
+      const shelf = new THREE.Mesh(new THREE.BoxGeometry(w - 0.2, 0.07, d - 0.2), glassMat);
+      shelf.position.y = sy;
+      g.add(shelf);
+      for (let i = 0; i < 3; i++) {
+        const cx = -w * 0.3 + i * (w * 0.3);
+        const col = gemCols[(tier * 2 + i) % gemCols.length];
+        const obj =
+          (tier + i) % 2 === 0
+            ? new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.22, 0),
+                makeStdMat(col, 0.18, 0.6, { emissive: col, emissiveIntensity: 0.5 }),
+              )
+            : new THREE.Mesh(
+                new THREE.CylinderGeometry(0.14, 0.2, 0.42, 8),
+                makeStdMat(col, 0.22, 0.72),
+              );
+        obj.position.set(cx, sy + 0.25, 0);
+        g.add(obj);
+      }
+    }
+    labelY = 3.35;
+  } else if (f.kind === 'trophy_cabinet') {
+    const woodMat = makeStdMat('#451A03', 0.42, 0.18);
+    const goldMat = makeStdMat('#FACC15', 0.18, 0.88, {
+      emissive: '#D97706',
+      emissiveIntensity: 0.36,
+    });
+    const velvetMat = makeStdMat('#7F1D1D', 0.85, 0.04);
+    const glassMat = makeStdMat('#FEF9C3', 0.1, 0.2, {
+      transparent: true,
+      opacity: 0.26,
+    });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(w, 0.52, d), woodMat);
+    base.position.y = 0.26;
+    const backPanel = new THREE.Mesh(new THREE.BoxGeometry(w - 0.16, 2.55, 0.14), velvetMat);
+    backPanel.position.set(0, 1.72, -d / 2 + 0.12);
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.28, d + 0.18), goldMat);
+    crown.position.y = 3.08;
+    const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(w - 0.24, 2.45, 0.06), glassMat);
+    frontGlass.position.set(0, 1.72, d / 2 - 0.06);
+    g.add(base, backPanel, crown, frontGlass);
+    for (const sx of [-w / 2 + 0.12, w / 2 - 0.12]) {
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.6, d), woodMat);
+      side.position.set(sx, 1.72, 0);
+      g.add(side);
+    }
+    // Two tiers of gleaming Golden Trophies
+    for (let row = 0; row < 2; row++) {
+      const sy = 1.18 + row * 0.96;
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(w - 0.3, 0.1, d - 0.2), goldMat);
+      plank.position.y = sy;
+      g.add(plank);
+      for (let i = 0; i < 4; i++) {
+        const tx = -w * 0.34 + i * ((w * 0.68) / 3);
+        const ped = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.32), woodMat);
+        ped.position.set(tx, sy + 0.14, 0);
+        const cupStem = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.12, 0.26, 8), goldMat);
+        cupStem.position.set(tx, sy + 0.34, 0);
+        const cupBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.1, 0.34, 10), goldMat);
+        cupBowl.position.set(tx, sy + 0.58, 0);
+        g.add(ped, cupStem, cupBowl);
+      }
+    }
+    labelY = 3.6;
+  } else if (f.kind === 'grand_sofa') {
+    const velvetMat = makeStdMat('#991B1B', 0.78, 0.06);
+    const goldMat = makeStdMat('#FACC15', 0.22, 0.82);
+    const pillowMat = makeStdMat('#FEF3C7', 0.72, 0.04);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(w, 0.24, d), goldMat);
+    base.position.y = 0.14;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(w - 0.16, 0.56, d - 0.14), velvetMat);
+    seat.position.y = 0.54;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(w, 1.05, 0.42), velvetMat);
+    back.position.set(0, 1.28, -d / 2 + 0.22);
+    const backTrim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.12, 0.48), goldMat);
+    backTrim.position.set(0, 1.82, -d / 2 + 0.22);
+    for (const sx of [-w / 2 + 0.28, w / 2 - 0.28]) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.78, d), velvetMat);
+      arm.position.set(sx, 0.85, 0);
+      const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.52, 0.26), pillowMat);
+      pillow.position.set(sx * 0.74, 1.06, -d * 0.12);
+      pillow.rotation.z = sx < 0 ? 0.18 : -0.18;
+      g.add(arm, pillow);
+    }
+    g.add(base, seat, back, backTrim);
+    labelY = 2.45;
+  } else if (f.kind === 'grand_desk') {
+    const marbleMat = makeStdMat('#FFFBEB', 0.22, 0.14);
+    const goldMat = makeStdMat('#FACC15', 0.2, 0.84);
+    const darkMat = makeStdMat('#0F172A', 0.35, 0.5);
+    const screenMat = makeStdMat('#7DD3FC', 0.12, 0.15, {
+      emissive: '#38BDF8',
+      emissiveIntensity: 0.9,
+    });
+    monitorScreenMats.push(screenMat);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.22, d), marbleMat);
+    top.position.y = 1.24;
+    const goldTrim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.1, d + 0.1), goldMat);
+    goldTrim.position.y = 1.12;
+    const pedL = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.1, d - 0.2), marbleMat);
+    pedL.position.set(-w / 2 + 0.52, 0.55, 0);
+    const pedR = pedL.clone();
+    pedR.position.x = w / 2 - 0.52;
+    const frontModesty = new THREE.Mesh(new THREE.BoxGeometry(w - 1.6, 0.95, 0.16), goldMat);
+    frontModesty.position.set(0, 0.58, -d / 2 + 0.22);
+    const monFrame = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.28, 0.12), darkMat);
+    monFrame.position.set(0, 2.08, -d * 0.18);
+    const monScreen = new THREE.Mesh(new THREE.BoxGeometry(2.42, 1.12, 0.15), screenMat);
+    monScreen.position.set(0, 2.08, -d * 0.16);
+    const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 0.72, 8), goldMat);
+    lampStem.position.set(-w / 2 + 0.7, 1.7, -d * 0.15);
+    const lampShade = new THREE.Mesh(
+      new THREE.ConeGeometry(0.32, 0.3, 12),
+      makeStdMat('#FEF08A', 0.2, 0.2, { emissive: '#FACC15', emissiveIntensity: 0.8 }),
+    );
+    lampShade.position.set(-w / 2 + 0.7, 2.1, -d * 0.15);
+    g.add(top, goldTrim, pedL, pedR, frontModesty, monFrame, monScreen, lampStem, lampShade);
+    labelY = 3.25;
   } else {
     const block = new THREE.Mesh(new THREE.BoxGeometry(w, 1.2, d), makeStdMat('#94A3B8', 0.65));
     block.position.y = 0.6;
@@ -2137,15 +2396,27 @@ function buildFurniture3D(
 export function buildInteriorRoom(
   zone: Exclude<ZoneId, 'outside'>,
   maxAnisotropy: number,
+  customRoom?: InteriorRoomDef,
 ): InteriorWorldRefs {
-  const room = INTERIOR_ROOMS[zone];
+  const room = customRoom ?? INTERIOR_ROOMS[zone];
   const group = new THREE.Group();
   const rw = room.width * WORLD_SCALE;
   const rd = room.height * WORLD_SCALE;
   const monitorScreenMats: THREE.MeshStandardMaterial[] = [];
 
-  const tileCols = zone === 'house' ? 16 : 8;
-  const tileRows = zone === 'house' ? 12 : 6;
+  // Support dynamic personalized house footprints (Lv.1 compact -> Lv.4 grand mansion)
+  const hasDynamicHouseBounds = zone === 'house' && Boolean(room.bounds);
+  const bMinX = room.bounds ? (room.bounds.minX - room.width / 2) * WORLD_SCALE : -rw / 2;
+  const bMaxX = room.bounds ? (room.bounds.maxX - room.width / 2) * WORLD_SCALE : rw / 2;
+  const bMinZ = room.bounds ? (room.bounds.minY - room.height / 2) * WORLD_SCALE : -rd / 2;
+  const bMaxZ = room.bounds ? (room.bounds.maxY - room.height / 2) * WORLD_SCALE : rd / 2;
+  const floorW = bMaxX - bMinX;
+  const floorD = bMaxZ - bMinZ;
+  const floorCx = (bMinX + bMaxX) / 2;
+  const floorCz = (bMinZ + bMaxZ) / 2;
+
+  const tileCols = Math.max(6, Math.round(floorW / 2.2));
+  const tileRows = Math.max(6, Math.round(floorD / 2.2));
   const floorTex = createFloorTileTexture(
     maxAnisotropy,
     room.floorPrimary,
@@ -2153,13 +2424,42 @@ export function buildInteriorRoom(
     tileCols,
     tileRows,
   );
+  const floorRough =
+    room.floorStyle === 'golden_marble'
+      ? 0.24
+      : room.floorStyle === 'cyber_tile'
+        ? 0.42
+        : 0.78;
+  const floorMetal =
+    room.floorStyle === 'golden_marble'
+      ? 0.16
+      : room.floorStyle === 'cyber_tile'
+        ? 0.1
+        : 0.02;
   const floor = new THREE.Mesh(
-    new THREE.BoxGeometry(rw, 0.5, rd),
-    new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.78 }),
+    new THREE.BoxGeometry(floorW, 0.5, floorD),
+    new THREE.MeshStandardMaterial({ map: floorTex, roughness: floorRough, metalness: floorMetal }),
   );
-  floor.position.y = -0.25;
+  floor.position.set(floorCx, -0.25, floorCz);
   floor.receiveShadow = true;
   group.add(floor);
+
+  // For Lv.4 PRO Golden-Marble Suite: inlay gleaming golden marble border strip around the floor
+  if (hasDynamicHouseBounds && room.floorStyle === 'golden_marble') {
+    const goldInlayMat = makeStdMat('#FACC15', 0.2, 0.82, {
+      emissive: '#D97706',
+      emissiveIntensity: 0.22,
+    });
+    const inN = new THREE.Mesh(new THREE.BoxGeometry(floorW - 1.2, 0.03, 0.22), goldInlayMat);
+    inN.position.set(floorCx, 0.015, bMinZ + 0.8);
+    const inS = inN.clone();
+    inS.position.z = bMaxZ - 0.8;
+    const inW = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, floorD - 1.2), goldInlayMat);
+    inW.position.set(bMinX + 0.8, 0.015, floorCz);
+    const inE = inW.clone();
+    inE.position.x = bMaxX - 0.8;
+    group.add(inN, inS, inW, inE);
+  }
 
   // Per-room Zone Floor Surfaces (Wooden Front Porch, Concrete Garage Bay with yellow stripes, cozy area rugs)
   if (room.zoneSurfaces && room.zoneSurfaces.length > 0) {
@@ -2811,8 +3111,165 @@ export function buildInteriorRoom(
     return sg;
   };
 
-  if (isHouse) {
-    // 1. NORTH OUTER WALL split into 3 room-specific occludable segments (Bedroom | Studio | Garage)
+  if (isHouse && hasDynamicHouseBounds) {
+    // ==================== DYNAMIC PERSONALIZED PLAYER HOUSE (LV.1 - LV.4) ====================
+    const lvl = room.houseLevel ?? 1;
+    const wallUpperHex = room.wallColor || '#FEF3C7';
+    const wallAccentHex = room.accentColor || '#78350F';
+    const wainscotHex =
+      lvl === 4 ? '#B45309' : lvl === 3 ? '#0F172A' : lvl === 2 ? wallAccentHex : '#78350F';
+    const dynWallH = lvl >= 3 ? 3.25 : 2.95;
+
+    // 1. NORTH BACK WALL with personalized wall plaque & themed wall art
+    const segNorth = buildOuterWallSection(
+      floorCx,
+      bMinZ - 0.28,
+      floorW + 1.0,
+      0.66,
+      dynWallH,
+      wallUpperHex,
+      wainscotHex,
+    );
+
+    const plaqueText = room.wallPlaqueText || `${room.ownerDisplayName ?? 'Player'}'s Room`;
+    const plaqueBg = lvl === 4 ? '#1E1B4B' : lvl === 3 ? '#0F172A' : '#1E293B';
+    const plaqueFg = lvl === 4 ? '#FEF08A' : '#F8FAFC';
+    const plaqueBorder = lvl === 4 ? '#FACC15' : lvl === 3 ? '#22D3EE' : wallAccentHex;
+    const plaqueTex = createSignTexture(plaqueText, plaqueBg, plaqueFg, maxAnisotropy, plaqueBorder);
+    const plaqueW = Math.min(floorW * 0.56, lvl === 4 ? 10.2 : 7.6);
+    const plaqueH = lvl === 4 ? 1.28 : 1.02;
+    const plaqueMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(plaqueW, plaqueH),
+      new THREE.MeshStandardMaterial({ map: plaqueTex, roughness: 0.35 }),
+    );
+    plaqueMesh.position.set(floorCx, dynWallH - 0.72, bMinZ + 0.14);
+    segNorth.add(plaqueMesh);
+
+    // Gilded frame around the Lv.4 PRO "[displayName]'s Private Room" wall plaque
+    if (lvl === 4) {
+      const goldFrameMat = makeStdMat('#FACC15', 0.18, 0.88, {
+        emissive: '#D97706',
+        emissiveIntensity: 0.3,
+      });
+      const plaqueBacking = new THREE.Mesh(
+        new THREE.BoxGeometry(plaqueW + 0.36, plaqueH + 0.32, 0.12),
+        goldFrameMat,
+      );
+      plaqueBacking.position.set(floorCx, dynWallH - 0.72, bMinZ + 0.06);
+      segNorth.add(plaqueBacking);
+    }
+
+    // Add level-appropriate wall decor (never Kenzo-static)
+    if (lvl === 1) {
+      const clock = buildWallClock();
+      clock.position.set(bMinX + 2.4, 2.05, bMinZ + 0.14);
+      const art = buildFramedPainting('floral', 1.9, 1.25, '#78350F');
+      art.position.set(bMaxX - 2.4, 1.92, bMinZ + 0.14);
+      segNorth.add(clock, art);
+    } else if (lvl === 2) {
+      const clock = buildWallClock();
+      clock.position.set(bMinX + 3.0, 2.1, bMinZ + 0.14);
+      const shelf = buildWallShelf(2.6, ['#38BDF8', '#FACC15', '#22C55E', '#F43F5E']);
+      shelf.position.set(bMaxX - 3.2, 1.95, bMinZ + 0.24);
+      segNorth.add(clock, shelf);
+    } else if (lvl === 3) {
+      const neonTrim = new THREE.Mesh(
+        new THREE.BoxGeometry(floorW - 0.4, 0.1, 0.12),
+        makeStdMat('#22D3EE', 0.15, 0.3, { emissive: '#06B6D4', emissiveIntensity: 0.92 }),
+      );
+      neonTrim.position.set(floorCx, dynWallH - 0.08, bMinZ + 0.1);
+      const bpArt = buildFramedPainting('blueprint', 2.4, 1.45, '#0F172A');
+      bpArt.position.set(bMinX + 3.2, 2.05, bMinZ + 0.14);
+      const spArt = buildFramedPainting('space', 2.4, 1.45, '#0F172A');
+      spArt.position.set(bMaxX - 3.2, 2.05, bMinZ + 0.14);
+      segNorth.add(neonTrim, bpArt, spArt);
+    } else {
+      const goldRail = new THREE.Mesh(
+        new THREE.BoxGeometry(floorW - 0.4, 0.14, 0.14),
+        makeStdMat('#FACC15', 0.2, 0.85),
+      );
+      goldRail.position.set(floorCx, dynWallH - 0.08, bMinZ + 0.1);
+      const artL = buildFramedPainting('sunset', 2.8, 1.6, '#B45309');
+      artL.position.set(bMinX + 4.4, 2.12, bMinZ + 0.14);
+      const artR = buildFramedPainting('space', 2.8, 1.6, '#B45309');
+      artR.position.set(bMaxX - 4.4, 2.12, bMinZ + 0.14);
+      segNorth.add(goldRail, artL, artR);
+    }
+    registerFadeSegment(segNorth);
+
+    // 2. WEST OUTER WALL with curtained window
+    const segWest = buildOuterWallSection(
+      bMinX - 0.28,
+      floorCz,
+      0.66,
+      floorD + 0.8,
+      dynWallH,
+      wallUpperHex,
+      wainscotHex,
+    );
+    const westWin = buildWindowWithCurtains(2.6, 1.5, wallAccentHex);
+    westWin.rotation.y = Math.PI / 2;
+    westWin.position.set(bMinX + 0.14, 1.95, floorCz);
+    segWest.add(westWin);
+    registerFadeSegment(segWest);
+
+    // 3. EAST OUTER WALL with curtained window
+    const segEast = buildOuterWallSection(
+      bMaxX + 0.28,
+      floorCz,
+      0.66,
+      floorD + 0.8,
+      dynWallH,
+      wallUpperHex,
+      wainscotHex,
+    );
+    const eastWin = buildWindowWithCurtains(2.6, 1.5, wallAccentHex);
+    eastWin.rotation.y = -Math.PI / 2;
+    eastWin.position.set(bMaxX - 0.14, 1.95, floorCz);
+    segEast.add(eastWin);
+    registerFadeSegment(segEast);
+
+    // 4. INTERIOR PARTITION WALLS (Lv.3 2-section divider & Lv.4 royal gallery dividers)
+    if (room.partitionWalls && room.partitionWalls.length > 0) {
+      room.partitionWalls.forEach((pw) => {
+        const pc = gameToWorld(pw.x + pw.w / 2, pw.y + pw.h / 2, zone);
+        const pw3 = pw.w * WORLD_SCALE;
+        const pd3 = pw.h * WORLD_SCALE;
+        const segPart = buildOuterWallSection(
+          pc.x,
+          pc.z,
+          pw3,
+          pd3,
+          dynWallH - 0.12,
+          pw.wallColor ?? wallUpperHex,
+          pw.capColor ?? wainscotHex,
+        );
+        registerFadeSegment(segPart);
+      });
+    }
+
+    // 5. CEILING PENDANT LAMPS matched to houseLevel
+    if (lvl === 1) {
+      group.add(buildCeilingPendantLamp(680, 600, 'warm'));
+    } else if (lvl === 2) {
+      group.add(
+        buildCeilingPendantLamp(460, 540, 'warm'),
+        buildCeilingPendantLamp(900, 540, 'bedroom'),
+      );
+    } else if (lvl === 3) {
+      group.add(
+        buildCeilingPendantLamp(380, 440, 'studio'),
+        buildCeilingPendantLamp(960, 440, 'studio'),
+      );
+    } else {
+      group.add(
+        buildCeilingPendantLamp(260, 400, 'warm'),
+        buildCeilingPendantLamp(680, 380, 'warm'),
+        buildCeilingPendantLamp(1100, 400, 'warm'),
+      );
+    }
+  } else if (isHouse) {
+    // Legacy fallback if customRoom bounds are absent
     const xSplit1 = (465 - room.width / 2) * WORLD_SCALE;
     const xSplit2 = (945 - room.width / 2) * WORLD_SCALE;
     const northZ = -rd / 2 - 0.24;
@@ -3205,19 +3662,21 @@ export function buildInteriorRoom(
   }
   exitOpenings.sort((a, b) => a.cx - b.cx);
 
-  const garageBoundaryX = isHouse ? (945 - room.width / 2) * WORLD_SCALE : Infinity;
-  let cursorX = -rw / 2;
+  const garageBoundaryX =
+    isHouse && !hasDynamicHouseBounds ? (945 - room.width / 2) * WORLD_SCALE : Infinity;
+  let cursorX = hasDynamicHouseBounds ? bMinX : -rw / 2;
+  const southWallZ = hasDynamicHouseBounds ? bMaxZ + 0.22 : rd / 2 + 0.22;
   const addSouthSegment = (x0: number, x1: number) => {
     const segW = x1 - x0;
     if (segW < 0.25) return;
     const midX = (x0 + x1) / 2;
-    const isGarageSouthWall = isHouse && midX >= garageBoundaryX - 0.2;
+    const isGarageSouthWall = isHouse && !hasDynamicHouseBounds && midX >= garageBoundaryX - 0.2;
 
     if (isGarageSouthWall) {
       // Full-height Garage South wall flanking the Roller Garage Door (occludable via raycast!)
       const gWall = buildOuterWallSection(
         midX,
-        rd / 2 + 0.24,
+        southWallZ + 0.02,
         segW,
         0.64,
         fullWallH,
@@ -3225,25 +3684,33 @@ export function buildInteriorRoom(
         '#475569',
       );
       registerFadeSegment(gWall);
-    } else if (isHouse && x1 > garageBoundaryX && x0 < garageBoundaryX) {
+    } else if (isHouse && !hasDynamicHouseBounds && x1 > garageBoundaryX && x0 < garageBoundaryX) {
       // Split cleanly at the porch-to-garage corner
       addSouthSegment(x0, garageBoundaryX);
       addSouthSegment(garageBoundaryX, x1);
     } else {
-      // Porch railing / low South cutaway for School & Market
+      // Low South cutaway wall so camera sees clearly into the room from the front entrance
       const lowH = 1.02;
       const lowSeg = new THREE.Group();
+      const southBaseColor = hasDynamicHouseBounds ? room.wallColor : isHouse ? '#F8FAFC' : wallPalette.wainscot;
+      const southCapColor = hasDynamicHouseBounds
+        ? room.houseLevel === 4
+          ? '#FACC15'
+          : room.accentColor || '#78350F'
+        : isHouse
+          ? '#78350F'
+          : wallPalette.cap;
       const wall = new THREE.Mesh(
         new THREE.BoxGeometry(segW, lowH, 0.58),
-        isHouse ? makeStdMat('#F8FAFC', 0.55, 0.04) : wainscotMat,
+        makeStdMat(southBaseColor, 0.6, 0.06),
       );
-      wall.position.set(midX, lowH / 2, rd / 2 + 0.22);
+      wall.position.set(midX, lowH / 2, southWallZ);
       wall.receiveShadow = true;
       const cap = new THREE.Mesh(
         new THREE.BoxGeometry(segW + 0.1, 0.14, 0.68),
-        isHouse ? makeStdMat('#78350F', 0.6, 0.06) : southCapMat,
+        makeStdMat(southCapColor, 0.52, room.houseLevel === 4 ? 0.72 : 0.1),
       );
-      cap.position.set(midX, lowH + 0.07, rd / 2 + 0.22);
+      cap.position.set(midX, lowH + 0.07, southWallZ);
       lowSeg.add(wall, cap);
       group.add(lowSeg);
     }
@@ -3252,7 +3719,7 @@ export function buildInteriorRoom(
     addSouthSegment(cursorX, op.cx - op.halfGap);
     cursorX = op.cx + op.halfGap;
   });
-  addSouthSegment(cursorX, rw / 2);
+  addSouthSegment(cursorX, hasDynamicHouseBounds ? bMaxX : rw / 2);
 
   // Render glowing exit pads, Roller Garage Door, & exit signage
   const doorPostMat = makeStdMat('#059669', 0.4, 0.15, { emissive: '#047857', emissiveIntensity: 0.35 });
@@ -3268,14 +3735,14 @@ export function buildInteriorRoom(
     exitMat.position.set(op.cx, 0.05, op.z);
     group.add(exitMat);
 
-    if (op.isGarage && isHouse) {
-      const rollerDoor = buildRollerGarageDoor(op.cx, rd / 2 + 0.22, op.halfGap * 2, fullWallH);
+    if (op.isGarage && isHouse && !hasDynamicHouseBounds) {
+      const rollerDoor = buildRollerGarageDoor(op.cx, southWallZ, op.halfGap * 2, fullWallH);
       registerFadeSegment(rollerDoor);
     } else {
       const postL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.24, 0.44), doorPostMat);
-      postL.position.set(op.cx - op.halfGap, 0.62, rd / 2 + 0.2);
+      postL.position.set(op.cx - op.halfGap, 0.62, southWallZ - 0.02);
       const postR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.24, 0.44), doorPostMat);
-      postR.position.set(op.cx + op.halfGap, 0.62, rd / 2 + 0.2);
+      postR.position.set(op.cx + op.halfGap, 0.62, southWallZ - 0.02);
       group.add(postL, postR);
     }
 

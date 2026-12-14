@@ -23,6 +23,11 @@ import {
   WorldViewport,
   WorldViewportHandle,
 } from './components/WorldViewport';
+import {
+  getHouseInteriorDef,
+  getHouseProfileSignature,
+  sanitizeHouseProfile,
+} from './data/houseProfiles';
 import { MISSION_BANK } from './data/missions';
 import {
   computeRankFromMainMissions,
@@ -52,6 +57,7 @@ import {
 } from './three/chatBubble';
 import type { RankForcefieldGateDef } from './three/tieredWorld';
 import {
+  ActiveHouseView,
   CelebrationData,
   EquippedLoadout,
   InteractTarget,
@@ -80,6 +86,7 @@ import {
   formatPlayerText,
   getLocalPlayer,
   getLocalPlayerHome,
+  getLocalPlayerHouseProfile,
   getTodayStr,
   hasSavedProgress,
   loadState,
@@ -126,13 +133,45 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const [untilBubble, setUntilBubble] = useState<UntilSpeechBubbleData | null>(null);
-  const visitingHouseOwnerRef = useRef<{
-    playerId: string;
-    displayName: string;
-    plotIndex: number;
-    rankIndex: number;
-    isOwnHouse: boolean;
-  } | null>(null);
+  const [activeHouseView, setActiveHouseView] = useState<ActiveHouseView>(() => {
+    const lp = getLocalPlayer(gameState);
+    return {
+      ownerId: gameState.localPlayerId,
+      displayName: lp.displayName,
+      plotIndex: 0,
+      rankIndex: gameState.rankIndex,
+      houseProfile: getLocalPlayerHouseProfile(gameState),
+      isOwnHouse: true,
+    };
+  });
+  const activeHouseViewRef = useRef<ActiveHouseView>(activeHouseView);
+  activeHouseViewRef.current = activeHouseView;
+
+  // Keep activeHouseView synced when local player renames or upgrades house level/profile
+  useEffect(() => {
+    const lp = getLocalPlayer(gameState);
+    const localProfile = getLocalPlayerHouseProfile(gameState);
+    const localSig = getHouseProfileSignature(localProfile);
+    setActiveHouseView((prev) => {
+      if (!prev.isOwnHouse) return prev;
+      if (
+        prev.ownerId === gameState.localPlayerId &&
+        prev.displayName === lp.displayName &&
+        prev.rankIndex === gameState.rankIndex &&
+        getHouseProfileSignature(prev.houseProfile) === localSig
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        ownerId: gameState.localPlayerId,
+        displayName: lp.displayName,
+        rankIndex: gameState.rankIndex,
+        houseProfile: localProfile,
+      };
+    });
+  }, [gameState]);
+
   const untilBubbleTimerRef = useRef<number | null>(null);
 
   // Realtime Multiplayer transform bridge & Supabase Channel sync (active only when playing in Multiplayer mode)
@@ -846,10 +885,10 @@ export default function App() {
 
       if (target.type === 'enter_building') {
         const building = getBuildingById(target.zone);
-        const room = INTERIOR_ROOMS[target.zone];
         const isHouse = target.zone === 'house';
         const isOwnHouse =
           !isHouse || !target.houseOwnerId || target.houseOwnerId === curr.localPlayerId;
+        const houseOwnerId = isHouse && target.houseOwnerId ? target.houseOwnerId : curr.localPlayerId;
         const houseOwnerName =
           isHouse && target.houseOwnerName ? target.houseOwnerName : playerName;
         const housePlotIdx =
@@ -859,12 +898,38 @@ export default function App() {
         const houseRankIdx =
           typeof target.houseRankIndex === 'number' ? target.houseRankIndex : curr.rankIndex;
         const houseRankLabel = RANKS[Math.max(0, Math.min(RANKS.length - 1, houseRankIdx))] ?? 'NOOB';
+
+        const ownerHouseProfile = isHouse
+          ? isOwnHouse
+            ? getLocalPlayerHouseProfile(curr)
+            : sanitizeHouseProfile(
+                target.houseProfile ?? remotePlayersRef.current.get(houseOwnerId)?.houseProfile,
+                houseOwnerId,
+                houseRankIdx,
+              )
+          : getLocalPlayerHouseProfile(curr);
+
+        const room = isHouse
+          ? getHouseInteriorDef(houseOwnerName, ownerHouseProfile)
+          : INTERIOR_ROOMS[target.zone];
+
         const exitOutsideX =
           typeof target.spawnOutsideX === 'number' ? target.spawnOutsideX : building.spawnOutsideX;
         const exitOutsideY =
           typeof target.spawnOutsideY === 'number' ? target.spawnOutsideY : building.spawnOutsideY;
-        const nextHomeVisitCount =
-          isHouse && isOwnHouse ? getLocalPlayerHome(curr).homeVisitCount + 1 : 0;
+
+        if (isHouse) {
+          const nextHouseView: ActiveHouseView = {
+            ownerId: houseOwnerId,
+            displayName: houseOwnerName,
+            plotIndex: housePlotIdx,
+            rankIndex: houseRankIdx,
+            houseProfile: ownerHouseProfile,
+            isOwnHouse,
+          };
+          activeHouseViewRef.current = nextHouseView;
+          setActiveHouseView(nextHouseView);
+        }
 
         setGameState((prev) => {
           const prevPlayer = getLocalPlayer(prev);
@@ -894,36 +959,29 @@ export default function App() {
         });
 
         if (isHouse) {
-          visitingHouseOwnerRef.current = {
-            playerId: target.houseOwnerId ?? curr.localPlayerId,
-            displayName: houseOwnerName,
-            plotIndex: housePlotIdx,
-            rankIndex: houseRankIdx,
-            isOwnHouse,
-          };
+          const lvl = ownerHouseProfile.houseLevel;
           if (isOwnHouse) {
             showToast(
-              `Welcome to ${playerName}'s House (Plot #${housePlotIdx + 1} · Rank ${houseRankLabel})!`,
+              `Welcome to ${playerName}'s House (Plot #${housePlotIdx + 1} · Rank ${houseRankLabel} · Lv.${lvl})!`,
               3400,
             );
             VoiceMgr.speak(
-              `Welcome home, ${playerName}! Papa is in his creative studio and Mama is relaxing in the living room!`,
+              `Welcome home, ${playerName}! Tap any furniture inside your Level ${lvl} house to practice English vocabulary!`,
               'en-US',
               { interrupt: true, voiceProfile: 'robot' },
             );
           } else {
             showToast(
-              `Visiting ${houseOwnerName}'s House (Plot #${housePlotIdx + 1} · Rank ${houseRankLabel})!`,
+              `Visiting ${houseOwnerName}'s House (Plot #${housePlotIdx + 1} · Rank ${houseRankLabel} · Lv.${lvl})!`,
               3400,
             );
             VoiceMgr.speak(
-              `Welcome to ${houseOwnerName}'s House! Feel free to explore and practice English together!`,
+              `Welcome to ${houseOwnerName}'s Level ${lvl} House! Feel free to explore and practice English together!`,
               'en-US',
               { interrupt: true, voiceProfile: 'robot' },
             );
           }
         } else {
-          visitingHouseOwnerRef.current = null;
           showToast(`Entered ${building.nameEn}!`);
           VoiceMgr.speak(`Welcome inside ${building.nameEn}!`, 'en-US', {
             interrupt: true,
@@ -935,7 +993,6 @@ export default function App() {
 
       if (target.type === 'exit_building') {
         const activeRegion = getRegionById(curr.currentRegion);
-        visitingHouseOwnerRef.current = null;
         setGameState((prev) =>
           withUpdatedPlayer(prev, prev.localPlayerId, {
             currentZone: 'outside',
@@ -949,7 +1006,11 @@ export default function App() {
 
       if (target.type === 'furniture') {
         if (lp.currentZone === 'outside') return;
-        const room = INTERIOR_ROOMS[lp.currentZone];
+        const hv = activeHouseViewRef.current;
+        const room =
+          lp.currentZone === 'house'
+            ? getHouseInteriorDef(hv.displayName, hv.houseProfile)
+            : INTERIOR_ROOMS[lp.currentZone];
         const furn = room.furniture.find((f) => f.id === target.furnitureId);
         if (!furn) return;
         const sentEn = formatPlayerText(furn.sentenceEn, playerName);
@@ -971,7 +1032,7 @@ export default function App() {
           AudioMgr.playSFX('coin');
           showToast(`New Vocabulary: ${furn.nameEn} (+${vocabBonus} LexBux)`, 2600);
         }
-        const activeHomeOwner = visitingHouseOwnerRef.current?.displayName || playerName;
+        const activeHomeOwner = hv.displayName || playerName;
         const badgeLabel =
           lp.currentZone === 'house' && furn.roomLabel
             ? `${activeHomeOwner}'s House · ${furn.roomLabel}`
@@ -1647,6 +1708,7 @@ export default function App() {
             dialogOpen={dialogOpen}
             minimapRef={minimapRef}
             untilBubble={untilBubble}
+            activeHouseView={activeHouseView}
             remotePlayersRef={remotePlayersRef}
             localAssignedPlotIndexRef={localAssignedPlotIndexRef}
             localTransformRef={localTransformRef}
@@ -1667,6 +1729,11 @@ export default function App() {
               minimapRef={minimapRef}
               onlinePlayerCount={onlinePlayerCount}
               multiplayerStatus={multiplayerStatus}
+              activeHouseTitle={
+                gameState.currentZone === 'house'
+                  ? `${activeHouseView.displayName}'s House · Lv.${activeHouseView.houseProfile.houseLevel}`
+                  : null
+              }
               onOpenWorldMap={() => {
                 AudioMgr.playSFX('click');
                 setWorldMapOpen(true);

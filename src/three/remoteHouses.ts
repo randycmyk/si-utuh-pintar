@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { getWalkableGroundY } from './terrain';
-import { RANKS } from '../types/game';
+import { RANKS, type HouseProfile, type YardDecorType } from '../types/game';
 
 type RankTier = (typeof RANKS)[number];
 
@@ -70,6 +70,8 @@ export interface DynamicHouseInstance {
   group: THREE.Group;
   displayName: string;
   rankIndex: number;
+  houseProfile: HouseProfile;
+  profileSig: string;
   wx: number;
   wz: number;
   rotY: number;
@@ -81,6 +83,7 @@ export interface HousingParticipant {
   displayName: string;
   rankIndex: number;
   assignedPlotIndex: number | null;
+  houseProfile: HouseProfile;
   isLocal: boolean;
 }
 
@@ -263,6 +266,7 @@ const HOUSE_SIGN_THEMES: readonly HouseSignTheme[] = [
 function createOwnerGateSignTexture(
   displayName: string,
   rankIndex: number,
+  houseLevel: 1 | 2 | 3 | 4,
   plotNumber: number,
   maxAnisotropy: number,
 ): THREE.CanvasTexture {
@@ -286,15 +290,15 @@ function createOwnerGateSignTexture(
 
   // Top Plot + Rank badge
   ctx.fillStyle = theme.badgeBg;
-  drawRoundedRect(ctx, 134, 24, 500, 50, 18);
+  drawRoundedRect(ctx, 104, 24, 560, 50, 18);
   ctx.fill();
-  ctx.font = '900 26px "Segoe UI", system-ui, sans-serif';
+  ctx.font = '900 25px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = theme.badgeFg;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`PLOT #${plotNumber}  ·  RANK ${theme.rank}`, canvas.width / 2, 49);
+  ctx.fillText(`PLOT #${plotNumber}  ·  RANK ${theme.rank} · LV.${houseLevel}`, canvas.width / 2, 49);
 
-  // Primary owner text: "[displayName]'s House (Rank [RANK])"
+  // Primary owner text: "[displayName]'s House"
   const title = `${clean}'s House`;
   ctx.font = '900 50px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = '#FFFFFF';
@@ -415,33 +419,41 @@ export function buildVacantHousingPlots(maxAnisotropy: number): {
 
 /**
  * Builds a distinctive, composite 3D house grounded on the player's assigned plot,
- * visually scaled and styled by the owner's Rank (NOOB -> EXPLORER -> ADVENTURER -> PRO):
- *  - Rank 0 (NOOB / Lv.1): Warm Wooden Cottage (brown/red roof + colorful front flower garden)
- *  - Rank 1 (EXPLORER / Lv.2): Modern 1-Story Stone House (white-blue walls, terrace & garden lamps)
- *  - Rank 2 (ADVENTURER / Lv.3): 2-Story Futuristic Villa (cyan glass, upper balcony & scooter garage)
- *  - Rank 3 (PRO / Lv.4): Grand Golden-Marble Mansion (white-gold pillars, red carpet & mini fountain)
+ * personalized by the owner's synced `houseProfile` (`houseLevel`, `wallColor`, `roofColor`, `yardDecorType`):
+ *  - Level 1 (NOOB): Warm Wooden Cottage in owner's wall/roof colors
+ *  - Level 2 (EXPLORER): Modern 1-Story Stone House with owner's wall/roof accents & terrace
+ *  - Level 3 (ADVENTURER): 2-Story Futuristic Villa with owner's custom palette, balcony & scooter bay
+ *  - Level 4 (PRO): Grand Golden-Marble Mansion with fluted pillars, red carpet & custom royal roof
  */
 export function createPlayerHouse3D(
   displayName: string,
   rankIndex: number,
+  houseProfile: HouseProfile,
   plot: ResidentialPlotSpec,
   maxAnisotropy: number,
 ): THREE.Group {
   const tier = Math.max(0, Math.min(3, Math.floor(rankIndex)));
+  const level = houseProfile.houseLevel;
+  const wallColor = houseProfile.wallColor || '#FEF3C7';
+  const roofColor = houseProfile.roofColor || '#B91C1C';
+
   const root = new THREE.Group();
   const groundY = Math.max(0, getWalkableGroundY(plot.wx, plot.wz, false));
   root.position.set(plot.wx, groundY, plot.wz);
   root.rotation.y = plot.rotY;
 
-  if (tier === 0) {
-    buildNoobWoodenCottage(root);
-  } else if (tier === 1) {
-    buildExplorerModernStoneHouse(root);
-  } else if (tier === 2) {
-    buildAdventurerFuturisticVilla(root);
+  if (level === 1) {
+    buildNoobWoodenCottage(root, wallColor, roofColor);
+  } else if (level === 2) {
+    buildExplorerModernStoneHouse(root, wallColor, roofColor);
+  } else if (level === 3) {
+    buildAdventurerFuturisticVilla(root, wallColor, roofColor);
   } else {
-    buildProGoldenMarbleMansion(root);
+    buildProGoldenMarbleMansion(root, wallColor, roofColor);
   }
+
+  // Unique Front Yard Decoration driven by owner's houseProfile.yardDecorType
+  buildYardDecor(root, houseProfile.yardDecorType, roofColor);
 
   // Front Gate Owner Nameplate Sign: "[displayName]'s House (Rank [RANK])"
   const signGroup = new THREE.Group();
@@ -453,7 +465,7 @@ export function createPlayerHouse3D(
     post.castShadow = true;
     signGroup.add(post);
   }
-  const signTex = createOwnerGateSignTexture(displayName, tier, plot.plotNumber, maxAnisotropy);
+  const signTex = createOwnerGateSignTexture(displayName, tier, level, plot.plotNumber, maxAnisotropy);
   const signSideMat = makeStd('#0F172A', 0.55, 0.25);
   const signFaceMat = new THREE.MeshBasicMaterial({ map: signTex });
   const signBoard = new THREE.Mesh(new THREE.BoxGeometry(4.5, 1.5, 0.2), [
@@ -473,14 +485,198 @@ export function createPlayerHouse3D(
 }
 
 /**
- * RANK NOOB (Level 1): Warm Wooden Cottage ("Pondok Kayu Hangat")
- * - Timber walls, rich brown/red pitched roof, chimney, wooden porch, & colorful front flower garden.
+ * Renders distinct front-yard landscaping/monuments per owner's `yardDecorType`
+ * so neighboring plots never share identical front yards.
  */
-function buildNoobWoodenCottage(root: THREE.Group): void {
-  const woodWallMat = makeStd('#FDE68A', 0.82, 0.04);
+function buildYardDecor(root: THREE.Group, decorType: YardDecorType, accentColor: string): void {
+  if (decorType === 'flower_garden') {
+    const timberMat = makeStd('#78350F', 0.85, 0.05);
+    const soilMat = makeStd('#57534E', 0.95, 0);
+    const bushMat = makeStd('#16A34A', 0.8, 0.02);
+    const flowerColors = ['#F43F5E', '#FACC15', '#EC4899', '#A855F7', '#FB923C'];
+    const flowerMats = flowerColors.map((c) => makeStd(c, 0.55, 0.05));
+
+    for (const side of [-1, 1]) {
+      const bedX = side * 4.2;
+      const bedZ = side > 0 ? 4.25 : 4.75;
+      const box = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.42, 1.45), timberMat);
+      box.position.set(bedX, 0.21, bedZ);
+      box.castShadow = true;
+      const soil = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.1, 1.18), soilMat);
+      soil.position.set(bedX, 0.44, bedZ);
+      root.add(box, soil);
+
+      for (let i = 0; i < 5; i++) {
+        const fx = bedX - 1.1 + i * 0.55;
+        const fz = bedZ + (i % 2 === 0 ? -0.2 : 0.2);
+        const shrub = new THREE.Mesh(new THREE.SphereGeometry(0.26, 7, 7), bushMat);
+        shrub.position.set(fx, 0.62, fz);
+        const bloom = new THREE.Mesh(
+          new THREE.SphereGeometry(0.18, 7, 7),
+          flowerMats[(i + (side > 0 ? 2 : 0)) % flowerMats.length],
+        );
+        bloom.position.set(fx, 0.88, fz);
+        root.add(shrub, bloom);
+      }
+    }
+    return;
+  }
+
+  if (decorType === 'garden_lamps') {
+    const baseMat = makeStd('#475569', 0.72, 0.18);
+    const poleMat = makeStd('#1E293B', 0.42, 0.45);
+    const capMat = makeStd(accentColor, 0.45, 0.25);
+    const glowMat = makeStd('#FEF08A', 0.15, 0.1, {
+      emissive: '#FACC15',
+      emissiveIntensity: 0.95,
+    });
+    for (const [lx, lz] of [
+      [-2.5, 5.75],
+      [2.3, 5.75],
+      [-5.1, 4.7],
+    ] as const) {
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.24, 8), baseMat);
+      base.position.set(lx, 0.12, lz);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 2.25, 8), poleMat);
+      pole.position.set(lx, 1.28, lz);
+      pole.castShadow = true;
+      const globe = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), glowMat);
+      globe.position.set(lx, 2.56, lz);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.24, 8), capMat);
+      cap.position.set(lx, 2.9, lz);
+      root.add(base, pole, globe, cap);
+    }
+    return;
+  }
+
+  if (decorType === 'neon_fountain') {
+    const ftnGroup = new THREE.Group();
+    ftnGroup.position.set(-4.7, 0, 4.8);
+    const darkMat = makeStd('#0F172A', 0.35, 0.55);
+    const neonMat = makeStd('#22D3EE', 0.15, 0.35, {
+      emissive: '#06B6D4',
+      emissiveIntensity: 0.95,
+    });
+    const waterMat = makeStd('#67E8F9', 0.12, 0.2, {
+      emissive: '#0EA5E9',
+      emissiveIntensity: 0.72,
+    });
+    const basin = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.6, 0.48, 12), darkMat);
+    basin.position.y = 0.24;
+    basin.castShadow = true;
+    const neonRim = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.08, 8, 18), neonMat);
+    neonRim.rotation.x = Math.PI / 2;
+    neonRim.position.y = 0.5;
+    const water = new THREE.Mesh(new THREE.CylinderGeometry(1.28, 1.28, 0.14, 14), waterMat);
+    water.position.y = 0.44;
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 1.35, 8), darkMat);
+    pillar.position.y = 0.95;
+    const holoRing = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.065, 8, 16), neonMat);
+    holoRing.position.y = 1.95;
+    holoRing.rotation.x = 0.45;
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), waterMat);
+    crystal.position.y = 1.95;
+    ftnGroup.add(basin, neonRim, water, pillar, holoRing, crystal);
+    root.add(ftnGroup);
+    return;
+  }
+
+  if (decorType === 'pine_hedge') {
+    const hedgeMat = makeStd('#15803D', 0.85, 0.02);
+    const pineMat = makeStd('#047857', 0.8, 0.02);
+    const potMat = makeStd('#E2E8F0', 0.7, 0.06);
+    for (const side of [-1, 1]) {
+      const hx = side * 4.4;
+      const hz = side > 0 ? 4.3 : 4.8;
+      const hedge = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.78, 0.95), hedgeMat);
+      hedge.position.set(hx, 0.39, hz);
+      hedge.castShadow = true;
+      root.add(hedge);
+    }
+    for (const [tx, tz] of [
+      [-5.6, 5.1],
+      [-3.1, 5.1],
+    ] as const) {
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.28, 0.48, 8), potMat);
+      pot.position.set(tx, 0.24, tz);
+      const tier1 = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.15, 7), pineMat);
+      tier1.position.set(tx, 1.05, tz);
+      tier1.castShadow = true;
+      const tier2 = new THREE.Mesh(new THREE.ConeGeometry(0.44, 0.92, 7), hedgeMat);
+      tier2.position.set(tx, 1.75, tz);
+      tier2.castShadow = true;
+      root.add(pot, tier1, tier2);
+    }
+    return;
+  }
+
+  if (decorType === 'stone_lanterns') {
+    const stoneMat = makeStd('#94A3B8', 0.88, 0.04);
+    const darkStoneMat = makeStd('#64748B', 0.86, 0.06);
+    const lanternGlowMat = makeStd('#FEF08A', 0.2, 0.05, {
+      emissive: '#F59E0B',
+      emissiveIntensity: 0.9,
+    });
+    for (const [lx, lz] of [
+      [-4.6, 4.9],
+      [-2.5, 5.6],
+      [2.4, 5.6],
+    ] as const) {
+      const ped = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, 0.68), darkStoneMat);
+      ped.position.set(lx, 0.17, lz);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.92, 6), stoneMat);
+      shaft.position.set(lx, 0.8, lz);
+      shaft.castShadow = true;
+      const firebox = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.44, 0.46), lanternGlowMat);
+      firebox.position.set(lx, 1.48, lz);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(0.64, 0.38, 4), darkStoneMat);
+      roof.position.set(lx, 1.88, lz);
+      roof.rotation.y = Math.PI / 4;
+      roof.castShadow = true;
+      root.add(ped, shaft, firebox, roof);
+    }
+    return;
+  }
+
+  // 'royal_statue': Marble-and-gold courtyard mini-fountain with sparkling spire
+  const ftnGroup = new THREE.Group();
+  ftnGroup.position.set(-4.65, 0, 4.75);
+  const marbleMat = makeStd('#FFFBEB', 0.28, 0.12);
+  const goldMat = makeStd('#FACC15', 0.2, 0.82, {
+    emissive: '#D97706',
+    emissiveIntensity: 0.28,
+  });
+  const waterMat = makeStd('#38BDF8', 0.12, 0.2, {
+    emissive: '#0EA5E9',
+    emissiveIntensity: 0.68,
+  });
+  const basinOuter = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.65, 0.56, 16), marbleMat);
+  basinOuter.position.y = 0.28;
+  basinOuter.castShadow = true;
+  const basinGoldRim = new THREE.Mesh(new THREE.TorusGeometry(1.48, 0.09, 8, 20), goldMat);
+  basinGoldRim.rotation.x = Math.PI / 2;
+  basinGoldRim.position.y = 0.56;
+  const basinWater = new THREE.Mesh(new THREE.CylinderGeometry(1.32, 1.32, 0.14, 16), waterMat);
+  basinWater.position.y = 0.48;
+  const centerStem = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 1.45, 12), marbleMat);
+  centerStem.position.y = 0.95;
+  const upperBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.42, 0.3, 14), goldMat);
+  upperBowl.position.y = 1.68;
+  const waterJet = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), goldMat);
+  waterJet.position.y = 2.24;
+  ftnGroup.add(basinOuter, basinGoldRim, basinWater, centerStem, upperBowl, waterJet);
+  root.add(ftnGroup);
+}
+
+/**
+ * LEVEL 1 (NOOB): Warm Wooden Cottage ("Pondok Kayu Hangat")
+ * Uses the owner's custom `wallColor` and `roofColor`.
+ */
+function buildNoobWoodenCottage(root: THREE.Group, wallColor: string, roofColor: string): void {
+  const woodWallMat = makeStd(wallColor, 0.8, 0.04);
   const timberBeamMat = makeStd('#78350F', 0.86, 0.05);
-  const roofMat = makeStd('#B91C1C', 0.68, 0.08);
-  const roofRidgeMat = makeStd('#7C2D12', 0.72, 0.1);
+  const roofMat = makeStd(roofColor, 0.66, 0.08);
+  const roofRidgeMat = makeStd('#572411', 0.72, 0.1);
   const stoneMat = makeStd('#94A3B8', 0.88, 0.06);
   const doorMat = makeStd('#92400E', 0.7, 0.1);
   const winGlowMat = makeStd('#FEF08A', 0.2, 0.1, {
@@ -551,55 +747,21 @@ function buildNoobWoodenCottage(root: THREE.Group): void {
     glass.position.set(wx, 2.45, 2.35);
     root.add(frame, glass);
   }
-
-  // Colorful Front Flower Garden (Left & Right raised wooden planter boxes with flowers!)
-  const soilMat = makeStd('#57534E', 0.95, 0);
-  const bushMat = makeStd('#16A34A', 0.8, 0.02);
-  const flowerColors = ['#F43F5E', '#FACC15', '#EC4899', '#A855F7', '#FB923C'];
-  const flowerMats = flowerColors.map((c) => makeStd(c, 0.55, 0.05));
-
-  for (const side of [-1, 1]) {
-    const bedX = side * 3.8;
-    const bedZ = 4.6;
-    const box = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.42, 1.6), timberBeamMat);
-    box.position.set(bedX, 0.21, bedZ);
-    box.castShadow = true;
-    const soil = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.1, 1.3), soilMat);
-    soil.position.set(bedX, 0.44, bedZ);
-    root.add(box, soil);
-
-    for (let i = 0; i < 5; i++) {
-      const fx = bedX - 1.15 + i * 0.58;
-      const fz = bedZ + (i % 2 === 0 ? -0.22 : 0.24);
-      const shrub = new THREE.Mesh(new THREE.SphereGeometry(0.28, 7, 7), bushMat);
-      shrub.position.set(fx, 0.62, fz);
-      const bloom = new THREE.Mesh(
-        new THREE.SphereGeometry(0.18, 7, 7),
-        flowerMats[(i + (side > 0 ? 2 : 0)) % flowerMats.length],
-      );
-      bloom.position.set(fx, 0.9, fz);
-      root.add(shrub, bloom);
-    }
-  }
 }
 
 /**
- * RANK EXPLORER (Level 2): Modern 1-Story Stone House ("Rumah Batu Modern 1 Lantai")
- * - Crisp white-and-blue stone walls, sleek sloped modern roof, front terrace & glowing garden lamps.
+ * LEVEL 2 (EXPLORER): Modern 1-Story Stone House ("Rumah Batu Modern 1 Lantai")
+ * Uses the owner's custom `wallColor` and `roofColor`.
  */
-function buildExplorerModernStoneHouse(root: THREE.Group): void {
-  const whiteStoneMat = makeStd('#F8FAFC', 0.65, 0.08);
+function buildExplorerModernStoneHouse(root: THREE.Group, wallColor: string, roofColor: string): void {
+  const stoneWallMat = makeStd(wallColor, 0.62, 0.08);
   const slateBaseMat = makeStd('#475569', 0.8, 0.12);
-  const oceanBlueMat = makeStd('#0284C7', 0.42, 0.25);
-  const navyTrimMat = makeStd('#1E3A8A', 0.45, 0.3);
+  const accentMat = makeStd(roofColor, 0.42, 0.25);
+  const darkTrimMat = makeStd('#1E293B', 0.45, 0.3);
   const deckWoodMat = makeStd('#B45309', 0.76, 0.06);
   const glassMat = makeStd('#BAE6FD', 0.15, 0.25, {
     emissive: '#38BDF8',
     emissiveIntensity: 0.48,
-  });
-  const lampGlowMat = makeStd('#FEF08A', 0.15, 0.1, {
-    emissive: '#FACC15',
-    emissiveIntensity: 0.95,
   });
 
   // Wide stone foundation + paved front terrace patio
@@ -614,37 +776,37 @@ function buildExplorerModernStoneHouse(root: THREE.Group): void {
   walkway.receiveShadow = true;
   root.add(basePlinth, terrace, walkway);
 
-  // Main modern white stone volume + blue vertical architectural accent wing
-  const mainVol = new THREE.Mesh(new THREE.BoxGeometry(9.8, 4.1, 6.8), whiteStoneMat);
+  // Main modern stone volume + owner-colored vertical architectural accent wing
+  const mainVol = new THREE.Mesh(new THREE.BoxGeometry(9.8, 4.1, 6.8), stoneWallMat);
   mainVol.position.set(0, 2.63, -1.0);
   mainVol.castShadow = true;
   mainVol.receiveShadow = true;
 
-  const blueAccentBand = new THREE.Mesh(new THREE.BoxGeometry(3.2, 4.25, 7.05), oceanBlueMat);
-  blueAccentBand.position.set(-2.9, 2.65, -1.0);
-  blueAccentBand.castShadow = true;
+  const accentWing = new THREE.Mesh(new THREE.BoxGeometry(3.2, 4.25, 7.05), accentMat);
+  accentWing.position.set(-2.9, 2.65, -1.0);
+  accentWing.castShadow = true;
 
-  // Sleek modern cantilevered flat/mono-pitch roof with skylight
-  const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.46, 8.6), navyTrimMat);
+  // Sleek modern cantilevered mono-pitch roof with skylight
+  const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.46, 8.6), accentMat);
   roofSlab.position.set(0, 4.86, -0.6);
   roofSlab.rotation.x = -0.05;
   roofSlab.castShadow = true;
-  const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(11.35, 0.16, 8.75), oceanBlueMat);
+  const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(11.35, 0.16, 8.75), darkTrimMat);
   roofTrim.position.set(0, 4.65, -0.6);
   roofTrim.rotation.x = -0.05;
   const skylight = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.24, 2.0), glassMat);
   skylight.position.set(1.4, 5.18, -1.2);
-  root.add(mainVol, blueAccentBand, roofSlab, roofTrim, skylight);
+  root.add(mainVol, accentWing, roofSlab, roofTrim, skylight);
 
-  // Front terrace canopy pillars & sleek blue railings
+  // Front terrace canopy pillars & sleek railings
   for (const px of [-4.4, 4.4]) {
-    const col = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.3, 0.32), whiteStoneMat);
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.3, 0.32), stoneWallMat);
     col.position.set(px, 2.35, 4.7);
     col.castShadow = true;
     root.add(col);
   }
   for (const side of [-1, 1]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.14, 0.16), navyTrimMat);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.14, 0.16), darkTrimMat);
     rail.position.set(side * 2.9, 1.15, 4.75);
     const railGlass = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.72, 0.08), glassMat);
     railGlass.position.set(side * 2.9, 0.72, 4.75);
@@ -652,43 +814,29 @@ function buildExplorerModernStoneHouse(root: THREE.Group): void {
   }
 
   // Modern glass entry door + panoramic horizontal windows
-  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.95, 0.26), navyTrimMat);
+  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.95, 0.26), darkTrimMat);
   doorFrame.position.set(0, 2.04, 2.42);
   const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(1.65, 2.6, 0.3), glassMat);
   doorGlass.position.set(0, 2.0, 2.46);
-  const rightWinFrame = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.85, 0.24), navyTrimMat);
+  const rightWinFrame = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.85, 0.24), darkTrimMat);
   rightWinFrame.position.set(2.9, 2.55, 2.42);
   const rightWinGlass = new THREE.Mesh(new THREE.BoxGeometry(2.85, 1.52, 0.28), glassMat);
   rightWinGlass.position.set(2.9, 2.55, 2.46);
-  const leftWinFrame = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.85, 0.24), whiteStoneMat);
+  const leftWinFrame = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.85, 0.24), stoneWallMat);
   leftWinFrame.position.set(-2.9, 2.55, 2.54);
   const leftWinGlass = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.52, 0.28), glassMat);
   leftWinGlass.position.set(-2.9, 2.55, 2.58);
   root.add(doorFrame, doorGlass, rightWinFrame, rightWinGlass, leftWinFrame, leftWinGlass);
-
-  // Glowing Modern Garden Lamps (Left & Right flanking entrance walkway)
-  for (const lx of [-2.4, 2.4]) {
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.24, 8), slateBaseMat);
-    base.position.set(lx, 0.12, 5.9);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 2.2, 8), navyTrimMat);
-    pole.position.set(lx, 1.25, 5.9);
-    pole.castShadow = true;
-    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), lampGlowMat);
-    globe.position.set(lx, 2.52, 5.9);
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.22, 8), oceanBlueMat);
-    cap.position.set(lx, 2.86, 5.9);
-    root.add(base, pole, globe, cap);
-  }
 }
 
 /**
- * RANK ADVENTURER (Level 3): 2-Story Futuristic Villa ("Villa Futuristik 2 Lantai")
- * - Sleek 2-story cyber-white/slate architecture, glowing cyan glass, upper balcony & side scooter/bike garage.
+ * LEVEL 3 (ADVENTURER): 2-Story Futuristic Villa ("Villa Futuristik 2 Lantai")
+ * Uses owner's `wallColor` and `roofColor` paired with cyan tech glass & balcony.
  */
-function buildAdventurerFuturisticVilla(root: THREE.Group): void {
-  const techWhiteMat = makeStd('#F1F5F9', 0.38, 0.22);
+function buildAdventurerFuturisticVilla(root: THREE.Group, wallColor: string, roofColor: string): void {
+  const mainWallMat = makeStd(wallColor, 0.38, 0.22);
   const darkSlateMat = makeStd('#0F172A', 0.36, 0.5);
-  const techBlueMat = makeStd('#1D4ED8', 0.32, 0.45);
+  const roofAccentMat = makeStd(roofColor, 0.32, 0.45);
   const cyanNeonMat = makeStd('#22D3EE', 0.16, 0.4, {
     emissive: '#06B6D4',
     emissiveIntensity: 0.92,
@@ -713,17 +861,17 @@ function buildAdventurerFuturisticVilla(root: THREE.Group): void {
   }
   root.add(pad, walk);
 
-  // Ground Floor Main Residence (shifted slightly left so side bike/scooter garage fits cleanly on right)
-  const floor1 = new THREE.Mesh(new THREE.BoxGeometry(8.6, 3.8, 6.8), techWhiteMat);
+  // Ground Floor Main Residence
+  const floor1 = new THREE.Mesh(new THREE.BoxGeometry(8.6, 3.8, 6.8), mainWallMat);
   floor1.position.set(-1.5, 2.34, -0.8);
   floor1.castShadow = true;
   floor1.receiveShadow = true;
 
-  // Second Floor Cantilevered Futuristic Story
-  const floor2 = new THREE.Mesh(new THREE.BoxGeometry(9.2, 3.4, 5.6), darkSlateMat);
+  // Second Floor Cantilevered Futuristic Story in owner's roofAccentMat
+  const floor2 = new THREE.Mesh(new THREE.BoxGeometry(9.2, 3.4, 5.6), roofAccentMat);
   floor2.position.set(-1.3, 5.94, -1.4);
   floor2.castShadow = true;
-  const floor2Cap = new THREE.Mesh(new THREE.BoxGeometry(9.8, 0.36, 7.6), techWhiteMat);
+  const floor2Cap = new THREE.Mesh(new THREE.BoxGeometry(9.8, 0.36, 7.6), mainWallMat);
   floor2Cap.position.set(-1.3, 7.82, -0.7);
   floor2Cap.castShadow = true;
   const roofNeon = new THREE.Mesh(new THREE.BoxGeometry(9.95, 0.16, 7.75), cyanNeonMat);
@@ -731,7 +879,7 @@ function buildAdventurerFuturisticVilla(root: THREE.Group): void {
   root.add(floor1, floor2, floor2Cap, roofNeon);
 
   // Upper 2nd-Floor Balcony Deck + Glowing Cyan Glass Balustrade
-  const balconyDeck = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.32, 2.4), techWhiteMat);
+  const balconyDeck = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.32, 2.4), mainWallMat);
   balconyDeck.position.set(-1.3, 4.3, 2.35);
   balconyDeck.castShadow = true;
   const balconyGlass = new THREE.Mesh(new THREE.BoxGeometry(9.1, 1.05, 0.12), cyanGlassMat);
@@ -756,14 +904,14 @@ function buildAdventurerFuturisticVilla(root: THREE.Group): void {
   // Side Covered Bicycle / Scooter Garage Bay (on +X side)
   const garageFloor = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.22, 6.2), makeStd('#334155', 0.65, 0.2));
   garageFloor.position.set(4.8, 0.45, -0.5);
-  const garageRoof = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.28, 6.5), techBlueMat);
+  const garageRoof = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.28, 6.5), roofAccentMat);
   garageRoof.position.set(4.8, 3.6, -0.5);
   garageRoof.castShadow = true;
   const garageNeonArch = new THREE.Mesh(new THREE.BoxGeometry(4.15, 0.14, 0.24), cyanNeonMat);
   garageNeonArch.position.set(4.8, 3.44, 2.68);
   const garageBackWall = new THREE.Mesh(new THREE.BoxGeometry(3.8, 3.1, 0.28), darkSlateMat);
   garageBackWall.position.set(4.8, 2.0, -3.55);
-  const garageOuterPostF = new THREE.Mesh(new THREE.BoxGeometry(0.26, 3.2, 0.26), techWhiteMat);
+  const garageOuterPostF = new THREE.Mesh(new THREE.BoxGeometry(0.26, 3.2, 0.26), mainWallMat);
   garageOuterPostF.position.set(6.6, 2.0, 2.5);
   const garageOuterPostB = garageOuterPostF.clone();
   garageOuterPostB.position.set(6.6, 2.0, -3.4);
@@ -772,7 +920,7 @@ function buildAdventurerFuturisticVilla(root: THREE.Group): void {
   // Parked futuristic mini-scooter silhouette inside the garage bay
   const scootDeck = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 1.45), cyanNeonMat);
   scootDeck.position.set(4.8, 0.82, 0.2);
-  const scootStem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.15, 8), techWhiteMat);
+  const scootStem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.15, 8), mainWallMat);
   scootStem.position.set(4.8, 1.38, 0.8);
   const scootBar = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.08, 0.08), darkSlateMat);
   scootBar.position.set(4.8, 1.95, 0.8);
@@ -786,34 +934,30 @@ function buildAdventurerFuturisticVilla(root: THREE.Group): void {
 }
 
 /**
- * RANK PRO (Level 4): Grand Golden-Marble Mansion ("Mansion Emas-Marmer Megah")
- * - Gleaming white marble 2-story mansion, fluted white-gold pillars, royal red entrance carpet & courtyard mini-fountain.
+ * LEVEL 4 (PRO): Grand Golden-Marble Mansion ("Mansion Emas-Marmer Megah")
+ * Uses owner's `wallColor` polished facade + `roofColor` royal crown roof + gold pillars.
  */
-function buildProGoldenMarbleMansion(root: THREE.Group): void {
-  const marbleMat = makeStd('#FFFBEB', 0.26, 0.12);
-  const creamStoneMat = makeStd('#F1F5F9', 0.35, 0.1);
+function buildProGoldenMarbleMansion(root: THREE.Group, wallColor: string, roofColor: string): void {
+  const marbleWallMat = makeStd(wallColor, 0.26, 0.14);
+  const creamStoneMat = makeStd('#F8FAFC', 0.32, 0.12);
   const goldMat = makeStd('#FACC15', 0.2, 0.82, {
     emissive: '#D97706',
     emissiveIntensity: 0.25,
   });
-  const royalRoofMat = makeStd('#B45309', 0.32, 0.58);
+  const royalRoofMat = makeStd(roofColor, 0.34, 0.52);
   const redCarpetMat = makeStd('#DC2626', 0.85, 0.04);
   const warmWinMat = makeStd('#FEF08A', 0.16, 0.2, {
     emissive: '#F59E0B',
     emissiveIntensity: 0.78,
-  });
-  const fountainWaterMat = makeStd('#38BDF8', 0.12, 0.2, {
-    emissive: '#0EA5E9',
-    emissiveIntensity: 0.65,
   });
 
   // Grand Marble Plinth & Stepped Entrance Staircase
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.68, 8.6), creamStoneMat);
   plinth.position.set(0, 0.34, -1.3);
   plinth.receiveShadow = true;
-  const step1 = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.34, 1.3), marbleMat);
+  const step1 = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.34, 1.3), creamStoneMat);
   step1.position.set(0, 0.17, 3.45);
-  const step2 = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.18, 0.8), marbleMat);
+  const step2 = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.18, 0.8), creamStoneMat);
   step2.position.set(0, 0.09, 4.25);
   root.add(plinth, step1, step2);
 
@@ -829,14 +973,14 @@ function buildProGoldenMarbleMansion(root: THREE.Group): void {
   }
   root.add(carpet, carpetStep);
 
-  // 2-Story Polished White Marble Mansion Body + Side Wings
-  const centerHall = new THREE.Mesh(new THREE.BoxGeometry(7.6, 7.2, 6.8), marbleMat);
+  // 2-Story Polished Mansion Body + Side Wings in owner's wallColor
+  const centerHall = new THREE.Mesh(new THREE.BoxGeometry(7.6, 7.2, 6.8), marbleWallMat);
   centerHall.position.set(0, 4.28, -1.3);
   centerHall.castShadow = true;
   centerHall.receiveShadow = true;
 
   for (const side of [-1, 1]) {
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(2.6, 5.4, 5.8), marbleMat);
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(2.6, 5.4, 5.8), marbleWallMat);
     wing.position.set(side * 4.8, 3.38, -1.5);
     wing.castShadow = true;
     const wingCap = new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.34, 6.1), goldMat);
@@ -849,7 +993,7 @@ function buildProGoldenMarbleMansion(root: THREE.Group): void {
   for (const px of [-3.2, -1.4, 1.4, 3.2]) {
     const colBase = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, 0.68), goldMat);
     colBase.position.set(px, 0.85, 2.55);
-    const colShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 6.4, 12), marbleMat);
+    const colShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 6.4, 12), creamStoneMat);
     colShaft.position.set(px, 4.15, 2.55);
     colShaft.castShadow = true;
     const colCap = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.32, 0.72), goldMat);
@@ -887,25 +1031,4 @@ function buildProGoldenMarbleMansion(root: THREE.Group): void {
   const upperCenterWin = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.0, 0.24), warmWinMat);
   upperCenterWin.position.set(0, 5.7, 2.14);
   root.add(upperCenterWin);
-
-  // Courtyard Mini-Fountain (Left front courtyard, opposite the owner gate sign on the right)
-  const ftnGroup = new THREE.Group();
-  ftnGroup.position.set(-4.6, 0, 4.7);
-  const basinOuter = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.7, 0.56, 16), marbleMat);
-  basinOuter.position.y = 0.28;
-  basinOuter.castShadow = true;
-  basinOuter.receiveShadow = true;
-  const basinGoldRim = new THREE.Mesh(new THREE.TorusGeometry(1.52, 0.09, 8, 20), goldMat);
-  basinGoldRim.rotation.x = Math.PI / 2;
-  basinGoldRim.position.y = 0.56;
-  const basinWater = new THREE.Mesh(new THREE.CylinderGeometry(1.36, 1.36, 0.14, 16), fountainWaterMat);
-  basinWater.position.y = 0.48;
-  const centerStem = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 1.45, 12), marbleMat);
-  centerStem.position.y = 0.95;
-  const upperBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.42, 0.3, 14), goldMat);
-  upperBowl.position.y = 1.68;
-  const waterJet = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.95, 12), fountainWaterMat);
-  waterJet.position.y = 2.25;
-  ftnGroup.add(basinOuter, basinGoldRim, basinWater, centerStem, upperBowl, waterJet);
-  root.add(ftnGroup);
 }

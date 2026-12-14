@@ -108,8 +108,14 @@ import {
   RESIDENTIAL_HOUSE_PLOTS,
   resolveUniquePlotAssignments,
 } from '../three/remoteHouses';
+import {
+  getHouseInteriorDef,
+  getHouseProfileSignature,
+} from '../data/houseProfiles';
+import type { InteriorRoomDef } from '../data/world';
 import { getCompactRoomLabel } from '../lib/supabaseClient';
 import {
+  ActiveHouseView,
   AnimalEntity,
   BRIDGE,
   BRIDGE_SOUTH,
@@ -131,7 +137,7 @@ import {
 } from '../types/game';
 import { AudioMgr } from '../utils/audio';
 import { computeActiveBuffs } from '../utils/buffs';
-import { getLocalPlayer } from '../utils/storage';
+import { getLocalPlayer, getLocalPlayerHouseProfile } from '../utils/storage';
 
 const CAM_MIN_DIST = 5.5;
 const CAM_HOUSE_MIN_DIST = 4.4;
@@ -222,6 +228,7 @@ function resolveInteractAnchor3D(
   missionNPC: NPCEntity,
   roamingBots: (NPCEntity & { yaw: number })[],
   animals: AnimalEntity[],
+  activeInteriorRoom: InteriorRoomDef | null = null,
 ): { wx: number; wy: number; wz: number } {
   if (target.type === 'enter_building') {
     if (target.zone === 'house' && typeof target.housePlotIndex === 'number') {
@@ -241,7 +248,7 @@ function resolveInteractAnchor3D(
       return { wx: p.x, wy: getWalkableGroundY(p.x, p.z, false) + 2.5, wz: p.z };
     }
   } else if (target.type === 'exit_building' && st.currentZone !== 'outside') {
-    const room = INTERIOR_ROOMS[st.currentZone];
+    const room = activeInteriorRoom ?? INTERIOR_ROOMS[st.currentZone];
     let ex = room.exitX;
     let ey = room.exitY;
     if (room.secondaryExits) {
@@ -289,14 +296,14 @@ function resolveInteractAnchor3D(
       return { wx: p.x, wy: getWalkableGroundY(p.x, p.z, false) + 2.65, wz: p.z };
     }
   } else if (target.type === 'family_npc' && st.currentZone !== 'outside') {
-    const room = INTERIOR_ROOMS[st.currentZone];
+    const room = activeInteriorRoom ?? INTERIOR_ROOMS[st.currentZone];
     const fm = room.familyMembers?.find((m) => m.id === target.memberId);
     if (fm) {
       const p = gameToWorld(fm.x, fm.y, st.currentZone);
       return { wx: p.x, wy: 2.7, wz: p.z };
     }
   } else if (target.type === 'interior_npc' && st.currentZone !== 'outside') {
-    const room = INTERIOR_ROOMS[st.currentZone];
+    const room = activeInteriorRoom ?? INTERIOR_ROOMS[st.currentZone];
     if (room.npc) {
       const p = gameToWorld(room.npc.x, room.npc.y, st.currentZone);
       return { wx: p.x, wy: 2.75, wz: p.z };
@@ -308,7 +315,7 @@ function resolveInteractAnchor3D(
       return { wx: p.x, wy: getWalkableGroundY(p.x, p.z, false) + 2.0, wz: p.z };
     }
   } else if (target.type === 'furniture' && st.currentZone !== 'outside') {
-    const room = INTERIOR_ROOMS[st.currentZone];
+    const room = activeInteriorRoom ?? INTERIOR_ROOMS[st.currentZone];
     const furn = room.furniture.find((f) => f.id === target.furnitureId);
     if (furn) {
       const p = gameToWorld(furn.x + furn.w / 2, furn.y + furn.h / 2, st.currentZone);
@@ -415,6 +422,7 @@ interface WorldViewportProps {
   dialogOpen: boolean;
   minimapRef: React.RefObject<HTMLCanvasElement | null>;
   untilBubble: UntilSpeechBubbleData | null;
+  activeHouseView: ActiveHouseView;
   remotePlayersRef: React.MutableRefObject<Map<PlayerId, RemotePlayerSyncState>>;
   localAssignedPlotIndexRef: React.MutableRefObject<number>;
   localTransformRef: React.MutableRefObject<LocalWorldTransformSample>;
@@ -437,6 +445,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       dialogOpen,
       minimapRef,
       untilBubble,
+      activeHouseView,
       remotePlayersRef,
       localAssignedPlotIndexRef,
       localTransformRef,
@@ -493,6 +502,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
     const pausedRef = useRef(paused);
     const dialogOpenRef = useRef(dialogOpen);
     const untilBubbleDataRef = useRef<UntilSpeechBubbleData | null>(untilBubble);
+    const activeHouseViewRef = useRef<ActiveHouseView>(activeHouseView);
     const remotePlayersMapRef = useRef(remotePlayersRef);
     const localPlotOutRef = useRef(localAssignedPlotIndexRef);
     const localTransformOutRef = useRef(localTransformRef);
@@ -513,6 +523,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
     pausedRef.current = paused;
     dialogOpenRef.current = dialogOpen;
     untilBubbleDataRef.current = untilBubble;
+    activeHouseViewRef.current = activeHouseView;
     remotePlayersMapRef.current = remotePlayersRef;
     localPlotOutRef.current = localAssignedPlotIndexRef;
     localTransformOutRef.current = localTransformRef;
@@ -921,8 +932,17 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       outsideWorld.group.add(hallOfFameRig.group);
       scene.add(outsideWorld.group);
 
+      let activeHouseInteriorDef: InteriorRoomDef = getHouseInteriorDef(
+        activeHouseViewRef.current.displayName,
+        activeHouseViewRef.current.houseProfile,
+      );
+      let activeHouseInteriorSig = `${activeHouseViewRef.current.ownerId}|${activeHouseViewRef.current.displayName}|${getHouseProfileSignature(activeHouseViewRef.current.houseProfile)}`;
+
+      const getActiveInteriorRoom = (z: Exclude<ZoneId, 'outside'>): InteriorRoomDef =>
+        z === 'house' ? activeHouseInteriorDef : INTERIOR_ROOMS[z];
+
       const interiorWorlds: Record<Exclude<ZoneId, 'outside'>, InteriorWorldRefs> = {
-        house: buildInteriorRoom('house', maxAnisotropy),
+        house: buildInteriorRoom('house', maxAnisotropy, activeHouseInteriorDef),
         school: buildInteriorRoom('school', maxAnisotropy),
         market: buildInteriorRoom('market', maxAnisotropy),
       };
@@ -1253,10 +1273,14 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         const st = stateRef.current;
 
         if (st.currentZone !== 'outside') {
-          const room = INTERIOR_ROOMS[st.currentZone];
+          const room = getActiveInteriorRoom(st.currentZone);
           const { w: roomW, h: roomH } = getInteriorDimensions(st.currentZone);
+          const minX = room.bounds ? room.bounds.minX + 26 : 48;
+          const maxX = room.bounds ? room.bounds.maxX - 26 : roomW - 48;
+          const minY = room.bounds ? room.bounds.minY + 34 : 78;
+          const maxY = room.bounds ? room.bounds.maxY - 24 : roomH - 34;
           // >=0.6-unit collision padding from interior outer walls so player & camera never press into walls
-          if (nx < 48 || nx > roomW - 48 || ny < 78 || ny > roomH - 34) return true;
+          if (nx < minX || nx > maxX || ny < minY || ny > maxY) return true;
           if (room.partitionWalls) {
             for (const pw of room.partitionWalls) {
               if (
@@ -1390,6 +1414,19 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         syncKenzoRig();
         syncUntilRig();
 
+        // Dynamically rebuild the 3D house interior whenever the visited owner or their houseProfile changes
+        const hv = activeHouseViewRef.current;
+        const desiredHouseSig = `${hv.ownerId}|${hv.displayName}|${getHouseProfileSignature(hv.houseProfile)}`;
+        if (desiredHouseSig !== activeHouseInteriorSig) {
+          activeHouseInteriorSig = desiredHouseSig;
+          activeHouseInteriorDef = getHouseInteriorDef(hv.displayName, hv.houseProfile);
+          scene.remove(interiorWorlds.house.group);
+          disposeObject3D(interiorWorlds.house.group);
+          interiorWorlds.house = buildInteriorRoom('house', maxAnisotropy, activeHouseInteriorDef);
+          interiorWorlds.house.group.visible = st.currentZone === 'house';
+          scene.add(interiorWorlds.house.group);
+        }
+
         // Sync Global Lighting, Sky Atmosphere, 4-Biome Landmarks & Zone visibility
         const zoneChanged = activeZoneRendered !== st.currentZone;
         if (zoneChanged || activeRegionRendered !== st.currentRegion) {
@@ -1433,10 +1470,15 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           }
 
           if (zoneChanged && st.currentZone !== 'outside') {
-            // Clamp player strictly inside interior room and frame intimate inside-room perspective
+            // Clamp player strictly inside active interior room bounds and frame inside-room perspective
+            const activeRoom = getActiveInteriorRoom(st.currentZone);
             const { w: roomW, h: roomH } = getInteriorDimensions(st.currentZone);
-            player.x = Math.max(50, Math.min(roomW - 50, player.x));
-            player.y = Math.max(80, Math.min(roomH - 36, player.y));
+            const minX = activeRoom.bounds ? activeRoom.bounds.minX + 30 : 50;
+            const maxX = activeRoom.bounds ? activeRoom.bounds.maxX - 30 : roomW - 50;
+            const minY = activeRoom.bounds ? activeRoom.bounds.minY + 38 : 80;
+            const maxY = activeRoom.bounds ? activeRoom.bounds.maxY - 26 : roomH - 36;
+            player.x = Math.max(minX, Math.min(maxX, player.x));
+            player.y = Math.max(minY, Math.min(maxY, player.y));
             const isHouse = st.currentZone === 'house';
             camCtrl.targetYaw = 0;
             camCtrl.yaw = 0;
@@ -1884,7 +1926,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           let highlightFurnId: string | null = null;
 
           if (st.currentZone !== 'outside') {
-            const room = INTERIOR_ROOMS[st.currentZone];
+            const room = getActiveInteriorRoom(st.currentZone);
             if (Math.hypot(player.x - room.exitX, player.y - room.exitY) < 58) {
               nearest = { type: 'exit_building', label: 'Exit Outdoors' };
             }
@@ -2018,6 +2060,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                     houseOwnerName: dh.displayName,
                     housePlotIndex: dh.plotId,
                     houseRankIndex: dh.rankIndex,
+                    houseProfile: dh.houseProfile,
                     spawnOutsideX: spawnG.x,
                     spawnOutsideY: spawnG.y,
                   };
@@ -2649,12 +2692,14 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           // ==================== DYNAMIC MULTIPLAYER HOUSING PLOTS (PLOT #1 – PLOT #8) ====================
           // Each online player (local + remote) receives 1 unique plot synced via Supabase Presence;
           // houses disappear & revert to "Vacant Lot (Kavling Kosong)" the moment their owner goes offline.
+          const localHouseProfile = getLocalPlayerHouseProfile(st);
           const houseParticipants: HousingParticipant[] = [
             {
               playerId: st.localPlayerId,
               displayName: localPlayer.displayName,
               rankIndex: st.rankIndex,
               assignedPlotIndex: localPlotOutRef.current.current,
+              houseProfile: localHouseProfile,
               isLocal: true,
             },
           ];
@@ -2666,6 +2711,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                 displayName: remote.displayName,
                 rankIndex: Number.isFinite(remote.rankIndex) ? remote.rankIndex : 0,
                 assignedPlotIndex: remote.assignedPlotIndex,
+                houseProfile: remote.houseProfile,
                 isLocal: false,
               });
             });
@@ -2681,11 +2727,13 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             const plot = RESIDENTIAL_HOUSE_PLOTS[assignment.plotIndex];
             if (!plot) continue;
 
+            const nextProfileSig = getHouseProfileSignature(assignment.houseProfile);
             const existing = dynamicHouses.get(assignment.playerId);
             if (!existing) {
               const houseGroup = createPlayerHouse3D(
                 assignment.displayName,
                 assignment.rankIndex,
+                assignment.houseProfile,
                 plot,
                 maxAnisotropy,
               );
@@ -2696,6 +2744,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                 group: houseGroup,
                 displayName: assignment.displayName,
                 rankIndex: assignment.rankIndex,
+                houseProfile: assignment.houseProfile,
+                profileSig: nextProfileSig,
                 wx: plot.wx,
                 wz: plot.wz,
                 rotY: plot.rotY,
@@ -2704,13 +2754,15 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             } else if (
               existing.plotId !== plot.id ||
               existing.displayName !== assignment.displayName ||
-              existing.rankIndex !== assignment.rankIndex
+              existing.rankIndex !== assignment.rankIndex ||
+              existing.profileSig !== nextProfileSig
             ) {
               outsideWorld.group.remove(existing.group);
               disposeObject3D(existing.group);
               const rebuiltGroup = createPlayerHouse3D(
                 assignment.displayName,
                 assignment.rankIndex,
+                assignment.houseProfile,
                 plot,
                 maxAnisotropy,
               );
@@ -2719,6 +2771,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               existing.group = rebuiltGroup;
               existing.displayName = assignment.displayName;
               existing.rankIndex = assignment.rankIndex;
+              existing.houseProfile = assignment.houseProfile;
+              existing.profileSig = nextProfileSig;
               existing.wx = plot.wx;
               existing.wz = plot.wz;
               existing.rotY = plot.rotY;
@@ -3191,6 +3245,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               missionNPC,
               roamingBots,
               animals,
+              st.currentZone !== 'outside' ? getActiveInteriorRoom(st.currentZone) : null,
             );
             _projVec.set(anchor.wx, anchor.wy, anchor.wz);
             _projVec.project(camera);
@@ -3373,6 +3428,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               timeSec,
               minimapRemoteMarkers,
               showRemoteLabels,
+              st.currentZone === 'house' ? activeHouseInteriorDef : null,
             );
           }
         }

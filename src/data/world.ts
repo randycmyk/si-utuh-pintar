@@ -131,7 +131,13 @@ export interface InteriorFurniture {
     | 'welcome_mat'
     | 'flower_pot'
     | 'family_car'
-    | 'motorcycle';
+    | 'motorcycle'
+    | 'swivel_chair'
+    | 'wall_map'
+    | 'display_shelf'
+    | 'trophy_cabinet'
+    | 'grand_sofa'
+    | 'grand_desk';
   nameEn: string;
   nameId: string;
   sentenceEn: string;
@@ -211,6 +217,14 @@ export interface InteriorRoomDef {
   familyMembers?: FamilyNpcDef[];
   furniture: InteriorFurniture[];
   npc?: InteriorNpcDef;
+  /** Optional inner room bounds within the room coordinate space (for dynamic house sizes Lv.1..4) */
+  bounds?: { minX: number; maxX: number; minY: number; maxY: number };
+  /** Optional dynamic house styling metadata */
+  houseLevel?: 1 | 2 | 3 | 4;
+  ownerDisplayName?: string;
+  accentColor?: string;
+  floorStyle?: 'wood_cabin' | 'modern_wood' | 'cyber_tile' | 'golden_marble';
+  wallPlaqueText?: string;
 }
 
 export const INTERIOR_ROOMS: Record<Exclude<ZoneId, 'outside'>, InteriorRoomDef> = {
@@ -218,8 +232,8 @@ export const INTERIOR_ROOMS: Record<Exclude<ZoneId, 'outside'>, InteriorRoomDef>
     id: 'house',
     width: HOUSE_INTERIOR_W,
     height: HOUSE_INTERIOR_H,
-    titleEn: "Kenzo's Family Home",
-    titleId: 'Rumah Keluarga',
+    titleEn: "Player's House",
+    titleId: 'Rumah Pemain',
     floorPrimary: '#DFB07D',
     floorSecondary: '#CF9C67',
     wallColor: '#7C2D12',
@@ -901,8 +915,8 @@ export interface WorldItemSpawn {
 }
 
 export const WORLD_ITEM_SPAWNS: WorldItemSpawn[] = [
-  { id: 'spawn_wrench_house', itemId: 'wrench', zone: 'house', x: 1018, y: 172 },
-  { id: 'spawn_key_house', itemId: 'golden_key', zone: 'house', x: 792, y: 586 },
+  { id: 'spawn_wrench_house', itemId: 'wrench', zone: 'house', x: 780, y: 700 },
+  { id: 'spawn_key_house', itemId: 'golden_key', zone: 'house', x: 580, y: 700 },
   { id: 'spawn_book_school', itemId: 'blue_book', zone: 'school', x: 112, y: 158 },
   { id: 'spawn_apple_market', itemId: 'apple', zone: 'market', x: 340, y: 176 },
   { id: 'spawn_medicine_market', itemId: 'medicine', zone: 'market', x: 516, y: 176 },

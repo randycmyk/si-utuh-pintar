@@ -16,11 +16,17 @@ import {
   WORLD_ITEM_SPAWNS,
   WORLD_QUESTS,
 } from '../data/world';
+import {
+  createDefaultHouseProfile,
+  getHouseInteriorDef,
+  sanitizeHouseProfile,
+} from '../data/houseProfiles';
 import { gameToWorld, isInsideOrganicIsland } from '../three/terrain';
 import {
   CarryItemId,
   EquippedLoadout,
   FamilyMemberId,
+  HouseProfile,
   InputMode,
   MultiplayerConfig,
   MultiplayerServerId,
@@ -53,6 +59,7 @@ export interface StoredPlayerIdentity {
     EquippedLoadout,
     'starterBody' | 'starterHair' | 'starterHairColor' | 'starterOutfitCombo' | 'starterFace'
   >;
+  houseProfile?: HouseProfile;
 }
 
 export function defaultMultiplayerConfig(): MultiplayerConfig {
@@ -109,8 +116,9 @@ export function loadOrCreatePlayerIdentity(): StoredPlayerIdentity {
         displayName,
         multiplayer: sanitizeMultiplayerConfig(parsed?.multiplayer),
         starterAppearance: sanitizeStarterFields(parsed?.starterAppearance),
+        houseProfile: sanitizeHouseProfile(parsed?.houseProfile, validId, 0),
       };
-      if (validId !== parsed?.playerId) {
+      if (validId !== parsed?.playerId || !parsed?.houseProfile) {
         localStorage.setItem(PLAYER_IDENTITY_KEY, JSON.stringify(identity));
       }
       return identity;
@@ -119,11 +127,13 @@ export function loadOrCreatePlayerIdentity(): StoredPlayerIdentity {
     // Ignore storage read errors
   }
 
+  const newPlayerId = generateUniquePlayerId();
   const created: StoredPlayerIdentity = {
-    playerId: generateUniquePlayerId(),
+    playerId: newPlayerId,
     displayName: DEFAULT_PLAYER_DISPLAY_NAME,
     multiplayer: defaultMultiplayerConfig(),
     starterAppearance: sanitizeStarterFields(),
+    houseProfile: createDefaultHouseProfile(newPlayerId, 0),
   };
   try {
     localStorage.setItem(PLAYER_IDENTITY_KEY, JSON.stringify(created));
@@ -136,12 +146,16 @@ export function loadOrCreatePlayerIdentity(): StoredPlayerIdentity {
 export function savePlayerIdentity(identity: StoredPlayerIdentity): void {
   try {
     let existingStarter: StoredPlayerIdentity['starterAppearance'];
-    if (!identity.starterAppearance) {
+    let existingHouse: HouseProfile | undefined;
+    if (!identity.starterAppearance || !identity.houseProfile) {
       const raw = localStorage.getItem(PLAYER_IDENTITY_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<StoredPlayerIdentity>;
         if (parsed?.starterAppearance) {
           existingStarter = sanitizeStarterFields(parsed.starterAppearance);
+        }
+        if (parsed?.houseProfile) {
+          existingHouse = sanitizeHouseProfile(parsed.houseProfile, identity.playerId, 0);
         }
       }
     }
@@ -152,6 +166,7 @@ export function savePlayerIdentity(identity: StoredPlayerIdentity): void {
         displayName: identity.displayName.trim().slice(0, 20) || DEFAULT_PLAYER_DISPLAY_NAME,
         multiplayer: sanitizeMultiplayerConfig(identity.multiplayer),
         starterAppearance: sanitizeStarterFields(identity.starterAppearance ?? existingStarter),
+        houseProfile: identity.houseProfile ?? existingHouse ?? createDefaultHouseProfile(identity.playerId, 0),
       }),
     );
   } catch {
@@ -171,19 +186,34 @@ export function createDefaultWorldItems(): WorldItemInstance[] {
 
 export function getLocalPlayer(state: PersistedGameState): PlayerRecord {
   const existing = state.players?.[state.localPlayerId];
-  if (existing) return existing;
+  if (existing) {
+    if (!existing.houseProfile) {
+      return {
+        ...existing,
+        houseProfile: createDefaultHouseProfile(existing.playerId, state.rankIndex ?? 0),
+      };
+    }
+    return existing;
+  }
+  const pid = state.localPlayerId || DEFAULT_LOCAL_PLAYER_ID;
   return {
-    playerId: state.localPlayerId || DEFAULT_LOCAL_PLAYER_ID,
+    playerId: pid,
     displayName: DEFAULT_PLAYER_DISPLAY_NAME,
     heldItem: state.heldItem ?? null,
     heldWorldItemId: null,
     avatarAppearance: state.equippedLoadout,
+    houseProfile: createDefaultHouseProfile(pid, state.rankIndex ?? 0),
     currentZone: state.currentZone,
     x: state.playerX,
     y: state.playerY,
     ridingVehicle: state.ridingVehicle,
     untilTouchCount: 0,
   };
+}
+
+export function getLocalPlayerHouseProfile(state: PersistedGameState): HouseProfile {
+  const lp = getLocalPlayer(state);
+  return sanitizeHouseProfile(lp.houseProfile, lp.playerId, state.rankIndex ?? 0);
 }
 
 export function formatPlayerText(text: string, displayName: string): string {
@@ -449,6 +479,7 @@ export function defaultState(): PersistedGameState {
     heldItem: null,
     heldWorldItemId: null,
     avatarAppearance: initialLoadout,
+    houseProfile: sanitizeHouseProfile(identity.houseProfile, localPlayerId, 0),
     currentZone: 'outside',
     x: DEFAULT_PLAYER_X,
     y: DEFAULT_PLAYER_Y,
@@ -526,8 +557,26 @@ export function reconcileRankProgress(state: PersistedGameState): PersistedGameS
       ? state.currentRegion
       : progress.unlockedRegions[progress.unlockedRegions.length - 1] ?? 'spawn_island';
 
+  const localPid = state.localPlayerId;
+  const existingLocal = state.players?.[localPid];
+  const syncedPlayers =
+    existingLocal && state.players
+      ? {
+          ...state.players,
+          [localPid]: {
+            ...existingLocal,
+            houseProfile: sanitizeHouseProfile(
+              existingLocal.houseProfile,
+              localPid,
+              progress.rankIndex,
+            ),
+          },
+        }
+      : state.players;
+
   return {
     ...state,
+    players: syncedPlayers,
     completedMainMissions: progress.completedMainMissions,
     totalMissions: progress.completedMainMissions,
     rankIndex: progress.rankIndex,
@@ -885,6 +934,23 @@ export function loadState(): PersistedGameState {
         cleanedPlayers[pid] = rec as PlayerRecord;
       }
     });
+    const resolvedHouseProfile = sanitizeHouseProfile(
+      rawSavedLocal?.houseProfile ?? identity.houseProfile,
+      localPlayerId,
+      st.rankIndex ?? 0,
+    );
+    if (st.currentZone === 'house') {
+      const dynRoom = getHouseInteriorDef(displayName, resolvedHouseProfile);
+      const b = dynRoom.bounds;
+      if (b) {
+        if (st.playerX < b.minX + 24 || st.playerX > b.maxX - 24) {
+          st.playerX = dynRoom.spawnX;
+        }
+        if (st.playerY < b.minY + 24 || st.playerY > b.maxY - 24) {
+          st.playerY = dynRoom.spawnY;
+        }
+      }
+    }
     st.players = {
       ...cleanedPlayers,
       [localPlayerId]: {
@@ -893,6 +959,7 @@ export function loadState(): PersistedGameState {
         heldItem: st.heldItem,
         heldWorldItemId: resolvedHeldWorldItemId,
         avatarAppearance: st.equippedLoadout,
+        houseProfile: resolvedHouseProfile,
         currentZone: st.currentZone,
         x: st.playerX,
         y: st.playerY,
@@ -970,6 +1037,7 @@ export function saveState(state: PersistedGameState): boolean {
       displayName: localPlayer.displayName,
       multiplayer: payload.multiplayer,
       starterAppearance: sanitizeStarterFields(localPlayer.avatarAppearance),
+      houseProfile: getLocalPlayerHouseProfile(payload),
     });
     return true;
   } catch {

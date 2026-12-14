@@ -35,6 +35,7 @@ import {
   BUILDINGS,
   INTERIOR_H,
   INTERIOR_ROOMS,
+  type InteriorRoomDef,
   INTERIOR_W,
   WORLD_ITEM_SPAWNS,
 } from '../data/world';
@@ -2120,6 +2121,7 @@ export function renderMinimapScene(
   timeSec = 0,
   remotePlayers: readonly MinimapRemotePlayerMarker[] = [],
   showRemoteLabels = false,
+  customInteriorRoom: InteriorRoomDef | null = null,
 ): void {
   const mw = mCtx.canvas.width || 96;
   const mh = mCtx.canvas.height || 96;
@@ -2246,13 +2248,26 @@ export function renderMinimapScene(
   };
 
   if (currentZone !== 'outside') {
-    const room = INTERIOR_ROOMS[currentZone];
+    const room = customInteriorRoom ?? INTERIOR_ROOMS[currentZone];
     const sx = mw / room.width;
     const sy = mh / room.height;
-    mCtx.fillStyle = room.wallColor;
+    mCtx.fillStyle = '#0F172A';
     mCtx.fillRect(0, 0, mw, mh);
-    mCtx.fillStyle = room.floorPrimary;
-    mCtx.fillRect(3 * uiScale, 6 * uiScale, mw - 6 * uiScale, mh - 10 * uiScale);
+    if (room.bounds) {
+      const bx = room.bounds.minX * sx;
+      const by = room.bounds.minY * sy;
+      const bw = (room.bounds.maxX - room.bounds.minX) * sx;
+      const bh = (room.bounds.maxY - room.bounds.minY) * sy;
+      mCtx.fillStyle = room.wallColor;
+      mCtx.fillRect(bx - 2 * uiScale, by - 2 * uiScale, bw + 4 * uiScale, bh + 4 * uiScale);
+      mCtx.fillStyle = room.floorPrimary;
+      mCtx.fillRect(bx, by, bw, bh);
+    } else {
+      mCtx.fillStyle = room.wallColor;
+      mCtx.fillRect(0, 0, mw, mh);
+      mCtx.fillStyle = room.floorPrimary;
+      mCtx.fillRect(3 * uiScale, 6 * uiScale, mw - 6 * uiScale, mh - 10 * uiScale);
+    }
 
     // Room floor zones (Front Porch wood, Garage concrete, room carpets)
     if (room.zoneSurfaces) {

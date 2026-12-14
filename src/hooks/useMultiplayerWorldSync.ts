@@ -11,15 +11,24 @@ import {
 } from '../lib/supabaseClient';
 import { computeRankFromMainMissions } from '../data/regions';
 import {
+  getHouseProfileSignature,
+  sanitizeHouseProfile,
+} from '../data/houseProfiles';
+import {
   RANKS,
   type CarryItemId,
   type EquippedLoadout,
+  type HouseProfile,
   type PersistedGameState,
   type PlayerActionState,
   type PlayerId,
   type VehicleId,
 } from '../types/game';
-import { defaultLoadout, getLocalPlayer } from '../utils/storage';
+import {
+  defaultLoadout,
+  getLocalPlayer,
+  getLocalPlayerHouseProfile,
+} from '../utils/storage';
 import { filterSafeChatText, type ChatVoiceLang } from '../utils/chatFilter';
 import { pickAvailablePlotIndex, TOTAL_HOUSING_PLOTS } from '../three/remoteHouses';
 
@@ -54,6 +63,7 @@ export interface RemotePlayerSyncState {
   completedMainMissions: number;
   coins: number;
   assignedPlotIndex: number | null;
+  houseProfile: HouseProfile;
   lastSeenAt: number;
 }
 
@@ -74,6 +84,7 @@ interface PlayerRealtimePayload {
   completedMainMissions?: number;
   coins?: number;
   assignedPlotIndex?: number;
+  houseProfile?: HouseProfile;
   ts: number;
 }
 
@@ -189,8 +200,11 @@ function parseRemotePayload(raw: unknown): RemotePlayerSyncState | null {
       ? p.assignedPlotIndex
       : null;
 
+  const cleanPid = p.playerId.trim();
+  const houseProfile = sanitizeHouseProfile(p.houseProfile, cleanPid, rankIndex);
+
   return {
-    playerId: p.playerId.trim(),
+    playerId: cleanPid,
     displayName,
     x: p.x,
     y: p.y,
@@ -206,6 +220,7 @@ function parseRemotePayload(raw: unknown): RemotePlayerSyncState | null {
     completedMainMissions,
     coins,
     assignedPlotIndex,
+    houseProfile,
     lastSeenAt: Date.now(),
   };
 }
@@ -219,8 +234,9 @@ function buildAppearanceSignature(
   completedMainMissions: number,
   coins: number,
   assignedPlotIndex: number,
+  houseProfile: HouseProfile,
 ): string {
-  return `${displayName}|${getAvatarAppearanceSignature(eq)}|${heldItem ?? ''}|${ridingVehicle ?? ''}|${rankIndex}|${completedMainMissions}|${coins}|${assignedPlotIndex}`;
+  return `${displayName}|${getAvatarAppearanceSignature(eq)}|${heldItem ?? ''}|${ridingVehicle ?? ''}|${rankIndex}|${completedMainMissions}|${coins}|${assignedPlotIndex}|${getHouseProfileSignature(houseProfile)}`;
 }
 
 function parseIncomingChatPayload(raw: unknown): PlayerChatMessage | null {
@@ -288,6 +304,7 @@ export function useMultiplayerWorldSync(params: {
   const isSubscribedRef = useRef(false);
 
   const localPlayer = getLocalPlayer(state);
+  const localHouseProfile = getLocalPlayerHouseProfile(state);
   const localAppearanceSig = buildAppearanceSignature(
     localPlayer.displayName,
     localPlayer.avatarAppearance,
@@ -297,6 +314,7 @@ export function useMultiplayerWorldSync(params: {
     state.completedMainMissions,
     state.coins,
     localAssignedPlotIndex,
+    localHouseProfile,
   );
 
   const channelName = getZoneMultiplayerChannelName(
@@ -312,6 +330,7 @@ export function useMultiplayerWorldSync(params: {
     const t = localTransformRef.current;
     const rankProgress = computeRankFromMainMissions(st.completedMainMissions);
     const safeRankIdx = rankProgress.rankIndex;
+    const houseProfile = sanitizeHouseProfile(lp.houseProfile, st.localPlayerId, safeRankIdx);
     return {
       playerId: st.localPlayerId,
       displayName: lp.displayName,
@@ -329,6 +348,7 @@ export function useMultiplayerWorldSync(params: {
       completedMainMissions: rankProgress.completedMainMissions,
       coins: st.coins,
       assignedPlotIndex: localAssignedPlotIndexRef.current,
+      houseProfile,
       ts: Date.now(),
     };
   };
@@ -462,6 +482,7 @@ export function useMultiplayerWorldSync(params: {
             completedMainMissions: parsed.completedMainMissions,
             coins: parsed.coins,
             assignedPlotIndex: parsed.assignedPlotIndex ?? existing.assignedPlotIndex,
+            houseProfile: parsed.houseProfile,
             lastSeenAt: Date.now(),
           });
         } else {
@@ -593,6 +614,7 @@ export function useMultiplayerWorldSync(params: {
 
       const now = Date.now();
       const lp = getLocalPlayer(stateRef.current);
+      const currentHouseProfile = getLocalPlayerHouseProfile(stateRef.current);
       const currentSig = buildAppearanceSignature(
         lp.displayName,
         lp.avatarAppearance,
@@ -602,6 +624,7 @@ export function useMultiplayerWorldSync(params: {
         stateRef.current.completedMainMissions,
         stateRef.current.coins,
         localAssignedPlotIndexRef.current,
+        currentHouseProfile,
       );
 
       const movedEnough =

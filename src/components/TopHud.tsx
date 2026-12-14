@@ -37,6 +37,7 @@ interface TopHudProps {
   minimapRef: React.RefObject<HTMLCanvasElement | null>;
   onlinePlayerCount: number;
   multiplayerStatus: SupabaseConnectionStatus;
+  activeHouseTitle?: string | null;
   onOpenWorldMap: () => void;
   onOpenShop: () => void;
   onOpenWorldQuests: () => void;
@@ -50,6 +51,7 @@ export const TopHud: React.FC<TopHudProps> = ({
   minimapRef,
   onlinePlayerCount,
   multiplayerStatus,
+  activeHouseTitle,
   onOpenWorldMap,
   onOpenShop,
   onOpenWorldQuests,
@@ -72,7 +74,9 @@ export const TopHud: React.FC<TopHudProps> = ({
   const zoneBanner =
     state.currentZone === 'outside'
       ? activeRegion.shortBanner
-      : INTERIOR_ROOMS[state.currentZone].titleEn.toUpperCase();
+      : state.currentZone === 'house' && activeHouseTitle
+        ? activeHouseTitle.toUpperCase()
+        : INTERIOR_ROOMS[state.currentZone].titleEn.toUpperCase();
 
   const trackerDesc = !state.bridgeRepaired
     ? 'Go East to Officer Bob at the Broken Signal Bridge!'

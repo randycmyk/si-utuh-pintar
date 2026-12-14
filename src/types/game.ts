@@ -177,12 +177,38 @@ export type PlayerActionState =
   | 'wave'
   | 'cheer';
 
+export type YardDecorType =
+  | 'flower_garden'
+  | 'garden_lamps'
+  | 'neon_fountain'
+  | 'pine_hedge'
+  | 'stone_lanterns'
+  | 'royal_statue';
+
+export interface HouseProfile {
+  houseLevel: 1 | 2 | 3 | 4;
+  wallColor: string;
+  roofColor: string;
+  yardDecorType: YardDecorType;
+  ownedFurniture: string[];
+}
+
+export interface ActiveHouseView {
+  ownerId: PlayerId;
+  displayName: string;
+  plotIndex: number;
+  rankIndex: number;
+  houseProfile: HouseProfile;
+  isOwnHouse: boolean;
+}
+
 export interface PlayerRecord {
   playerId: PlayerId;
   displayName: string;
   heldItem: CarryItemId | null;
   heldWorldItemId: string | null;
   avatarAppearance: EquippedLoadout;
+  houseProfile?: HouseProfile;
   currentZone: ZoneId;
   x: number;
   y: number;
@@ -310,6 +336,7 @@ export type InteractTarget =
       houseOwnerName?: string;
       housePlotIndex?: number;
       houseRankIndex?: number;
+      houseProfile?: HouseProfile;
       spawnOutsideX?: number;
       spawnOutsideY?: number;
     }
