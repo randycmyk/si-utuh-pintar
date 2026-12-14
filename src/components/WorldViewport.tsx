@@ -1257,16 +1257,32 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         return true;
       };
 
-      // Resize Handling
+      // Resize Handling (automatically adapts on fullscreen, orientation, and mobile address-bar changes)
+      let delayedResizeTimer: number | null = null;
       const resize = () => {
-        const w = Math.max(1, container.clientWidth);
-        const h = Math.max(1, container.clientHeight);
+        const w = Math.max(1, container.clientWidth || window.innerWidth);
+        const h = Math.max(1, container.clientHeight || window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h, false);
       };
+      const scheduleResize = () => {
+        resize();
+        if (delayedResizeTimer !== null) {
+          window.clearTimeout(delayedResizeTimer);
+        }
+        delayedResizeTimer = window.setTimeout(() => {
+          delayedResizeTimer = null;
+          if (!disposed) resize();
+        }, 120);
+      };
       resize();
       window.addEventListener('resize', resize);
+      window.addEventListener('orientationchange', scheduleResize);
+      document.addEventListener('fullscreenchange', scheduleResize);
+      document.addEventListener('webkitfullscreenchange', scheduleResize);
+      window.visualViewport?.addEventListener('resize', resize);
 
       // Collision Logic (identical canonical 2D map bounds so saves & gameplay stay 100% consistent)
       const isBlocked = (nx: number, ny: number): boolean => {
@@ -3443,6 +3459,11 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         raycastUntilFnRef.current = null;
         localTransformOutRef.current.current.ready = false;
         window.removeEventListener('resize', resize);
+        window.removeEventListener('orientationchange', scheduleResize);
+        document.removeEventListener('fullscreenchange', scheduleResize);
+        document.removeEventListener('webkitfullscreenchange', scheduleResize);
+        window.visualViewport?.removeEventListener('resize', resize);
+        if (delayedResizeTimer !== null) window.clearTimeout(delayedResizeTimer);
         if (animId) cancelAnimationFrame(animId);
         if (timerId !== null) window.clearTimeout(timerId);
 

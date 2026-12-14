@@ -51,6 +51,7 @@ import {
   getLocalPlayer,
 } from '../utils/storage';
 import { LobbyAvatar3D } from './LobbyAvatar3D';
+import { PWAInstallButton } from './PWAInstallButton';
 
 const SPLASH_DURATION_MS = 2800;
 const SPLASH_FADE_MS = 420;
@@ -467,6 +468,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
             <span className="inline-flex items-center rounded-md border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-200 sm:text-xs">
               Created &amp; Idea by: Orang Barabai
             </span>
+            <PWAInstallButton />
           </div>
         </header>
 

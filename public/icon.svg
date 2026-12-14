@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="58%">
+      <stop offset="0%" stop-color="#1d4ed8" />
+      <stop offset="60%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#020617" />
+    </radialGradient>
+    <linearGradient id="ring" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="50%" stop-color="#fbbf24" />
+      <stop offset="100%" stop-color="#22d3ee" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <circle cx="256" cy="264" r="184" stroke="url(#ring)" stroke-width="14" opacity="0.92" />
+  <!-- Robot Cat Ears -->
+  <path d="M150 226L134 134L214 176Z" fill="#92400e" stroke="#e2e8f0" stroke-width="8" stroke-linejoin="round" />
+  <path d="M362 226L378 134L298 176Z" fill="#92400e" stroke="#e2e8f0" stroke-width="8" stroke-linejoin="round" />
+  <path d="M158 206L149 156L194 182Z" fill="#fb7185" />
+  <path d="M354 206L363 156L318 182Z" fill="#fb7185" />
+  <!-- Star Antenna -->
+  <line x1="256" y1="168" x2="256" y2="122" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" />
+  <path d="M256 78L269 106L300 110L277 131L283 162L256 147L229 162L235 131L212 110L243 106Z" fill="#fbbf24" stroke="#fef3c7" stroke-width="4" stroke-linejoin="round" />
+  <!-- Robot Cat Head -->
+  <ellipse cx="256" cy="274" rx="122" ry="104" fill="#f8fafc" stroke="#92400e" stroke-width="12" />
+  <path d="M138 256C146 196 196 168 256 168C316 168 366 196 374 256C340 232 298 222 256 222C214 222 172 232 138 256Z" fill="#92400e" />
+  <!-- Glowing Cyan Eyes -->
+  <rect x="172" y="236" width="64" height="52" rx="20" fill="#0f172a" />
+  <rect x="276" y="236" width="64" height="52" rx="20" fill="#0f172a" />
+  <rect x="184" y="246" width="40" height="32" rx="12" fill="#22d3ee" />
+  <rect x="288" y="246" width="40" height="32" rx="12" fill="#22d3ee" />
+  <circle cx="198" cy="256" r="7" fill="#ecfeff" />
+  <circle cx="302" cy="256" r="7" fill="#ecfeff" />
+  <!-- Nose & Smile -->
+  <polygon points="244,300 268,300 256,314" fill="#fb7185" />
+  <path d="M226 322Q241 338 256 324Q271 338 286 322" stroke="#334155" stroke-width="8" stroke-linecap="round" fill="none" />
+</svg>

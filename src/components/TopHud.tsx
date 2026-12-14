@@ -6,7 +6,9 @@ import {
   Hand,
   LogOut,
   Map as MapIcon,
+  Maximize,
   Maximize2,
+  Minimize,
   Minimize2,
   Pause,
   RotateCcw,
@@ -21,6 +23,7 @@ import {
 } from 'lucide-react';
 import { getRegionById } from '../data/regions';
 import { CARRY_ITEMS, INTERIOR_ROOMS, VEHICLES, WORLD_QUESTS } from '../data/world';
+import { useFullscreen } from '../hooks/useFullscreen';
 import {
   getCompactRoomLabel,
   type SupabaseConnectionStatus,
@@ -101,6 +104,7 @@ export const TopHud: React.FC<TopHudProps> = ({
   const [timerCycle, setTimerCycle] = useState(0);
   const [minimapZoomed, setMinimapZoomed] = useState(false);
   const [minimapHovered, setMinimapHovered] = useState(false);
+  const { isFullscreen, toggleFullscreen } = useFullscreen();
 
   const missionAreaRef = useRef<HTMLDivElement | null>(null);
   const autoHideTimerRef = useRef<number | null>(null);
@@ -327,6 +331,28 @@ export const TopHud: React.FC<TopHudProps> = ({
               className="inline-flex cursor-pointer items-center justify-center rounded-xl border border-slate-600 bg-slate-800 px-2.5 py-2 text-xs font-extrabold whitespace-nowrap text-white shadow-[0_2px_0_#0f172a] transition-transform hover:bg-slate-700 active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-sky-300 sm:px-3"
             >
               <Pause className="h-3.5 w-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                AudioMgr.playSFX('click');
+                void toggleFullscreen();
+              }}
+              aria-label={isFullscreen ? 'Exit Fullscreen Mode' : 'Enter Fullscreen Mode'}
+              aria-pressed={isFullscreen}
+              title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+              className={`inline-flex cursor-pointer items-center justify-center rounded-xl border px-2.5 py-2 text-xs font-extrabold whitespace-nowrap shadow-[0_2px_0_#0f172a] transition-transform active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-cyan-300 sm:px-3 ${
+                isFullscreen
+                  ? 'border-cyan-400/80 bg-cyan-500/25 text-cyan-200 hover:bg-cyan-500/35'
+                  : 'border-slate-600 bg-slate-800 text-white hover:bg-slate-700'
+              }`}
+            >
+              {isFullscreen ? (
+                <Minimize className="h-3.5 w-3.5" />
+              ) : (
+                <Maximize className="h-3.5 w-3.5" />
+              )}
             </button>
           </div>
         </nav>

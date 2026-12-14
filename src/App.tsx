@@ -82,6 +82,7 @@ import {
   speakProximityPlayerChat,
 } from './utils/chatFilter';
 import { applyCoinMultiplier, computeActiveBuffs } from './utils/buffs';
+import { enterAppFullscreen } from './utils/fullscreen';
 import {
   formatPlayerText,
   getLocalPlayer,
@@ -847,6 +848,7 @@ export default function App() {
   );
 
   const handleContinueAdventure = (committedName?: string) => {
+    void enterAppFullscreen();
     const current = gameStateRef.current;
     const cleanName = committedName?.trim().slice(0, 20);
     const readyState = cleanName
@@ -863,6 +865,7 @@ export default function App() {
 
   const handleConfirmNewGame = () => {
     AudioMgr.playSFX('click');
+    void enterAppFullscreen();
     const prev = gameStateRef.current;
     const prevPlayer = getLocalPlayer(prev);
     savePlayerIdentity({
