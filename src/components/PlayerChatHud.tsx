@@ -77,7 +77,7 @@ const QUICK_CHATS: Record<ChatVoiceLang, string[]> = {
   ],
 };
 
-interface PlayerChatHudProps {
+export interface PlayerChatHudProps {
   messages: PlayerChatMessage[];
   isMultiplayer: boolean;
   roomLabel: string;
@@ -87,6 +87,11 @@ interface PlayerChatHudProps {
   onToggleTts: () => void;
   onSendSafeMessage: (cleanText: string, lang: ChatVoiceLang, isVoice: boolean) => void;
   onShowWarning: (msg: string) => void;
+  emoteControls?: React.ReactNode;
+  sprintButton?: React.ReactNode;
+  jumpButton?: React.ReactNode;
+  sitButton?: React.ReactNode;
+  dismountButton?: React.ReactNode;
 }
 
 export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
@@ -99,6 +104,11 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
   onToggleTts,
   onSendSafeMessage,
   onShowWarning,
+  emoteControls,
+  sprintButton,
+  jumpButton,
+  sitButton,
+  dismountButton,
 }) => {
   const [panelOpen, setPanelOpen] = useState(false);
   const [inputText, setInputText] = useState('');
@@ -347,9 +357,40 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
   };
 
   const quickChats = QUICK_CHATS[voiceLang];
+  const hasActionGrid = Boolean(sprintButton || jumpButton || sitButton);
+
+  const speakButton = (
+    <button
+      type="button"
+      onPointerDown={handleMicPointerDown}
+      onPointerUp={handleMicPointerUp}
+      onPointerCancel={handleMicPointerUp}
+      aria-label="Hold or tap to Speak"
+      title={`Hold or tap to speak (${voiceLang === 'id-ID' ? 'Indonesian' : 'English'})`}
+      className={`relative flex h-12 w-[58px] cursor-pointer touch-none flex-col items-center justify-center rounded-xl border-2 px-1.5 text-[10px] leading-none font-black transition-transform select-none active:scale-95 sm:w-[66px] ${
+        isListening
+          ? 'border-rose-100 bg-gradient-to-b from-rose-500 to-red-600 text-white shadow-[0_3px_0_#881337,0_0_20px_rgba(244,63,94,0.8)]'
+          : speechSupported
+            ? 'border-emerald-200 bg-gradient-to-b from-emerald-400 via-teal-500 to-sky-600 text-white shadow-[0_3px_0_#0f766e,0_6px_16px_rgba(14,165,233,0.42)] hover:brightness-105'
+            : 'border-slate-500 bg-slate-800/95 text-slate-300 shadow-[0_3px_0_#0f172a]'
+      }`}
+    >
+      {isListening && (
+        <span className="pointer-events-none absolute -inset-1 animate-ping rounded-xl border-2 border-rose-400/75" />
+      )}
+      {speechSupported ? (
+        <Mic className="h-4 w-4 drop-shadow" />
+      ) : (
+        <MicOff className="h-4 w-4" />
+      )}
+      <span className="mt-0.5 truncate">{isListening ? 'Stop' : 'Speak'}</span>
+    </button>
+  );
 
   return (
-    <div className="pointer-events-none fixed right-3 bottom-5 z-35 flex flex-col items-end gap-2 sm:right-5 sm:bottom-6">
+    <>
+      {/* Floating Chat Panel, Listening Status & Notices (neatly above all bottom controls) */}
+      <div className="pointer-events-none fixed right-[calc(14px_+_env(safe-area-inset-right,0px))] bottom-[calc(154px_+_env(safe-area-inset-bottom,0px))] z-40 flex flex-col items-end gap-2 sm:right-5 sm:bottom-[164px]">
       {/* Live Pulsing "Mendengarkan..." Indicator Pill */}
       {isListening && (
         <div
@@ -608,13 +649,15 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
           </form>
         </div>
       )}
+      </div>
 
-      {/* Bottom-Right HUD Communication Cluster: Chat Button + Round Push-to-Talk Mic Button */}
+      {/* Bottom-Center Cluster: Dismount (10px above when riding) + Compact Chat ID Button */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
-        className="pointer-events-auto flex items-end gap-2.5"
+        className="pointer-events-none fixed bottom-[calc(24px_+_env(safe-area-inset-bottom,0px))] left-1/2 z-35 flex -translate-x-1/2 flex-col items-center gap-[10px]"
       >
-        {/* Chat Toggle Button */}
+        {dismountButton && <div className="pointer-events-auto">{dismountButton}</div>}
+
         <button
           type="button"
           onClick={() => {
@@ -622,13 +665,13 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
             setPanelOpen((prev) => !prev);
           }}
           aria-label="Open Player Chat"
-          className={`relative inline-flex h-12 cursor-pointer items-center gap-1.5 rounded-full border-2 px-3.5 text-xs font-black shadow-lg transition-transform active:scale-95 ${
+          className={`pointer-events-auto relative inline-flex h-11 cursor-pointer items-center gap-1 rounded-full border-2 px-3 text-[11px] font-black whitespace-nowrap shadow-lg transition-transform active:scale-95 sm:h-12 sm:gap-1.5 sm:px-3.5 sm:text-xs ${
             panelOpen
-              ? 'border-sky-200 bg-sky-500 text-slate-950 shadow-[0_4px_0_#0369a1]'
-              : 'border-sky-300/80 bg-slate-950/90 text-white shadow-[0_4px_0_#0f172a] hover:bg-slate-900'
+              ? 'border-sky-200 bg-sky-500 text-slate-950 shadow-[0_3px_0_#0369a1]'
+              : 'border-sky-300/80 bg-slate-950/92 text-white shadow-[0_3px_0_#0f172a] hover:bg-slate-900'
           }`}
         >
-          <MessageCircle className="h-4 w-4" />
+          <MessageCircle className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
           <span>Chat</span>
           <span
             className={`rounded-md px-1 py-0.5 text-[9px] font-black ${
@@ -643,44 +686,26 @@ export const PlayerChatHud: React.FC<PlayerChatHudProps> = ({
             </span>
           )}
         </button>
-
-        {/* Round Push-to-Talk Microphone Button ("🎙️ Speak") */}
-        <div className="flex flex-col items-center gap-1">
-          <button
-            type="button"
-            onPointerDown={handleMicPointerDown}
-            onPointerUp={handleMicPointerUp}
-            onPointerCancel={handleMicPointerUp}
-            aria-label="Hold or tap to Speak"
-            title={`Hold or tap to speak (${voiceLang === 'id-ID' ? 'Indonesian' : 'English'})`}
-            className={`relative flex h-14 w-14 cursor-pointer touch-none items-center justify-center rounded-full border-2 transition-transform select-none active:scale-95 ${
-              isListening
-                ? 'border-rose-100 bg-gradient-to-b from-rose-500 to-red-600 text-white shadow-[0_4px_0_#881337,0_0_24px_rgba(244,63,94,0.8)]'
-                : speechSupported
-                  ? 'border-emerald-200 bg-gradient-to-b from-emerald-400 via-teal-500 to-sky-600 text-white shadow-[0_4px_0_#0f766e,0_8px_20px_rgba(14,165,233,0.45)] hover:brightness-105'
-                  : 'border-slate-500 bg-slate-800/95 text-slate-300 shadow-[0_4px_0_#0f172a]'
-            }`}
-          >
-            {isListening && (
-              <span className="pointer-events-none absolute -inset-1.5 animate-ping rounded-full border-2 border-rose-400/75" />
-            )}
-            {speechSupported ? (
-              <Mic className="h-6 w-6 drop-shadow" />
-            ) : (
-              <MicOff className="h-6 w-6" />
-            )}
-          </button>
-          <span
-            className={`rounded-full border px-2 py-0.5 text-[10px] font-black shadow-md ${
-              isListening
-                ? 'border-rose-300 bg-rose-600 text-white'
-                : 'border-slate-600/80 bg-slate-950/90 text-sky-100'
-            }`}
-          >
-            {isListening ? 'Listening...' : '🎙️ Speak'}
-          </span>
-        </div>
       </div>
-    </div>
+
+      {/* Bottom-Right Cluster: Clean 2x2 Action & Speak Grid (gap: 10px, uniform height, zero overlap) */}
+      <div
+        onPointerDown={(e) => e.stopPropagation()}
+        className="pointer-events-none fixed right-[calc(14px_+_env(safe-area-inset-right,0px))] bottom-[calc(24px_+_env(safe-area-inset-bottom,0px))] z-35 flex flex-col items-end gap-[10px] sm:right-5"
+      >
+        {emoteControls && <div className="pointer-events-auto flex flex-col items-end gap-1.5">{emoteControls}</div>}
+
+        {hasActionGrid ? (
+          <div className="pointer-events-auto grid grid-cols-2 gap-[10px]">
+            {sprintButton}
+            {jumpButton}
+            {sitButton}
+            {speakButton}
+          </div>
+        ) : (
+          <div className="pointer-events-auto">{speakButton}</div>
+        )}
+      </div>
+    </>
   );
 };

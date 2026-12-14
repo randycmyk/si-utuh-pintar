@@ -14,7 +14,6 @@ import {
   ShopModal,
   WorldQuestsModal,
 } from './components/Modals';
-import { PlayerChatHud } from './components/PlayerChatHud';
 import { SplashScreen } from './components/SplashScreen';
 import { TopHud } from './components/TopHud';
 import { WorldMapModal } from './components/WorldMapModal';
@@ -1724,6 +1723,17 @@ export default function App() {
             onTriggerVehicleMilestone={handleTriggerVehicleMilestone}
             onGateLocked={handleGateLocked}
             onRegionEnter={handleRegionEnter}
+            chatHud={{
+              messages: chatMessages,
+              isMultiplayer: gameState.multiplayer.mode === 'multiplayer',
+              roomLabel: getCompactRoomLabel(gameState.multiplayer),
+              voiceLang,
+              ttsEnabled: chatTtsEnabled,
+              onChangeVoiceLang: handleChangeVoiceLang,
+              onToggleTts: handleToggleChatTts,
+              onSendSafeMessage: handleSendSafePlayerChat,
+              onShowWarning: (warn) => showToast(warn, 4200),
+            }}
           />
 
           {!dialogOpen && (
@@ -1755,20 +1765,6 @@ export default function App() {
                 setPauseOpen(true);
               }}
               onReleaseHeldItem={handleReleaseHeldItem}
-            />
-          )}
-
-          {!dialogOpen && !isWorldPaused && (
-            <PlayerChatHud
-              messages={chatMessages}
-              isMultiplayer={gameState.multiplayer.mode === 'multiplayer'}
-              roomLabel={getCompactRoomLabel(gameState.multiplayer)}
-              voiceLang={voiceLang}
-              ttsEnabled={chatTtsEnabled}
-              onChangeVoiceLang={handleChangeVoiceLang}
-              onToggleTts={handleToggleChatTts}
-              onSendSafeMessage={handleSendSafePlayerChat}
-              onShowWarning={(warn) => showToast(warn, 4200)}
             />
           )}
 

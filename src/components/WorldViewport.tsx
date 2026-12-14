@@ -114,6 +114,7 @@ import {
 } from '../data/houseProfiles';
 import type { InteriorRoomDef } from '../data/world';
 import { getCompactRoomLabel } from '../lib/supabaseClient';
+import { PlayerChatHud, type PlayerChatHudProps } from './PlayerChatHud';
 import {
   ActiveHouseView,
   AnimalEntity,
@@ -435,6 +436,10 @@ interface WorldViewportProps {
   onTriggerVehicleMilestone: (milestone: 'bike_to_school' | 'boat_to_east_island') => void;
   onGateLocked?: (gate: RankForcefieldGateDef, remainingMissions: number) => void;
   onRegionEnter?: (regionId: WorldRegionId) => void;
+  chatHud?: Omit<
+    PlayerChatHudProps,
+    'emoteControls' | 'sprintButton' | 'jumpButton' | 'sitButton' | 'dismountButton'
+  >;
 }
 
 export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewportProps>(
@@ -458,6 +463,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       onTriggerVehicleMilestone,
       onGateLocked,
       onRegionEnter,
+      chatHud,
     },
     ref,
   ) => {
@@ -3502,7 +3508,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       const rect = zone.getBoundingClientRect();
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
-      const maxR = 36;
+      const maxR = 32;
       let dx = clientX - cx;
       let dy = clientY - cy;
       const dist = Math.hypot(dx, dy);
@@ -3855,7 +3861,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           </div>
         )}
 
-        {/* Virtual Joystick (Bottom-Left, Camera-Relative 360° Movement; Independent touch.identifier) */}
+        {/* Virtual Joystick (Bottom-Left, 110px diameter, safe-area inset so 100% intact in Fullscreen) */}
         {!dialogOpen && (
           <div
             ref={joyZoneRef}
@@ -3864,182 +3870,202 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             onPointerUp={handleJoyUp}
             onPointerCancel={handleJoyUp}
             aria-label="Movement Joystick"
-            className="absolute bottom-6 left-5 z-25 flex h-28 w-28 touch-none items-center justify-center rounded-full border-2 border-white/35 bg-slate-950/65 shadow-lg"
+            className="absolute bottom-[calc(28px_+_env(safe-area-inset-bottom,0px))] left-[calc(24px_+_env(safe-area-inset-left,0px))] z-25 flex h-[110px] w-[110px] touch-none items-center justify-center rounded-full border-2 border-white/35 bg-slate-950/65 shadow-lg"
           >
             <div
               ref={joyKnobRef}
-              className="pointer-events-none h-12 w-12 rounded-full border-2 border-white bg-gradient-to-br from-sky-400 to-blue-600 shadow-md"
+              className="pointer-events-none h-11 w-11 rounded-full border-2 border-white bg-gradient-to-br from-sky-400 to-blue-600 shadow-md"
             />
           </div>
         )}
 
-        {/* Mobile-Friendly Player Action Bar (Right side, neatly above Chat/Mic & clear of Minimap & Joystick) */}
-        {!dialogOpen && !paused && !state.ridingVehicle && (
-          <div
-            onPointerDown={(e) => e.stopPropagation()}
-            className="absolute right-3 bottom-[114px] z-25 flex flex-col items-end gap-1.5 sm:right-5 sm:bottom-[122px]"
-          >
-            {/* Compact Emote Picker Popover (Wave / Cheer) */}
-            {emoteMenuOpen && (
-              <div className="flex items-center gap-1.5 rounded-2xl border-2 border-amber-300/80 bg-slate-950/95 p-1.5 shadow-xl backdrop-blur-md">
+        {/* Unified Non-Overlapping Bottom-Center (Dismount + Chat ID) & Bottom-Right 2x2 Grid (Sprint, Jump, Sit, Speak) */}
+        {!dialogOpen && !paused && chatHud && (
+          <PlayerChatHud
+            {...chatHud}
+            emoteControls={
+              !state.ridingVehicle ? (
+                <>
+                  {emoteMenuOpen && (
+                    <div className="flex items-center gap-1.5 rounded-2xl border-2 border-amber-300/80 bg-slate-950/95 p-1.5 shadow-xl backdrop-blur-md">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const act = playerActionRef.current;
+                          act.isSitting = false;
+                          act.sitSeatOffsetY = 0;
+                          setIsSittingUi(false);
+                          act.emoteType = 'wave';
+                          act.emoteTimer = 2.4;
+                          setActiveEmoteUi('wave');
+                          setEmoteMenuOpen(false);
+                          AudioMgr.playSFX('click');
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-sky-500/25 px-2.5 py-1.5 text-[11px] font-black text-sky-100 transition-transform hover:bg-sky-500/40 active:scale-95"
+                      >
+                        <span>👋</span>
+                        <span>Wave</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const act = playerActionRef.current;
+                          act.isSitting = false;
+                          act.sitSeatOffsetY = 0;
+                          setIsSittingUi(false);
+                          act.emoteType = 'cheer';
+                          act.emoteTimer = 2.6;
+                          setActiveEmoteUi('cheer');
+                          setEmoteMenuOpen(false);
+                          AudioMgr.playSFX('correct');
+                          const p = playerRef.current;
+                          const wp = gameToWorld(p.x, p.y, stateRef.current.currentZone);
+                          const gy =
+                            stateRef.current.currentZone === 'outside'
+                              ? getWalkableGroundY(wp.x, wp.z, false)
+                              : 0;
+                          pendingBurstsRef.current.push(
+                            { wx: wp.x, wy: gy + 2.1, wz: wp.z, color: '#FACC15', count: 10 },
+                            { wx: wp.x, wy: gy + 2.3, wz: wp.z, color: '#38BDF8', count: 8 },
+                          );
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-amber-400/25 px-2.5 py-1.5 text-[11px] font-black text-amber-100 transition-transform hover:bg-amber-400/40 active:scale-95"
+                      >
+                        <span>🎉</span>
+                        <span>Cheer</span>
+                      </button>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      AudioMgr.playSFX('click');
+                      setEmoteMenuOpen((prev) => !prev);
+                    }}
+                    aria-label="Emote"
+                    title="Choose Wave or Cheer Emote"
+                    className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border-2 px-2.5 text-[10px] font-black shadow-md transition-transform active:scale-95 ${
+                      emoteMenuOpen || activeEmoteUi
+                        ? 'border-fuchsia-200 bg-gradient-to-b from-fuchsia-500 to-purple-600 text-white'
+                        : 'border-slate-500/85 bg-slate-950/88 text-white hover:bg-slate-900'
+                    }`}
+                  >
+                    <span className="text-xs leading-none">
+                      {activeEmoteUi === 'cheer' ? '🎉' : '👋'}
+                    </span>
+                    <span>Emote</span>
+                  </button>
+                </>
+              ) : null
+            }
+            sprintButton={
+              !state.ridingVehicle ? (
                 <button
                   type="button"
                   onClick={() => {
-                    const act = playerActionRef.current;
-                    act.isSitting = false;
-                    act.sitSeatOffsetY = 0;
-                    setIsSittingUi(false);
-                    act.emoteType = 'wave';
-                    act.emoteTimer = 2.4;
-                    setActiveEmoteUi('wave');
-                    setEmoteMenuOpen(false);
+                    const next = !playerActionRef.current.sprintToggle;
+                    playerActionRef.current.sprintToggle = next;
+                    setSprintActive(next);
                     AudioMgr.playSFX('click');
                   }}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-sky-500/25 px-2.5 py-1.5 text-[11px] font-black text-sky-100 transition-transform hover:bg-sky-500/40 active:scale-95"
+                  aria-label="Sprint"
+                  title="Toggle Sprint (1.65x Speed)"
+                  className={`flex h-12 w-[58px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 px-1.5 text-[10px] leading-none font-black shadow-lg transition-transform active:scale-95 sm:w-[66px] ${
+                    sprintActive
+                      ? 'border-amber-200 bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 shadow-[0_3px_0_#9a3412,0_0_16px_rgba(251,191,36,0.55)]'
+                      : 'border-slate-500/85 bg-slate-950/90 text-white shadow-[0_3px_0_#0f172a] hover:bg-slate-900'
+                  }`}
                 >
-                  <span>👋</span>
-                  <span>Wave</span>
+                  <span className="text-sm leading-none">🏃</span>
+                  <span className="mt-0.5 truncate">{sprintActive ? 'Sprint ON' : 'Sprint'}</span>
                 </button>
+              ) : null
+            }
+            jumpButton={
+              !state.ridingVehicle ? (
                 <button
                   type="button"
                   onClick={() => {
                     const act = playerActionRef.current;
+                    if (act.jumpY > 0.05) return;
                     act.isSitting = false;
                     act.sitSeatOffsetY = 0;
                     setIsSittingUi(false);
-                    act.emoteType = 'cheer';
-                    act.emoteTimer = 2.6;
-                    setActiveEmoteUi('cheer');
-                    setEmoteMenuOpen(false);
-                    AudioMgr.playSFX('correct');
-                    const p = playerRef.current;
-                    const wp = gameToWorld(p.x, p.y, stateRef.current.currentZone);
-                    const gy =
-                      stateRef.current.currentZone === 'outside'
-                        ? getWalkableGroundY(wp.x, wp.z, false)
-                        : 0;
-                    pendingBurstsRef.current.push(
-                      { wx: wp.x, wy: gy + 2.1, wz: wp.z, color: '#FACC15', count: 10 },
-                      { wx: wp.x, wy: gy + 2.3, wz: wp.z, color: '#38BDF8', count: 8 },
-                    );
-                  }}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-amber-400/25 px-2.5 py-1.5 text-[11px] font-black text-amber-100 transition-transform hover:bg-amber-400/40 active:scale-95"
-                >
-                  <span>🎉</span>
-                  <span>Cheer</span>
-                </button>
-              </div>
-            )}
-
-            {/* Compact 2x2 Action Grid: Sprint, Jump, Sit, Emote */}
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !playerActionRef.current.sprintToggle;
-                  playerActionRef.current.sprintToggle = next;
-                  setSprintActive(next);
-                  AudioMgr.playSFX('click');
-                }}
-                aria-label="Sprint"
-                title="Toggle Sprint (1.65x Speed)"
-                className={`flex h-11 min-w-[66px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 px-2 text-[10px] leading-none font-black shadow-lg transition-transform active:scale-95 ${
-                  sprintActive
-                    ? 'border-amber-200 bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 shadow-[0_3px_0_#9a3412,0_0_16px_rgba(251,191,36,0.55)]'
-                    : 'border-slate-500/85 bg-slate-950/88 text-white shadow-[0_3px_0_#0f172a] hover:bg-slate-900'
-                }`}
-              >
-                <span className="text-sm leading-none">🏃</span>
-                <span className="mt-0.5">{sprintActive ? 'Sprint ON' : 'Sprint'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const act = playerActionRef.current;
-                  if (act.jumpY > 0.05) return;
-                  act.isSitting = false;
-                  act.sitSeatOffsetY = 0;
-                  setIsSittingUi(false);
-                  act.emoteType = null;
-                  act.emoteTimer = 0;
-                  setActiveEmoteUi(null);
-                  setEmoteMenuOpen(false);
-                  act.jumpVy = 9.8;
-                  AudioMgr.playSFX('step');
-                }}
-                aria-label="Jump"
-                title="Jump (Space)"
-                className="flex h-11 min-w-[66px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-emerald-300/85 bg-gradient-to-b from-emerald-500 to-teal-600 px-2 text-[10px] leading-none font-black text-white shadow-[0_3px_0_#065f46] transition-transform hover:brightness-105 active:scale-95"
-              >
-                <span className="text-sm leading-none">⬆️</span>
-                <span className="mt-0.5">Jump</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const act = playerActionRef.current;
-                  const nextSit = !act.isSitting;
-                  setEmoteMenuOpen(false);
-                  if (nextSit) {
                     act.emoteType = null;
                     act.emoteTimer = 0;
                     setActiveEmoteUi(null);
-                    const p = playerRef.current;
-                    const zone = stateRef.current.currentZone;
-                    const wp = gameToWorld(p.x, p.y, zone);
-                    const snap = findNearbySeatSpot(zone, wp.x, wp.z, p.x, p.y);
-                    if (snap) {
-                      p.x = snap.gx;
-                      p.y = snap.gy;
-                      p.yaw = snap.yaw;
-                      act.sitSeatOffsetY = snap.seatHeightOffset;
+                    setEmoteMenuOpen(false);
+                    act.jumpVy = 9.8;
+                    AudioMgr.playSFX('step');
+                  }}
+                  aria-label="Jump"
+                  title="Jump (Space)"
+                  className="flex h-12 w-[58px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-emerald-300/85 bg-gradient-to-b from-emerald-500 to-teal-600 px-1.5 text-[10px] leading-none font-black text-white shadow-[0_3px_0_#065f46] transition-transform hover:brightness-105 active:scale-95 sm:w-[66px]"
+                >
+                  <span className="text-sm leading-none">⬆️</span>
+                  <span className="mt-0.5">Jump</span>
+                </button>
+              ) : null
+            }
+            sitButton={
+              !state.ridingVehicle ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const act = playerActionRef.current;
+                    const nextSit = !act.isSitting;
+                    setEmoteMenuOpen(false);
+                    if (nextSit) {
+                      act.emoteType = null;
+                      act.emoteTimer = 0;
+                      setActiveEmoteUi(null);
+                      const p = playerRef.current;
+                      const zone = stateRef.current.currentZone;
+                      const wp = gameToWorld(p.x, p.y, zone);
+                      const snap = findNearbySeatSpot(zone, wp.x, wp.z, p.x, p.y);
+                      if (snap) {
+                        p.x = snap.gx;
+                        p.y = snap.gy;
+                        p.yaw = snap.yaw;
+                        act.sitSeatOffsetY = snap.seatHeightOffset;
+                      } else {
+                        act.sitSeatOffsetY = 0;
+                      }
+                      act.isSitting = true;
+                      setIsSittingUi(true);
                     } else {
+                      act.isSitting = false;
                       act.sitSeatOffsetY = 0;
+                      setIsSittingUi(false);
                     }
-                    act.isSitting = true;
-                    setIsSittingUi(true);
-                  } else {
-                    act.isSitting = false;
-                    act.sitSeatOffsetY = 0;
-                    setIsSittingUi(false);
-                  }
-                  AudioMgr.playSFX('click');
-                }}
-                aria-label="Sit"
-                title="Sit on nearby bench/pier or relax in place"
-                className={`flex h-11 min-w-[66px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 px-2 text-[10px] leading-none font-black shadow-lg transition-transform active:scale-95 ${
-                  isSittingUi
-                    ? 'border-sky-200 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-[0_3px_0_#1e3a8a,0_0_16px_rgba(56,189,248,0.55)]'
-                    : 'border-slate-500/85 bg-slate-950/88 text-white shadow-[0_3px_0_#0f172a] hover:bg-slate-900'
-                }`}
-              >
-                <span className="text-sm leading-none">🪑</span>
-                <span className="mt-0.5">{isSittingUi ? 'Stand' : 'Sit'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  AudioMgr.playSFX('click');
-                  setEmoteMenuOpen((prev) => !prev);
-                }}
-                aria-label="Emote"
-                title="Choose Wave or Cheer Emote"
-                className={`flex h-11 min-w-[66px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 px-2 text-[10px] leading-none font-black shadow-lg transition-transform active:scale-95 ${
-                  emoteMenuOpen || activeEmoteUi
-                    ? 'border-fuchsia-200 bg-gradient-to-b from-fuchsia-500 to-purple-600 text-white shadow-[0_3px_0_#581c87]'
-                    : 'border-slate-500/85 bg-slate-950/88 text-white shadow-[0_3px_0_#0f172a] hover:bg-slate-900'
-                }`}
-              >
-                <span className="text-sm leading-none">
-                  {activeEmoteUi === 'cheer' ? '🎉' : '👋'}
-                </span>
-                <span className="mt-0.5">Emote</span>
-              </button>
-            </div>
-          </div>
+                    AudioMgr.playSFX('click');
+                  }}
+                  aria-label="Sit"
+                  title="Sit on nearby bench/pier or relax in place"
+                  className={`flex h-12 w-[58px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 px-1.5 text-[10px] leading-none font-black shadow-lg transition-transform active:scale-95 sm:w-[66px] ${
+                    isSittingUi
+                      ? 'border-sky-200 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-[0_3px_0_#1e3a8a,0_0_16px_rgba(56,189,248,0.55)]'
+                      : 'border-slate-500/85 bg-slate-950/90 text-white shadow-[0_3px_0_#0f172a] hover:bg-slate-900'
+                  }`}
+                >
+                  <span className="text-sm leading-none">🪑</span>
+                  <span className="mt-0.5">{isSittingUi ? 'Stand' : 'Sit'}</span>
+                </button>
+              ) : null
+            }
+            dismountButton={
+              state.ridingVehicle ? (
+                <button
+                  type="button"
+                  onClick={onExitVehicle}
+                  className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border-2 border-rose-200 bg-gradient-to-b from-rose-500 to-red-600 px-3.5 text-[11px] font-extrabold whitespace-nowrap text-white shadow-[0_3px_0_#991b1b,0_6px_16px_rgba(225,29,72,0.42)] active:scale-95 sm:h-11 sm:px-4 sm:text-xs"
+                >
+                  <LogOut className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+                  <span>Dismount · {VEHICLES[state.ridingVehicle].nameEn}</span>
+                </button>
+              ) : null
+            }
+          />
         )}
 
         {/* Contextual World-to-Screen Floating Action Button (Projected directly above the 3D Door / NPC / Item / Vehicle) */}
@@ -4140,22 +4166,6 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           )}
         </div>
 
-        {/* Vehicle Dismount Control (Right side directly above "🎙️ Speak" mic, 100% clear of "💬 Chat") */}
-        {!dialogOpen && state.ridingVehicle && (
-          <div
-            onPointerDown={(e) => e.stopPropagation()}
-            className="absolute right-3 bottom-[114px] z-25 sm:right-5 sm:bottom-[122px]"
-          >
-            <button
-              type="button"
-              onClick={onExitVehicle}
-              className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border-2 border-rose-200 bg-gradient-to-b from-rose-500 to-red-600 px-4 py-2 text-xs font-extrabold text-white shadow-[0_4px_0_#991b1b,0_8px_18px_rgba(225,29,72,0.42)] active:scale-95 sm:text-sm"
-            >
-              <LogOut className="h-4 w-4" />
-              <span>Dismount · {VEHICLES[state.ridingVehicle].nameEn}</span>
-            </button>
-          </div>
-        )}
       </div>
     );
   },
