@@ -211,7 +211,7 @@ export const TopHud: React.FC<TopHudProps> = ({
               className="inline-flex items-center gap-1.5 rounded-md border border-sky-400/30 bg-sky-500/12 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-amber-200"
             >
               <span>({rankProgress.label})</span>
-              <span className="hidden h-1.5 w-10 overflow-hidden rounded-full bg-slate-800 sm:inline-block">
+              <span className="inline-block h-1.5 w-8 overflow-hidden rounded-full bg-slate-800 sm:w-10">
                 <span
                   className="block h-full rounded-full bg-gradient-to-r from-sky-400 to-amber-300 transition-[width] duration-300"
                   style={{
@@ -439,7 +439,16 @@ export const TopHud: React.FC<TopHudProps> = ({
                   </p>
                 )}
 
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-semibold text-sky-300">
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] font-bold text-amber-200">
+                  <span>
+                    {rankName} ★{state.star} ({rankProgress.label})
+                  </span>
+                  <span className="font-[var(--font-mono)] text-emerald-300 tabular-nums">
+                    {rankProgress.clampedCompleted}/{rankProgress.targetMissions}
+                  </span>
+                </div>
+
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-semibold text-sky-300">
                   <span>{untilInfo.ver}</span>
                   <span aria-hidden="true" className="text-slate-600">
                     ·
