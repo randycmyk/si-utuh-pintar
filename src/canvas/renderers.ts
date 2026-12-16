@@ -779,811 +779,305 @@ export function drawUntil(
   scale: number,
   timeSec: number,
   rankIndex = 0,
-  walkPhase = 0,
+  _walkPhase = 0,
   facing: FacingDirection = 'down',
 ): void {
+  const safeRank = Math.max(0, Math.min(3, Math.floor(rankIndex)));
+  const stageScale =
+    safeRank === 0 ? 0.78 : safeRank === 1 ? 1.0 : safeRank === 2 ? 1.22 : 1.42;
+  const hover = Math.sin(timeSec * 3.8) * 3.5;
+
   ctx.save();
   ctx.translate(x, y);
-  ctx.scale(scale, scale);
-
-  const isHoverOnly = rankIndex === 0;
-  const isPro = rankIndex >= 3;
-  const hover = isHoverOnly
-    ? Math.sin(timeSec * 4.2) * 4.5
-    : isPro
-      ? Math.sin(timeSec * 3.5) * 3.2 - 3
-      : -Math.abs(Math.sin(walkPhase)) * 2.5;
-  const legSwing = Math.sin(walkPhase) * 4.5;
-  const tailSway = Math.sin(timeSec * 5) * 2.5;
-
-  const drawProAuraAndSparks = () => {
-    const auraGrad = ctx.createRadialGradient(0, -6 + hover, 6, 0, -6 + hover, 36);
-    auraGrad.addColorStop(0, 'rgba(250, 204, 21, 0.42)');
-    auraGrad.addColorStop(0.65, 'rgba(56, 189, 248, 0.22)');
-    auraGrad.addColorStop(1, 'rgba(250, 204, 21, 0)');
-    ctx.fillStyle = auraGrad;
-    ctx.beginPath();
-    ctx.arc(0, -6 + hover, 36, 0, Math.PI * 2);
-    ctx.fill();
-
-    for (let i = 0; i < 4; i++) {
-      const a = timeSec * 2.6 + (i * Math.PI) / 2;
-      ctx.fillStyle = '#FDE047';
-      ctx.beginPath();
-      ctx.arc(Math.cos(a) * 26, -8 + hover + Math.sin(a) * 14, 2.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  };
-
-  const drawProWingPair = () => {
-    const wingFlap = Math.sin(timeSec * 6) * 3;
-    const drawWing = (dir: number) => {
-      ctx.save();
-      ctx.scale(dir, 1);
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
-      ctx.strokeStyle = '#FACC15';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(9, -6 + hover);
-      ctx.lineTo(31, -22 + hover + wingFlap);
-      ctx.lineTo(27, -7 + hover + wingFlap * 0.6);
-      ctx.lineTo(34, -2 + hover + wingFlap * 0.5);
-      ctx.lineTo(14, 6 + hover);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.strokeStyle = '#BAE6FD';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(12, -3 + hover);
-      ctx.lineTo(26, -15 + hover + wingFlap * 0.8);
-      ctx.stroke();
-      ctx.restore();
-    };
-    drawWing(1);
-    drawWing(-1);
-  };
-
-  const drawFrontBackLegs = () => {
-    if (rankIndex === 0) {
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.58)';
-      ctx.beginPath();
-      ctx.moveTo(-6, 9 + hover);
-      ctx.lineTo(6, 9 + hover);
-      ctx.lineTo(0, 18 + hover + Math.sin(timeSec * 20) * 2);
-      ctx.closePath();
-      ctx.fill();
-    } else if (rankIndex === 1) {
-      ctx.fillStyle = '#4E342E';
-      ctx.fillRect(-8, 8 + hover + legSwing * 0.45, 5.5, 10);
-      ctx.fillRect(2.5, 8 + hover - legSwing * 0.45, 5.5, 10);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(-8.5, 16 + hover + legSwing * 0.45, 6.5, 3.5);
-      ctx.fillRect(2, 16 + hover - legSwing * 0.45, 6.5, 3.5);
-    } else if (rankIndex === 2) {
-      ctx.fillStyle = '#4E342E';
-      ctx.fillRect(-9, 8 + hover + legSwing * 0.4, 6.5, 10);
-      ctx.fillRect(2.5, 8 + hover - legSwing * 0.4, 6.5, 10);
-      ctx.fillStyle = '#94A3B8';
-      ctx.fillRect(-10, 14 + hover + legSwing * 0.4, 8, 5.5);
-      ctx.fillRect(2, 14 + hover - legSwing * 0.4, 8, 5.5);
-      ctx.fillStyle = '#F59E0B';
-      ctx.fillRect(-9, 15 + hover + legSwing * 0.4, 6, 1.8);
-      ctx.fillRect(3, 15 + hover - legSwing * 0.4, 6, 1.8);
-    } else {
-      ctx.fillStyle = '#4E342E';
-      ctx.fillRect(-9, 8 + hover, 6.5, 9);
-      ctx.fillRect(2.5, 8 + hover, 6.5, 9);
-      ctx.fillStyle = '#E2E8F0';
-      ctx.fillRect(-10, 13 + hover, 8, 5);
-      ctx.fillRect(2, 13 + hover, 8, 5);
-      ctx.fillStyle = '#FACC15';
-      ctx.fillRect(-9, 14 + hover, 6, 2);
-      ctx.fillRect(3, 14 + hover, 6, 2);
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.7)';
-      ctx.fillRect(-8, 18 + hover, 4, 3 + Math.sin(timeSec * 18));
-      ctx.fillRect(4, 18 + hover, 4, 3 + Math.sin(timeSec * 18));
-    }
-  };
-
-  // ==================== SIDE PROFILE (LEFT / RIGHT) ====================
-  if (facing === 'left' || facing === 'right') {
-    const dir = facing === 'right' ? 1 : -1;
-
-    if (rankIndex === 3) {
-      drawProAuraAndSparks();
-    }
-
-    // Ground shadow
-    ctx.fillStyle = rankIndex === 3 ? 'rgba(245, 158, 11, 0.3)' : 'rgba(0, 0, 0, 0.24)';
-    ctx.beginPath();
-    ctx.ellipse(0, 21, rankIndex >= 2 ? 14 : 11, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.scale(dir, 1);
-
-    // Swept-back Holo Wing for PRO (v4.0)
-    if (rankIndex === 3) {
-      const wingFlap = Math.sin(timeSec * 6) * 3;
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.5)';
-      ctx.strokeStyle = '#FACC15';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-4, -5 + hover);
-      ctx.lineTo(-30, -21 + hover + wingFlap);
-      ctx.lineTo(-24, -6 + hover + wingFlap * 0.6);
-      ctx.lineTo(-31, 0 + hover + wingFlap * 0.5);
-      ctx.lineTo(-9, 6 + hover);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    // Tail curving behind (-X) with white tip
-    ctx.strokeStyle = '#4E342E';
-    ctx.lineWidth = rankIndex >= 2 ? 5 : 4.5;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-7, 4 + hover);
-    ctx.quadraticCurveTo(-21, 1 + hover, -19, -9 + hover + tailSway);
-    ctx.stroke();
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.arc(-19, -9 + hover + tailSway, 3.4, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Rear Backpack mounted on -X
-    if (rankIndex === 1) {
-      ctx.fillStyle = '#0284C7';
-      ctx.beginPath();
-      ctx.roundRect(-14.5, -5 + hover, 8, 12, 3);
-      ctx.fill();
-      ctx.strokeStyle = '#0369A1';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      ctx.strokeStyle = '#94A3B8';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(-11, -5 + hover);
-      ctx.lineTo(-14, -16 + hover);
-      ctx.stroke();
-      ctx.fillStyle = Math.sin(timeSec * 8) > 0 ? '#4ADE80' : '#166534';
-      ctx.beginPath();
-      ctx.arc(-14, -17 + hover, 2.4, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (rankIndex === 2) {
-      ctx.fillStyle = '#64748B';
-      ctx.beginPath();
-      ctx.roundRect(-15.5, -6 + hover, 9, 13, 3);
-      ctx.fill();
-      ctx.fillStyle = '#F59E0B';
-      ctx.fillRect(-14, -3 + hover, 5, 4);
-      ctx.strokeStyle = '#CBD5E1';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-12, -6 + hover);
-      ctx.lineTo(-16, -17 + hover);
-      ctx.stroke();
-      ctx.fillStyle = '#F59E0B';
-      ctx.beginPath();
-      ctx.arc(-16, -18 + hover, 2.6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Side Legs / Thruster
-    if (rankIndex === 0) {
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.58)';
-      ctx.beginPath();
-      ctx.moveTo(-5, 9 + hover);
-      ctx.lineTo(5, 9 + hover);
-      ctx.lineTo(-1, 18 + hover + Math.sin(timeSec * 20) * 2);
-      ctx.closePath();
-      ctx.fill();
-    } else {
-      const drawSideLeg = (swingDir: number, darker: boolean) => {
-        ctx.save();
-        ctx.translate(0, 8 + hover);
-        ctx.rotate(legSwing * 0.08 * swingDir);
-        ctx.fillStyle = darker ? '#3E2723' : '#4E342E';
-        ctx.fillRect(-3, 0, 6, 9.5);
-        if (rankIndex === 1) {
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(-3, 7.5, 7.5, 3.5);
-        } else if (rankIndex === 2) {
-          ctx.fillStyle = '#94A3B8';
-          ctx.fillRect(-3.5, 5.5, 8.5, 5.5);
-          ctx.fillStyle = '#F59E0B';
-          ctx.fillRect(-2.5, 6.5, 6.5, 1.8);
-        } else {
-          ctx.fillStyle = '#E2E8F0';
-          ctx.fillRect(-3.5, 5, 8.5, 5);
-          ctx.fillStyle = '#FACC15';
-          ctx.fillRect(-2.5, 6, 6.5, 2);
-          ctx.fillStyle = 'rgba(56, 189, 248, 0.7)';
-          ctx.fillRect(-2, 10, 4, 3 + Math.sin(timeSec * 18));
-        }
-        ctx.restore();
-      };
-      drawSideLeg(-1, true);
-      drawSideLeg(1, false);
-    }
-
-    // Side Body
-    const bodyW = rankIndex >= 2 ? 20 : 18;
-    const bodyH = rankIndex >= 1 ? 15 : 14;
-    ctx.fillStyle = '#4E342E';
-    ctx.beginPath();
-    ctx.roundRect(-bodyW / 2, -4 + hover, bodyW, bodyH, 6);
-    ctx.fill();
-    ctx.strokeStyle = '#3E2723';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-
-    // Front White Chest Peek (+X)
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.ellipse(bodyW / 2 - 2.5, 3.5 + hover, 3.5, 4.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Evolution side body gear
-    if (rankIndex === 1) {
-      ctx.fillStyle = '#0EA5E9';
-      ctx.beginPath();
-      ctx.roundRect(-9, -5 + hover, 18, 4.5, 2.5);
-      ctx.fill();
-      // Scarf tail fluttering behind (-X)
-      ctx.beginPath();
-      ctx.moveTo(-7, -2 + hover);
-      ctx.lineTo(-17, 3 + hover + Math.sin(timeSec * 7) * 1.6);
-      ctx.lineTo(-13, 6 + hover + Math.sin(timeSec * 7) * 1.6);
-      ctx.lineTo(-5, -1 + hover);
-      ctx.closePath();
-      ctx.fill();
-    } else if (rankIndex === 2) {
-      ctx.fillStyle = '#CBD5E1';
-      ctx.beginPath();
-      ctx.roundRect(-4, -5 + hover, 8, 8, 2.5);
-      ctx.fill();
-      ctx.strokeStyle = '#475569';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.fillStyle = '#F59E0B';
-      ctx.beginPath();
-      ctx.arc(0, -1 + hover, 2, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (rankIndex === 3) {
-      ctx.fillStyle = '#E2E8F0';
-      ctx.strokeStyle = '#FACC15';
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.roundRect(-4.5, -6 + hover, 9, 9, 3);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#38BDF8';
-      ctx.beginPath();
-      ctx.arc(0, -1.5 + hover, 2.4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Cat Ears in Side Profile (back ear + front ear)
-    const drawSideEar = (ox: number) => {
-      ctx.fillStyle = '#4E342E';
-      ctx.beginPath();
-      ctx.moveTo(ox - 5, -20 + hover);
-      ctx.lineTo(ox - 2, -32 + hover);
-      ctx.lineTo(ox + 5, -22 + hover);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#FFFFFF';
-      ctx.beginPath();
-      ctx.moveTo(ox - 3, -28.5 + hover);
-      ctx.lineTo(ox - 2, -32 + hover);
-      ctx.lineTo(ox + 1, -28 + hover);
-      ctx.closePath();
-      ctx.fill();
-    };
-    drawSideEar(-4);
-    drawSideEar(2);
-
-    // Side Head
-    ctx.fillStyle = '#4E342E';
-    ctx.beginPath();
-    ctx.roundRect(-11, -24 + hover, 22, 21, 7);
-    ctx.fill();
-    ctx.strokeStyle = rankIndex === 3 ? '#FACC15' : '#3E2723';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-
-    if (rankIndex === 3) {
-      ctx.fillStyle = '#FACC15';
-      ctx.beginPath();
-      ctx.moveTo(6, -28 + hover);
-      ctx.lineTo(2, -22 + hover);
-      ctx.lineTo(9, -22 + hover);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Side LED Face / Visor on +X
-    if (rankIndex <= 1) {
-      ctx.fillStyle = '#0F172A';
-      ctx.beginPath();
-      ctx.roundRect(0, -21 + hover, 11, 10.5, 3.5);
-      ctx.fill();
-      ctx.strokeStyle = rankIndex === 1 ? '#4ADE80' : '#38BDF8';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(3, -15 + hover);
-      ctx.lineTo(5.8, -17.5 + hover);
-      ctx.lineTo(8.5, -15 + hover);
-      ctx.stroke();
-    } else if (rankIndex === 2) {
-      ctx.fillStyle = '#0F172A';
-      ctx.beginPath();
-      ctx.roundRect(-1, -21 + hover, 12, 10.5, 3.5);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.58)';
-      ctx.beginPath();
-      ctx.roundRect(-2, -20.5 + hover, 15, 8.5, 3.5);
-      ctx.fill();
-      ctx.strokeStyle = '#67E8F9';
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-      ctx.fillStyle = '#ECFEFF';
-      ctx.fillRect(3, -17.5 + hover, 7, 2);
-    } else {
-      ctx.fillStyle = '#0F172A';
-      ctx.beginPath();
-      ctx.roundRect(-1, -21 + hover, 12, 10.5, 3.5);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.72)';
-      ctx.beginPath();
-      ctx.roundRect(-2, -20 + hover, 14.5, 8, 3);
-      ctx.fill();
-      ctx.strokeStyle = '#FACC15';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.fillStyle = '#FEF08A';
-      ctx.fillRect(4, -17.5 + hover, 5.5, 3);
-    }
-
-    // White Side Muzzle + Pink Nose (+X)
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.ellipse(8, -8.5 + hover, 5.5, 3.8, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#F472B6';
-    ctx.beginPath();
-    ctx.arc(12.2, -9.5 + hover, 1.7, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.restore();
-    return;
-  }
-
-  // ==================== BACK VIEW (UP) ====================
-  if (facing === 'up') {
-    if (rankIndex === 3) {
-      drawProAuraAndSparks();
-    }
-
-    // Ground shadow
-    ctx.fillStyle = rankIndex === 3 ? 'rgba(245, 158, 11, 0.3)' : 'rgba(0, 0, 0, 0.24)';
-    ctx.beginPath();
-    ctx.ellipse(0, 21, rankIndex >= 2 ? 15 : 12, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Legs or hover thruster
-    drawFrontBackLegs();
-
-    // Body back (Dark Brown, no front white chest patch)
-    const bodyW = rankIndex >= 2 ? 24 : 20;
-    const bodyH = rankIndex >= 1 ? 15 : 14;
-    ctx.fillStyle = '#4E342E';
-    ctx.beginPath();
-    ctx.roundRect(-bodyW / 2, -4 + hover, bodyW, bodyH, 6);
-    ctx.fill();
-    ctx.strokeStyle = '#3E2723';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-
-    // Back shoulder gear / scarf
-    if (rankIndex === 1) {
-      ctx.fillStyle = '#0EA5E9';
-      ctx.beginPath();
-      ctx.roundRect(-11, -5 + hover, 22, 4.5, 2.5);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(-4, -1 + hover);
-      ctx.lineTo(-9, 7 + hover + Math.sin(timeSec * 7) * 1.5);
-      ctx.lineTo(-3, 8 + hover + Math.sin(timeSec * 7) * 1.5);
-      ctx.lineTo(1, -1 + hover);
-      ctx.closePath();
-      ctx.fill();
-    } else if (rankIndex === 2) {
-      ctx.fillStyle = '#CBD5E1';
-      ctx.beginPath();
-      ctx.roundRect(-15, -5 + hover, 6, 8, 2);
-      ctx.roundRect(9, -5 + hover, 6, 8, 2);
-      ctx.fill();
-      ctx.strokeStyle = '#475569';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    } else if (rankIndex === 3) {
-      drawProWingPair();
-      ctx.fillStyle = '#E2E8F0';
-      ctx.strokeStyle = '#FACC15';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.roundRect(-16, -6 + hover, 7, 9, 3);
-      ctx.roundRect(9, -6 + hover, 7, 9, 3);
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    // Centered Backpacks on Until's back
-    if (rankIndex === 1) {
-      ctx.fillStyle = '#0284C7';
-      ctx.beginPath();
-      ctx.roundRect(-6.5, -2 + hover, 13, 11, 3);
-      ctx.fill();
-      ctx.strokeStyle = '#0369A1';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      ctx.strokeStyle = '#94A3B8';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(3, -2 + hover);
-      ctx.lineTo(6, -15 + hover);
-      ctx.stroke();
-      ctx.fillStyle = Math.sin(timeSec * 8) > 0 ? '#4ADE80' : '#166534';
-      ctx.beginPath();
-      ctx.arc(6, -16 + hover, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (rankIndex === 2) {
-      ctx.fillStyle = '#64748B';
-      ctx.beginPath();
-      ctx.roundRect(-7.5, -3 + hover, 15, 12, 3);
-      ctx.fill();
-      ctx.fillStyle = '#F59E0B';
-      ctx.fillRect(-4.5, 0 + hover, 9, 4);
-      ctx.strokeStyle = '#CBD5E1';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(4, -3 + hover);
-      ctx.lineTo(8, -16 + hover);
-      ctx.stroke();
-      ctx.fillStyle = '#F59E0B';
-      ctx.beginPath();
-      ctx.arc(8, -17 + hover, 2.8, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (rankIndex === 3) {
-      ctx.fillStyle = '#E2E8F0';
-      ctx.beginPath();
-      ctx.roundRect(-6, -3 + hover, 12, 11, 3);
-      ctx.fill();
-      ctx.strokeStyle = '#FACC15';
-      ctx.lineWidth = 1.3;
-      ctx.stroke();
-      ctx.fillStyle = '#38BDF8';
-      ctx.beginPath();
-      ctx.arc(0, 2.5 + hover, 2.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Swaying Tail rising from center-back
-    ctx.strokeStyle = '#4E342E';
-    ctx.lineWidth = rankIndex >= 2 ? 5 : 4.5;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(0, 8 + hover);
-    ctx.quadraticCurveTo(6 + tailSway, 10 + hover, 10 + tailSway * 1.4, -1 + hover);
-    ctx.stroke();
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.arc(10 + tailSway * 1.4, -1 + hover, 3.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Cat Ears (Dark Brown + White tips)
-    ctx.fillStyle = '#4E342E';
-    ctx.beginPath();
-    ctx.moveTo(-12, -20 + hover);
-    ctx.lineTo(-14.5, -32 + hover);
-    ctx.lineTo(-4, -23 + hover);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.moveTo(-13.8, -28.5 + hover);
-    ctx.lineTo(-14.5, -32 + hover);
-    ctx.lineTo(-10.5, -29 + hover);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = '#4E342E';
-    ctx.beginPath();
-    ctx.moveTo(12, -20 + hover);
-    ctx.lineTo(14.5, -32 + hover);
-    ctx.lineTo(4, -23 + hover);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.moveTo(13.8, -28.5 + hover);
-    ctx.lineTo(14.5, -32 + hover);
-    ctx.lineTo(10.5, -29 + hover);
-    ctx.closePath();
-    ctx.fill();
-
-    // Back of Head (no LED screen, no eyes, no muzzle)
-    ctx.fillStyle = '#4E342E';
-    ctx.beginPath();
-    ctx.roundRect(-13, -24 + hover, 26, 21, 7);
-    ctx.fill();
-    ctx.strokeStyle = rankIndex === 3 ? '#FACC15' : '#3E2723';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-
-    // Subtle mechanical back-of-head detail
-    ctx.fillStyle = '#3E2723';
-    ctx.fillRect(-7, -16 + hover, 14, 2);
-    if (rankIndex >= 2) {
-      ctx.fillStyle = rankIndex === 3 ? '#FACC15' : '#38BDF8';
-      ctx.fillRect(-4, -15.5 + hover, 8, 1.5);
-    }
-    if (rankIndex === 3) {
-      ctx.fillStyle = '#FACC15';
-      ctx.beginPath();
-      ctx.moveTo(0, -28 + hover);
-      ctx.lineTo(-4.5, -22 + hover);
-      ctx.lineTo(4.5, -22 + hover);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    ctx.restore();
-    return;
-  }
-
-  // ==================== FRONT VIEW (DOWN — DEFAULT) ====================
-  if (rankIndex === 3) {
-    drawProAuraAndSparks();
-    drawProWingPair();
+  ctx.scale(scale * stageScale, scale * stageScale);
+  if (facing === 'left') {
+    ctx.scale(-1, 1);
   }
 
   // Ground shadow
-  ctx.fillStyle = rankIndex === 3 ? 'rgba(245, 158, 11, 0.3)' : 'rgba(0, 0, 0, 0.24)';
+  ctx.fillStyle = safeRank >= 3 ? 'rgba(250, 204, 21, 0.3)' : 'rgba(0, 0, 0, 0.25)';
   ctx.beginPath();
-  ctx.ellipse(0, 21, rankIndex >= 2 ? 15 : 12, 5, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 21, safeRank >= 3 ? 17 : safeRank === 2 ? 14 : 10, 4.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // EXPLORER (v2.0): Mini Radar Backpack
-  if (rankIndex === 1) {
-    ctx.fillStyle = '#0284C7';
+  if (safeRank === 0) {
+    // Stage 1 — NOOB ("Until Cadet"): Tiny matte-brown hovering capsule, no arms/wings, 1 blue thruster cone
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.78)';
     ctx.beginPath();
-    ctx.roundRect(7, -6 + hover, 9, 13, 3);
+    ctx.moveTo(-5, 9 + hover);
+    ctx.lineTo(5, 9 + hover);
+    ctx.lineTo(0, 18 + hover + Math.sin(timeSec * 18) * 2);
+    ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = '#0369A1';
-    ctx.lineWidth = 1.2;
+
+    // Small triangular cat ears
+    ctx.fillStyle = '#6D4C41';
+    for (const dir of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(dir * 9, -15 + hover);
+      ctx.lineTo(dir * 12, -24 + hover);
+      ctx.lineTo(dir * 3, -17 + hover);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Matte-brown capsule body
+    ctx.fillStyle = '#6D4C41';
+    ctx.strokeStyle = '#4E342E';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(-11, -18 + hover, 22, 27, 11);
+    ctx.fill();
     ctx.stroke();
-    ctx.strokeStyle = '#94A3B8';
+
+    // Face LED visor
+    ctx.fillStyle = '#09111F';
+    ctx.beginPath();
+    ctx.roundRect(-8.5, -13 + hover, 17, 9.5, 3.5);
+    ctx.fill();
+    ctx.strokeStyle = '#38BDF8';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.moveTo(12, -6 + hover);
-    ctx.lineTo(15, -17 + hover);
+    ctx.moveTo(-6, -8 + hover);
+    ctx.lineTo(-3.8, -10.5 + hover);
+    ctx.lineTo(-1.6, -8 + hover);
+    ctx.moveTo(1.6, -8 + hover);
+    ctx.lineTo(3.8, -10.5 + hover);
+    ctx.lineTo(6, -8 + hover);
     ctx.stroke();
-    ctx.fillStyle = Math.sin(timeSec * 8) > 0 ? '#4ADE80' : '#166534';
-    ctx.beginPath();
-    ctx.arc(15, -18 + hover, 2.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  } else if (safeRank === 1) {
+    // Stage 2 — EXPLORER ("Until Scout"): White-blue cyber cat drone with long cyber ears, cyan visor & mechanical wings
+    const flap = Math.sin(timeSec * 5.6) * 3.2;
 
-  // ADVENTURER (v3.0): Engineer Tool Pack
-  if (rankIndex === 2) {
-    ctx.fillStyle = '#64748B';
+    // Horizontal mechanical wings
+    for (const dir of [-1, 1]) {
+      ctx.save();
+      ctx.scale(dir, 1);
+      ctx.fillStyle = '#F8FAFC';
+      ctx.strokeStyle = '#0284C7';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(8, -2 + hover);
+      ctx.lineTo(25, -7 + hover + flap);
+      ctx.lineTo(23, 2 + hover + flap * 0.7);
+      ctx.lineTo(9, 4 + hover);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#22D3EE';
+      ctx.fillRect(12, -2 + hover + flap * 0.4, 9, 2);
+      ctx.restore();
+    }
+
+    // Glowing antenna tail
+    ctx.strokeStyle = '#0284C7';
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.roundRect(8, -7 + hover, 10, 14, 3);
-    ctx.fill();
-    ctx.fillStyle = '#F59E0B';
-    ctx.fillRect(10, -4 + hover, 6, 4);
-    ctx.strokeStyle = '#CBD5E1';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(14, -7 + hover);
-    ctx.lineTo(19, -18 + hover);
+    ctx.moveTo(8, 3 + hover);
+    ctx.quadraticCurveTo(18, -2 + hover, 16, -15 + hover + Math.sin(timeSec * 4.5) * 2);
     ctx.stroke();
-    ctx.fillStyle = '#F59E0B';
+    ctx.fillStyle = '#22D3EE';
     ctx.beginPath();
-    ctx.arc(19, -19 + hover, 2.8, 0, Math.PI * 2);
+    ctx.arc(16, -16 + hover + Math.sin(timeSec * 4.5) * 2, 3, 0, Math.PI * 2);
     ctx.fill();
-  }
 
-  // Tail (Dark Brown with WHITE tip)
-  ctx.strokeStyle = '#4E342E';
-  ctx.lineWidth = rankIndex >= 2 ? 5 : 4.5;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(9, 4 + hover);
-  ctx.quadraticCurveTo(22, 0 + hover, 20, -10 + hover + tailSway);
-  ctx.stroke();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath();
-  ctx.arc(20, -10 + hover + tailSway, 3.4, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Legs or hover thruster
-  drawFrontBackLegs();
-
-  // Body (Dark Brown dominant)
-  const bodyW = rankIndex >= 2 ? 24 : 20;
-  const bodyH = rankIndex >= 1 ? 15 : 14;
-  ctx.fillStyle = '#4E342E';
-  ctx.beginPath();
-  ctx.roundRect(-bodyW / 2, -4 + hover, bodyW, bodyH, 6);
-  ctx.fill();
-  ctx.strokeStyle = '#3E2723';
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
-
-  // White chest patch
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath();
-  ctx.ellipse(0, 3.5 + hover, 6.2, 4.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Evolution body gear
-  if (rankIndex === 1) {
-    ctx.fillStyle = '#0EA5E9';
-    ctx.beginPath();
-    ctx.roundRect(-11, -5 + hover, 22, 4.5, 2.5);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(-10, -2 + hover);
-    ctx.lineTo(-17, 4 + hover + Math.sin(timeSec * 7) * 1.5);
-    ctx.lineTo(-12, 6 + hover + Math.sin(timeSec * 7) * 1.5);
-    ctx.lineTo(-6, -1 + hover);
-    ctx.closePath();
-    ctx.fill();
-  } else if (rankIndex === 2) {
-    ctx.fillStyle = '#CBD5E1';
-    ctx.beginPath();
-    ctx.roundRect(-15, -5 + hover, 6, 8, 2);
-    ctx.roundRect(9, -5 + hover, 6, 8, 2);
-    ctx.fill();
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.fillStyle = '#F59E0B';
-    ctx.beginPath();
-    ctx.arc(0, 2 + hover, 2.5, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (rankIndex === 3) {
-    ctx.fillStyle = '#E2E8F0';
-    ctx.strokeStyle = '#FACC15';
+    // Sleek cyber white-blue body
+    ctx.fillStyle = '#F8FAFC';
+    ctx.strokeStyle = '#38BDF8';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.roundRect(-16, -6 + hover, 7, 9, 3);
-    ctx.roundRect(9, -6 + hover, 7, 9, 3);
+    ctx.ellipse(0, 2 + hover, 10, 8, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
+    // Long swept cyber ears
+    for (const dir of [-1, 1]) {
+      ctx.fillStyle = '#F8FAFC';
+      ctx.strokeStyle = '#0284C7';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(dir * 10, -14 + hover);
+      ctx.lineTo(dir * 15, -31 + hover);
+      ctx.lineTo(dir * 4, -18 + hover);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#22D3EE';
+      ctx.fillRect(dir > 0 ? 7.5 : -9.5, -24 + hover, 2, 7);
+    }
+
+    // Head cowl + cyan LED visor
+    ctx.fillStyle = '#F8FAFC';
+    ctx.strokeStyle = '#0284C7';
+    ctx.beginPath();
+    ctx.roundRect(-12, -20 + hover, 24, 17, 7);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#09111F';
+    ctx.beginPath();
+    ctx.roundRect(-10, -17 + hover, 20, 10, 4);
+    ctx.fill();
+    ctx.fillStyle = '#22D3EE';
+    ctx.beginPath();
+    ctx.ellipse(-4.5, -12 + hover, 3.2, 2.3, 0, 0, Math.PI * 2);
+    ctx.ellipse(4.5, -12 + hover, 3.2, 2.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (safeRank === 2) {
+    // Stage 3 — ADVENTURER ("Until Guardian"): Floating silver & neon-blue mecha knight with detached arms, chest crystal & back ring
+    // Glowing back energy ring
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(0, -4 + hover, 19, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Detached floating mechanical arms
+    const armBob = Math.sin(timeSec * 3.8) * 2;
+    for (const dir of [-1, 1]) {
+      ctx.fillStyle = '#CBD5E1';
+      ctx.strokeStyle = '#0EA5E9';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(dir * 15 - 3, -3 + hover + armBob * dir, 6, 13, 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Metallic silver armored mecha body + shoulder pauldrons
+    ctx.fillStyle = '#E2E8F0';
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(-11, -7 + hover);
+    ctx.lineTo(11, -7 + hover);
+    ctx.lineTo(7, 10 + hover);
+    ctx.lineTo(-7, 10 + hover);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Spinning chest energy crystal
+    const crystalW = 3.6 + Math.abs(Math.cos(timeSec * 3.2)) * 2.2;
     ctx.fillStyle = '#38BDF8';
     ctx.beginPath();
-    ctx.arc(0, 2.5 + hover, 3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#FDE047';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-  }
-
-  // Cat ears (Dark Brown base + WHITE ear tips)
-  ctx.fillStyle = '#4E342E';
-  ctx.beginPath();
-  ctx.moveTo(-12, -20 + hover);
-  ctx.lineTo(-14.5, -32 + hover);
-  ctx.lineTo(-4, -23 + hover);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath();
-  ctx.moveTo(-13.8, -28.5 + hover);
-  ctx.lineTo(-14.5, -32 + hover);
-  ctx.lineTo(-10.5, -29 + hover);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = '#4E342E';
-  ctx.beginPath();
-  ctx.moveTo(12, -20 + hover);
-  ctx.lineTo(14.5, -32 + hover);
-  ctx.lineTo(4, -23 + hover);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath();
-  ctx.moveTo(13.8, -28.5 + hover);
-  ctx.lineTo(14.5, -32 + hover);
-  ctx.lineTo(10.5, -29 + hover);
-  ctx.closePath();
-  ctx.fill();
-
-  // Head
-  ctx.fillStyle = '#4E342E';
-  ctx.beginPath();
-  ctx.roundRect(-13, -24 + hover, 26, 21, 7);
-  ctx.fill();
-  ctx.strokeStyle = rankIndex === 3 ? '#FACC15' : '#3E2723';
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
-
-  if (rankIndex === 3) {
-    ctx.fillStyle = '#FACC15';
-    ctx.beginPath();
-    ctx.moveTo(0, -28 + hover);
-    ctx.lineTo(-4.5, -22 + hover);
-    ctx.lineTo(4.5, -22 + hover);
+    ctx.moveTo(0, -4 + hover);
+    ctx.lineTo(crystalW, 1 + hover);
+    ctx.lineTo(0, 6 + hover);
+    ctx.lineTo(-crystalW, 1 + hover);
     ctx.closePath();
     ctx.fill();
-  }
 
-  // Face screen / visor
-  if (rankIndex <= 1) {
-    ctx.fillStyle = '#0F172A';
+    // Helmet head + neon visor
+    ctx.fillStyle = '#CBD5E1';
+    ctx.strokeStyle = '#0EA5E9';
     ctx.beginPath();
-    ctx.roundRect(-10, -21 + hover, 20, 11, 4);
+    ctx.roundRect(-11, -22 + hover, 22, 16, 5);
     ctx.fill();
-
-    ctx.strokeStyle = rankIndex === 1 ? '#4ADE80' : '#38BDF8';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-7, -15 + hover);
-    ctx.lineTo(-4.5, -17.5 + hover);
-    ctx.lineTo(-2, -15 + hover);
-    ctx.moveTo(2, -15 + hover);
-    ctx.lineTo(4.5, -17.5 + hover);
-    ctx.lineTo(7, -15 + hover);
     ctx.stroke();
-  } else if (rankIndex === 2) {
-    ctx.fillStyle = '#0F172A';
-    ctx.beginPath();
-    ctx.roundRect(-11, -21 + hover, 22, 11, 4);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(34, 211, 238, 0.55)';
-    ctx.beginPath();
-    ctx.roundRect(-13.5, -20.5 + hover, 27, 8.5, 3.5);
-    ctx.fill();
-    ctx.strokeStyle = '#67E8F9';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-    ctx.fillStyle = '#ECFEFF';
-    ctx.fillRect(-10, -17.5 + hover, 8, 2);
-    ctx.fillRect(3, -17.5 + hover, 6, 2);
+    ctx.fillStyle = '#09111F';
+    ctx.fillRect(-9, -17 + hover, 18, 6);
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillRect(-7.5, -15.5 + hover, 6, 3);
+    ctx.fillRect(1.5, -15.5 + hover, 6, 3);
   } else {
-    ctx.fillStyle = '#0F172A';
+    // Stage 4 — PRO ("Until Sovereign"): Celestial gold & white dragon-mecha with 4 golden wing blades, undulating dragon tail & horned crown
+    const flap = Math.sin(timeSec * 4.6) * 4;
+
+    // Golden orbital ring & sparkles
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.7)';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.roundRect(-11, -21 + hover, 22, 11, 4);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.72)';
+    ctx.ellipse(0, -4 + hover, 27, 9, -0.15, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Undulating segmented dragon tail
+    ctx.strokeStyle = '#FACC15';
+    ctx.lineWidth = 4.2;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.roundRect(-12.5, -20 + hover, 25, 8, 3);
-    ctx.fill();
+    ctx.moveTo(6, 7 + hover);
+    ctx.bezierCurveTo(
+      20,
+      12 + hover + Math.sin(timeSec * 4.2) * 4,
+      26,
+      -4 + hover + Math.cos(timeSec * 4.2) * 4,
+      22,
+      -18 + hover + Math.sin(timeSec * 4.2 - 1.2) * 4,
+    );
+    ctx.stroke();
+
+    // 4 Wide Golden Light Wing Blades (upper + lower pairs)
+    for (const dir of [-1, 1]) {
+      ctx.save();
+      ctx.scale(dir, 1);
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.85)';
+      ctx.strokeStyle = '#FACC15';
+      ctx.lineWidth = 1.4;
+      // Upper blade
+      ctx.beginPath();
+      ctx.moveTo(8, -5 + hover);
+      ctx.lineTo(31, -22 + hover + flap);
+      ctx.lineTo(26, -9 + hover + flap * 0.7);
+      ctx.lineTo(10, 0 + hover);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Lower blade
+      ctx.beginPath();
+      ctx.moveTo(8, 1 + hover);
+      ctx.lineTo(27, 8 + hover - flap * 0.6);
+      ctx.lineTo(22, 13 + hover - flap * 0.5);
+      ctx.lineTo(9, 7 + hover);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Luminous white & metallic gold dragon-mecha torso
+    ctx.fillStyle = '#FFFDF5';
     ctx.strokeStyle = '#FACC15';
     ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-10, -8 + hover, 20, 19, 6);
+    ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#FEF08A';
-    ctx.fillRect(-8, -17.5 + hover, 5, 3);
-    ctx.fillRect(3, -17.5 + hover, 5, 3);
-  }
 
-  // White muzzle
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath();
-  ctx.ellipse(0, -8.5 + hover, 7.5, 4.2, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#F472B6';
-  ctx.beginPath();
-  ctx.arc(0, -9.5 + hover, 1.7, 0, Math.PI * 2);
-  ctx.fill();
+    // Horned crown
+    ctx.fillStyle = '#FACC15';
+    for (const dir of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(dir * 7, -21 + hover);
+      ctx.lineTo(dir * 14, -34 + hover);
+      ctx.lineTo(dir * 3, -23 + hover);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.moveTo(0, -33 + hover);
+    ctx.lineTo(4, -24 + hover);
+    ctx.lineTo(-4, -24 + hover);
+    ctx.closePath();
+    ctx.fill();
+
+    // Head + golden diamond eyes
+    ctx.fillStyle = '#FFFDF5';
+    ctx.strokeStyle = '#FACC15';
+    ctx.beginPath();
+    ctx.roundRect(-11, -23 + hover, 22, 16, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#1E1B4B';
+    ctx.beginPath();
+    ctx.roundRect(-9, -19 + hover, 18, 8, 3);
+    ctx.fill();
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(-4.2, -15 + hover, 2.4, 0, Math.PI * 2);
+    ctx.arc(4.2, -15 + hover, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   ctx.restore();
 }

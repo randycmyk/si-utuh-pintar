@@ -61,6 +61,7 @@ import {
   NPCRig,
   UntilRig,
   updateKenzoVfxAnimations,
+  updateUntilAnimation,
   VehicleRig,
 } from '../three/models';
 import {
@@ -2377,7 +2378,11 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             if (pid === st.localPlayerId) return;
             const eq = remote.avatarAppearance;
             const sig = `${remote.displayName}|${getAvatarAppearanceSignature(eq)}|${remote.heldItem ?? ''}`;
-            const remoteRank = Number.isFinite(remote.rankIndex) ? remote.rankIndex : 0;
+            const remoteRank = Number.isFinite(remote.untilEvolutionStage)
+              ? remote.untilEvolutionStage
+              : Number.isFinite(remote.rankIndex)
+                ? remote.rankIndex
+                : 0;
 
             let visual = remotePlayerRigs.get(pid);
             let snappedRemote = false;
@@ -2558,34 +2563,15 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               }
             }
 
-            const remoteUntilHoverY = 0.18 + Math.sin(timeSec * 4.2 + visual.untilBobOffset) * 0.14;
+            const remoteUntilHoverY =
+              visual.untilRig.baseHoverY + Math.sin(timeSec * 4.0 + visual.untilBobOffset) * 0.13;
             visual.untilHolder.position.set(
               visual.untilX,
               visual.untilY + remoteUntilHoverY,
               visual.untilZ,
             );
             visual.untilHolder.rotation.y = visual.untilYaw;
-            visual.untilRig.tailPivot.rotation.y = Math.sin(timeSec * 3.4 + visual.untilBobOffset) * 0.18;
-            visual.untilRig.tailPivot.rotation.z = 0;
-            if (visual.untilRig.leftWing && visual.untilRig.rightWing) {
-              const rFlap = Math.sin(timeSec * 6.5 + visual.untilBobOffset) * 0.22;
-              visual.untilRig.leftWing.rotation.y = rFlap;
-              visual.untilRig.rightWing.rotation.y = -rFlap;
-            }
-            if (visual.untilRig.orbitRing) {
-              visual.untilRig.orbitRing.rotation.y = timeSec * 2.2 + visual.untilBobOffset;
-            }
-            if (visual.untilRig.haloRing) {
-              visual.untilRig.haloRing.position.y =
-                1.88 + Math.sin(timeSec * 3.8 + visual.untilBobOffset) * 0.05;
-              visual.untilRig.haloRing.rotation.z =
-                Math.sin(timeSec * 2.2 + visual.untilBobOffset) * 0.07;
-            }
-            if (visual.untilRig.radarBeacon) {
-              visual.untilRig.radarBeacon.rotation.y = timeSec * 3.2 + visual.untilBobOffset;
-              const rPulse = 0.92 + Math.sin(timeSec * 5.2 + visual.untilBobOffset) * 0.14;
-              visual.untilRig.radarBeacon.scale.setScalar(rPulse);
-            }
+            updateUntilAnimation(visual.untilRig, timeSec, visual.untilBobOffset, false, 0);
 
             visual.shadowDisc.visible = visual.vehicleId !== 'boat';
 
@@ -2676,38 +2662,13 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           }
         }
 
-        const untilHoverY = 0.18 + Math.sin(timeSec * 4.2) * 0.14 + reactJumpY;
+        const untilBaseHover = untilRig ? untilRig.baseHoverY : 0.18;
+        const untilHoverY = untilBaseHover + Math.sin(timeSec * 4.0) * 0.13 + reactJumpY;
         untilHolder.position.set(untilWorldPos.x, untilGroundY + untilHoverY, untilWorldPos.z);
         untilHolder.rotation.y = untilBot.yaw;
         if (untilRig) {
           untilRig.bodyGroup.rotation.y = reactSpinY;
-          if (isUntilReacting) {
-            // Rapid playful tail wag during touch reaction
-            untilRig.tailPivot.rotation.y = Math.sin(uReact.elapsed * 28) * 0.72;
-            untilRig.tailPivot.rotation.z = Math.sin(uReact.elapsed * 28) * 0.28;
-          } else {
-            untilRig.tailPivot.rotation.y = Math.sin(timeSec * 3.4) * 0.18;
-            untilRig.tailPivot.rotation.z = 0;
-          }
-          if (untilRig.leftWing && untilRig.rightWing) {
-            const flapSpeed = isUntilReacting ? 18.0 : 6.5;
-            const flapAmp = isUntilReacting ? 0.48 : 0.22;
-            const flap = Math.sin(timeSec * flapSpeed) * flapAmp;
-            untilRig.leftWing.rotation.y = flap;
-            untilRig.rightWing.rotation.y = -flap;
-          }
-          if (untilRig.orbitRing) {
-            untilRig.orbitRing.rotation.y = timeSec * (isUntilReacting ? 6.5 : 2.2);
-          }
-          if (untilRig.haloRing) {
-            untilRig.haloRing.position.y = 1.88 + Math.sin(timeSec * 3.8) * 0.05;
-            untilRig.haloRing.rotation.z = Math.sin(timeSec * 2.2) * 0.07;
-          }
-          if (untilRig.radarBeacon) {
-            untilRig.radarBeacon.rotation.y = timeSec * (isUntilReacting ? 9.0 : 3.2);
-            const radarPulse = 0.92 + Math.sin(timeSec * 5.2) * 0.14;
-            untilRig.radarBeacon.scale.setScalar(radarPulse);
-          }
+          updateUntilAnimation(untilRig, timeSec, 0, isUntilReacting, uReact.elapsed);
         }
 
         // Outside-only 3D world animations

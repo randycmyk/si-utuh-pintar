@@ -61,6 +61,7 @@ export interface RemotePlayerSyncState {
   ridingVehicle: VehicleId | null;
   rankIndex: number;
   rank: (typeof RANKS)[number];
+  untilEvolutionStage: number;
   completedMainMissions: number;
   coins: number;
   todayPlaySeconds: number;
@@ -83,6 +84,7 @@ interface PlayerRealtimePayload {
   ridingVehicle: VehicleId | null;
   rankIndex?: number;
   rank?: (typeof RANKS)[number];
+  untilEvolutionStage?: number;
   completedMainMissions?: number;
   coins?: number;
   todayPlaySeconds?: number;
@@ -193,6 +195,12 @@ function parseRemotePayload(raw: unknown): RemotePlayerSyncState | null {
     if (idx >= 0) rankIndex = idx;
   }
   const rank = RANKS[Math.min(rankIndex, RANKS.length - 1)];
+  const untilEvolutionStage =
+    !hasMainCount &&
+    typeof p.untilEvolutionStage === 'number' &&
+    Number.isFinite(p.untilEvolutionStage)
+      ? Math.max(0, Math.min(3, Math.floor(p.untilEvolutionStage)))
+      : rankIndex;
   const moving = Boolean(p.isMoving);
 
   const assignedPlotIndex =
@@ -224,6 +232,7 @@ function parseRemotePayload(raw: unknown): RemotePlayerSyncState | null {
     ridingVehicle: typeof p.ridingVehicle === 'string' ? (p.ridingVehicle as VehicleId) : null,
     rankIndex,
     rank,
+    untilEvolutionStage,
     completedMainMissions,
     coins,
     todayPlaySeconds,
@@ -354,6 +363,7 @@ export function useMultiplayerWorldSync(params: {
       ridingVehicle: lp.ridingVehicle,
       rankIndex: safeRankIdx,
       rank: RANKS[Math.min(safeRankIdx, RANKS.length - 1)],
+      untilEvolutionStage: safeRankIdx,
       completedMainMissions: rankProgress.completedMainMissions,
       coins: st.coins,
       todayPlaySeconds: Math.max(0, Math.floor(localPlaySecondsRef.current || 0)),
@@ -501,6 +511,7 @@ export function useMultiplayerWorldSync(params: {
             ridingVehicle: parsed.ridingVehicle,
             rankIndex: parsed.rankIndex,
             rank: parsed.rank,
+            untilEvolutionStage: parsed.untilEvolutionStage,
             completedMainMissions: parsed.completedMainMissions,
             coins: parsed.coins,
             todayPlaySeconds: Math.max(existing.todayPlaySeconds, parsed.todayPlaySeconds),

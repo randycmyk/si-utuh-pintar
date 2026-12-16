@@ -2305,17 +2305,34 @@ export function updateKenzoVfxAnimations(
   }
 }
 
-/* ==================== 3D UNTIL ROBOT CAT (4 VISUAL EVOLUTIONS) ==================== */
+/* ==================== 3D UNTIL COMPANION (4 DISTINCT PHYSICAL EVOLUTIONS) ==================== */
 export type UntilRankInput = number | 'NOOB' | 'EXPLORER' | 'ADVENTURER' | 'PRO';
 
+export interface UntilModelOptions {
+  silhouette?: boolean;
+  hideNameplate?: boolean;
+}
+
 export interface UntilRig {
+  rankIndex: number;
+  evolutionScale: number;
+  baseHoverY: number;
   root: THREE.Group;
   bodyGroup: THREE.Group;
   tailPivot: THREE.Group;
+  tailSegments: THREE.Group[];
   hitProxy: THREE.Mesh | null;
+  thrusterCone: THREE.Object3D | null;
   leftWing: THREE.Object3D | null;
   rightWing: THREE.Object3D | null;
+  leftLowerWing: THREE.Object3D | null;
+  rightLowerWing: THREE.Object3D | null;
+  leftArm: THREE.Object3D | null;
+  rightArm: THREE.Object3D | null;
+  chestCrystal: THREE.Object3D | null;
+  backRing: THREE.Object3D | null;
   orbitRing: THREE.Group | null;
+  sparkleParticles: THREE.Object3D[];
   haloRing: THREE.Object3D | null;
   radarBeacon: THREE.Mesh | null;
 }
@@ -2328,196 +2345,943 @@ export function normalizeUntilRankIndex(rank: UntilRankInput): number {
   return idx >= 0 ? idx : 0;
 }
 
+function createWingBladeGeometry(
+  length: number,
+  rootHeight: number,
+  tipHeight: number,
+  sweepY: number,
+  thickness: number,
+): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, -rootHeight * 0.45);
+  shape.lineTo(length * 0.45, -rootHeight * 0.28 + sweepY * 0.35);
+  shape.lineTo(length, sweepY - tipHeight * 0.25);
+  shape.lineTo(length * 0.94, sweepY + tipHeight * 0.75);
+  shape.lineTo(length * 0.36, rootHeight * 0.55 + sweepY * 0.28);
+  shape.lineTo(0, rootHeight * 0.55);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: thickness,
+    bevelEnabled: true,
+    bevelThickness: thickness * 0.28,
+    bevelSize: thickness * 0.28,
+    bevelSegments: 2,
+  });
+  geo.translate(0, 0, -thickness * 0.5);
+  return geo;
+}
+
 export function createUntilModel(
   rankInput: UntilRankInput,
   maxAnisotropy: number,
   includeHitProxy: boolean = true,
+  options?: UntilModelOptions,
 ): UntilRig {
   const rankIndex = normalizeUntilRankIndex(rankInput);
+  const silhouette = Boolean(options?.silhouette);
+  const hideNameplate = Boolean(options?.hideNameplate);
+
   const root = new THREE.Group();
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  // Progressive scale across ranks:
-  // Rank 0 (NOOB · Until Cadet): 1.00x
-  // Rank 1 (EXPLORER · Until Scout): 1.15x (exact +15% larger)
-  // Rank 2 (ADVENTURER · Until Guardian): 1.18x
-  // Rank 3 (PRO · Until Sovereign): 1.22x
+  // Explicit physical scale escalation across the 4 Ranks:
+  // Stage 1 — NOOB ("Until Cadet"): 0.70x
+  // Stage 2 — EXPLORER ("Until Scout"): 1.00x
+  // Stage 3 — ADVENTURER ("Until Guardian"): 1.35x
+  // Stage 4 — PRO ("Until Sovereign"): 1.75x
   const evolutionScale =
-    rankIndex === 0 ? 1.0 : rankIndex === 1 ? 1.15 : rankIndex === 2 ? 1.18 : 1.22;
+    rankIndex === 0 ? 0.7 : rankIndex === 1 ? 1.0 : rankIndex === 2 ? 1.35 : 1.75;
+  const baseHoverY =
+    rankIndex === 0 ? 0.08 : rankIndex === 1 ? 0.22 : rankIndex === 2 ? 0.28 : 0.36;
   bodyGroup.scale.setScalar(evolutionScale);
 
-  // PBR Material Palette per Rank Evolution (varied roughness & metalness >= 0.25 between adjacent parts)
-  const brownMat = makeMat('#4E342E', 0.68, 0.08);
-  const whiteMat = makeMat('#FFFFFF', 0.52, 0.06);
-  const silverMetalMat = makeMat('#E2E8F0', 0.22, 0.86);
-  const emeraldGlowMat = makeMat('#10B981', 0.18, 0.15, {
-    emissive: '#34D399',
-    emissiveIntensity: 1.25,
-  });
-  const guardianWhiteMat = makeMat('#F8FAFC', 0.24, 0.34);
-  const neonBlueMat = makeMat('#38BDF8', 0.16, 0.28, {
-    emissive: '#0EA5E9',
-    emissiveIntensity: 1.1,
-  });
-  const neonCyanGlassMat = makeMat('#22D3EE', 0.12, 0.2, {
-    emissive: '#06B6D4',
-    emissiveIntensity: 0.9,
-    transparent: true,
-    opacity: 0.82,
-  });
-  const sovereignWhiteMat = makeMat('#FFFBEB', 0.22, 0.32);
-  const sovereignGoldMat = makeMat('#FACC15', 0.16, 0.92, {
-    emissive: '#D97706',
-    emissiveIntensity: 0.22,
-  });
-  const haloGoldMat = makeMat('#FDE047', 0.14, 0.88, {
-    emissive: '#FACC15',
-    emissiveIntensity: 1.15,
-  });
-
-  // Base torso / head / ear casing materials evolve with rank
-  const coreBodyMat =
-    rankIndex >= 3 ? sovereignWhiteMat : rankIndex === 2 ? guardianWhiteMat : brownMat;
-  const earBaseMat =
-    rankIndex >= 3 ? sovereignWhiteMat : rankIndex === 2 ? guardianWhiteMat : brownMat;
-  const earTipMat =
-    rankIndex >= 3 ? sovereignGoldMat : rankIndex === 2 ? neonBlueMat : whiteMat;
-
-  // 1. Torso & Chest Core
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.44, 0.46), coreBodyMat);
-  body.position.y = 0.64;
-  bodyGroup.add(body);
-
-  if (rankIndex <= 1) {
-    const chest = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.05), whiteMat);
-    chest.position.set(0, 0.6, 0.24);
-    bodyGroup.add(chest);
-  } else if (rankIndex === 2) {
-    // Guardian futuristic white-and-neon-blue chest & waist armor
-    const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.3, 0.08), guardianWhiteMat);
-    chestPlate.position.set(0, 0.64, 0.24);
-    const chestCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), neonBlueMat);
-    chestCore.scale.set(1.1, 1.1, 0.45);
-    chestCore.position.set(0, 0.66, 0.29);
-    const waistTrim = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.07, 0.5), neonBlueMat);
-    waistTrim.position.set(0, 0.45, 0);
-    bodyGroup.add(chestPlate, chestCore, waistTrim);
-  } else {
-    // Sovereign majestic white-and-gold royal breastplate + shoulder mantle
-    const breastPlate = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.34, 0.09), sovereignGoldMat);
-    breastPlate.position.set(0, 0.65, 0.24);
-    const chestJewel = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.09, 0),
-      makeMat('#E0F2FE', 0.08, 0.2, { emissive: '#38BDF8', emissiveIntensity: 1.35 }),
-    );
-    chestJewel.scale.set(1.0, 1.25, 0.5);
-    chestJewel.position.set(0, 0.66, 0.3);
-    const goldBelt = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.09, 0.52), sovereignGoldMat);
-    goldBelt.position.set(0, 0.44, 0);
-    const collarRim = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.52), sovereignGoldMat);
-    collarRim.position.set(0, 0.86, 0);
-    bodyGroup.add(breastPlate, chestJewel, goldBelt, collarRim);
-  }
-
-  // 2. Lower Propulsion (Cadet Hover Cone vs Upgraded Legs/Armored Boots)
-  if (rankIndex === 0) {
-    const thrust = new THREE.Mesh(
-      new THREE.ConeGeometry(0.18, 0.36, 8),
-      makeMat('#38BDF8', 0.2, 0.1, {
-        emissive: '#0EA5E9',
-        emissiveIntensity: 0.9,
-        transparent: true,
-        opacity: 0.82,
-      }),
-    );
-    thrust.rotation.x = Math.PI;
-    thrust.position.y = 0.24;
-    bodyGroup.add(thrust);
-  } else {
-    const legMat =
-      rankIndex >= 3 ? sovereignWhiteMat : rankIndex === 2 ? guardianWhiteMat : brownMat;
-    const bootMat =
-      rankIndex >= 3 ? sovereignGoldMat : rankIndex === 2 ? neonBlueMat : silverMetalMat;
-    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.32, 0.18), legMat);
-    legL.position.set(-0.15, 0.26, 0);
-    const legR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.32, 0.18), legMat);
-    legR.position.set(0.15, 0.26, 0);
-    const bootL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.15, 0.25), bootMat);
-    bootL.position.set(-0.15, 0.1, 0.02);
-    const bootR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.15, 0.25), bootMat);
-    bootR.position.set(0.15, 0.1, 0.02);
-    bodyGroup.add(legL, legR, bootL, bootR);
-  }
-
-  // 3. Head with Evolution LED Face
-  const faceTex = createUntilFaceTexture(maxAnisotropy, rankIndex);
-  const faceScreenMat = new THREE.MeshStandardMaterial({
-    map: faceTex,
-    roughness: 0.35,
-    metalness: 0.08,
-    emissive: rankIndex >= 3 ? '#FDE68A' : rankIndex === 2 ? '#38BDF8' : '#000000',
-    emissiveIntensity: rankIndex >= 3 ? 0.16 : rankIndex === 2 ? 0.1 : 0,
-  });
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.56, 0.56), [
-    coreBodyMat,
-    coreBodyMat,
-    coreBodyMat,
-    coreBodyMat,
-    faceScreenMat,
-    coreBodyMat,
-  ]);
-  head.position.y = 1.16;
-  bodyGroup.add(head);
-
-  // 4. Cat Ears (plus rank-specific metallic ear armor guards)
-  for (const side of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.28, 4), earBaseMat);
-    ear.position.set(side * 0.24, 1.54, 0);
-    ear.rotation.z = -side * 0.15;
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.1, 4), earTipMat);
-    tip.position.set(side * 0.26, 1.66, 0);
-    tip.rotation.z = -side * 0.15;
-    bodyGroup.add(ear, tip);
-
-    if (rankIndex === 1) {
-      // EXPLORER (Until Scout): Metallic silver ear guards & cuffs
-      const earGuard = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.24, 0.19), silverMetalMat);
-      earGuard.position.set(side * 0.32, 1.52, 0);
-      earGuard.rotation.z = -side * 0.18;
-      const earCuff = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.028, 8, 16), silverMetalMat);
-      earCuff.position.set(side * 0.24, 1.46, 0);
-      earCuff.rotation.x = Math.PI / 2;
-      earCuff.rotation.y = -side * 0.14;
-      bodyGroup.add(earGuard, earCuff);
-    } else if (rankIndex === 2) {
-      // ADVENTURER (Until Guardian): Neon-blue aerodynamic ear fins
-      const earFin = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.26, 0.18), neonBlueMat);
-      earFin.position.set(side * 0.33, 1.53, -0.02);
-      earFin.rotation.z = -side * 0.2;
-      bodyGroup.add(earFin);
-    } else if (rankIndex >= 3) {
-      // PRO (Until Sovereign): Royal golden ear armor plates
-      const goldEarPlate = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.27, 0.2), sovereignGoldMat);
-      goldEarPlate.position.set(side * 0.33, 1.54, 0);
-      goldEarPlate.rotation.z = -side * 0.18;
-      bodyGroup.add(goldEarPlate);
-    }
-  }
-
-  // 5. Tail mounted on dedicated tailPivot so wagging swings smoothly
   const tailPivot = new THREE.Group();
-  tailPivot.position.set(0, 0.64, -0.23);
-  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.44, 6), coreBodyMat);
-  tail.position.set(0, 0.11, -0.13);
-  tail.rotation.x = -0.7;
-  const tailTip = new THREE.Mesh(
-    new THREE.SphereGeometry(0.085, 8, 8),
-    rankIndex >= 3 ? haloGoldMat : rankIndex === 2 ? neonBlueMat : whiteMat,
-  );
-  tailTip.position.set(0, 0.27, -0.28);
-  tailPivot.add(tail, tailTip);
-  bodyGroup.add(tailPivot);
+  const tailSegments: THREE.Group[] = [];
+  const sparkleParticles: THREE.Object3D[] = [];
+  let thrusterCone: THREE.Object3D | null = null;
+  let leftWing: THREE.Object3D | null = null;
+  let rightWing: THREE.Object3D | null = null;
+  let leftLowerWing: THREE.Object3D | null = null;
+  let rightLowerWing: THREE.Object3D | null = null;
+  let leftArm: THREE.Object3D | null = null;
+  let rightArm: THREE.Object3D | null = null;
+  let chestCrystal: THREE.Object3D | null = null;
+  let backRing: THREE.Object3D | null = null;
+  let orbitRing: THREE.Group | null = null;
+  let haloRing: THREE.Object3D | null = null;
+  let radarBeacon: THREE.Mesh | null = null;
+
+  let nameplateY = 1.65;
+
+  if (rankIndex === 0) {
+    // =========================================================================
+    // STAGE 1 — NOOB (0–24 Missions) · "Until Cadet" (0.7x Hovering Capsule)
+    // Tiny matte-brown capsule, NO arms, NO wings, small triangular cat ears,
+    // and 1 blue thruster cone underneath.
+    // =========================================================================
+    const matteBrownMat = makeMat('#6D4C41', 0.78, 0.04);
+    const darkBrownTrimMat = makeMat('#4E342E', 0.72, 0.08);
+    const creamBellyMat = makeMat('#EFEBE9', 0.68, 0.04);
+    const thrusterNozzleMat = makeMat('#475569', 0.34, 0.72);
+    const blueThrustMat = makeMat('#38BDF8', 0.16, 0.12, {
+      emissive: '#0EA5E9',
+      emissiveIntensity: 1.25,
+      transparent: true,
+      opacity: 0.86,
+    });
+    const innerThrustMat = makeMat('#E0F2FE', 0.1, 0.08, {
+      emissive: '#7DD3FC',
+      emissiveIntensity: 1.6,
+      transparent: true,
+      opacity: 0.9,
+    });
+
+    // Rounded capsule body (single unified cute capsule — zero arms, zero wings)
+    const capsuleBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.34, 10, 20), matteBrownMat);
+    capsuleBody.position.set(0, 0.76, 0);
+    bodyGroup.add(capsuleBody);
+
+    // Subtle horizontal seam band & soft cream belly badge
+    const seamBand = new THREE.Mesh(
+      new THREE.TorusGeometry(0.335, 0.022, 8, 24),
+      darkBrownTrimMat,
+    );
+    seamBand.rotation.x = Math.PI / 2;
+    seamBand.position.set(0, 0.63, 0);
+    const bellyPatch = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 14, 12),
+      creamBellyMat,
+    );
+    bellyPatch.scale.set(0.88, 0.74, 0.38);
+    bellyPatch.position.set(0, 0.56, 0.26);
+    bodyGroup.add(seamBand, bellyPatch);
+
+    // Front recessed LED face bezel
+    const faceTex = createUntilFaceTexture(maxAnisotropy, 0);
+    const faceMat = new THREE.MeshStandardMaterial({
+      map: faceTex,
+      roughness: 0.32,
+      metalness: 0.08,
+    });
+    const faceBezel = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 0.34, 0.12),
+      darkBrownTrimMat,
+    );
+    faceBezel.position.set(0, 0.9, 0.28);
+    const faceScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.41, 0.29), faceMat);
+    faceScreen.position.set(0, 0.9, 0.345);
+    bodyGroup.add(faceBezel, faceScreen);
+
+    // Small triangular cat ears atop capsule dome
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.22, 4), matteBrownMat);
+      ear.position.set(side * 0.21, 1.24, 0.02);
+      ear.rotation.z = -side * 0.24;
+      ear.rotation.y = side * 0.35;
+      const innerEar = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.11, 4), creamBellyMat);
+      innerEar.position.set(side * 0.21, 1.23, 0.065);
+      innerEar.rotation.z = -side * 0.24;
+      bodyGroup.add(ear, innerEar);
+    }
+
+    // Tiny capsule stub tail
+    tailPivot.position.set(0, 0.54, -0.32);
+    const stubTail = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.045, 0.14, 6, 8),
+      darkBrownTrimMat,
+    );
+    stubTail.position.set(0, 0.05, -0.08);
+    stubTail.rotation.x = -0.95;
+    tailPivot.add(stubTail);
+    bodyGroup.add(tailPivot);
+
+    // Metallic hover nozzle + 1 glowing blue thruster cone underneath
+    const nozzle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.18, 0.11, 14),
+      thrusterNozzleMat,
+    );
+    nozzle.position.set(0, 0.32, 0);
+    bodyGroup.add(nozzle);
+
+    const thrustGroup = new THREE.Group();
+    thrustGroup.position.set(0, 0.26, 0);
+    const outerCone = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.34, 12), blueThrustMat);
+    outerCone.rotation.x = Math.PI;
+    outerCone.position.y = -0.16;
+    const innerCone = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 10), innerThrustMat);
+    innerCone.rotation.x = Math.PI;
+    innerCone.position.y = -0.11;
+    thrustGroup.add(outerCone, innerCone);
+    thrusterCone = thrustGroup;
+    bodyGroup.add(thrustGroup);
+
+    nameplateY = 1.66;
+  } else if (rankIndex === 1) {
+    // =========================================================================
+    // STAGE 2 — EXPLORER (25–49 Missions) · "Until Scout" (1.0x Cyber Cat Drone)
+    // Sleek bright white & sky-blue cyber cat drone, long cyber ears, cyan LED
+    // eye visor screen, glowing antenna tail, & horizontal mechanical wings.
+    // =========================================================================
+    const cyberWhiteMat = makeMat('#F8FAFC', 0.24, 0.28);
+    const brightBlueMat = makeMat('#0284C7', 0.24, 0.44);
+    const skyBlueArmorMat = makeMat('#38BDF8', 0.22, 0.36);
+    const silverJointMat = makeMat('#CBD5E1', 0.22, 0.84);
+    const darkChassisMat = makeMat('#1E293B', 0.5, 0.52);
+    const cyanLedMat = makeMat('#22D3EE', 0.12, 0.18, {
+      emissive: '#06B6D4',
+      emissiveIntensity: 1.55,
+    });
+    const cyanHoloMat = makeMat('#67E8F9', 0.12, 0.16, {
+      emissive: '#22D3EE',
+      emissiveIntensity: 1.25,
+      transparent: true,
+      opacity: 0.82,
+    });
+
+    // Sleek aerodynamic horizontal cyber-drone fuselage (tapered teardrop)
+    const fuselage = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 14), cyberWhiteMat);
+    fuselage.scale.set(0.95, 0.72, 1.38);
+    fuselage.position.set(0, 0.66, -0.04);
+    bodyGroup.add(fuselage);
+
+    // Sky-blue dorsal aero spine & ventral stabilizer keel
+    const dorsalSpine = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.62), brightBlueMat);
+    dorsalSpine.position.set(0, 0.86, -0.06);
+    const ventralKeel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.15, 0.08, 0.24, 12),
+      darkChassisMat,
+    );
+    ventralKeel.position.set(0, 0.42, -0.02);
+    const hoverRing = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.024, 8, 20), cyanLedMat);
+    hoverRing.rotation.x = Math.PI / 2;
+    hoverRing.position.set(0, 0.34, -0.02);
+    bodyGroup.add(dorsalSpine, ventralKeel, hoverRing);
+
+    // Side blue aero thruster pods
+    for (const side of [-1, 1]) {
+      const pod = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.085, 0.28, 6, 12),
+        skyBlueArmorMat,
+      );
+      pod.rotation.x = Math.PI / 2;
+      pod.position.set(side * 0.29, 0.62, -0.06);
+      const podGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.04, 10), cyanLedMat);
+      podGlow.rotation.x = Math.PI / 2;
+      podGlow.position.set(side * 0.29, 0.62, -0.25);
+      bodyGroup.add(pod, podGlow);
+    }
+
+    // Contoured Cyber Cat Head Cowl
+    const headCore = new THREE.Mesh(new THREE.SphereGeometry(0.32, 18, 14), cyberWhiteMat);
+    headCore.scale.set(1.12, 0.86, 1.02);
+    headCore.position.set(0, 1.02, 0.12);
+    const foreheadTrim = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.26), brightBlueMat);
+    foreheadTrim.position.set(0, 1.24, 0.16);
+    foreheadTrim.rotation.x = 0.22;
+    bodyGroup.add(headCore, foreheadTrim);
+
+    // Wide Curved Glowing Cyan LED Visor Screen
+    const faceTex = createUntilFaceTexture(maxAnisotropy, 1);
+    const visorFaceMat = new THREE.MeshStandardMaterial({
+      map: faceTex,
+      roughness: 0.16,
+      metalness: 0.2,
+      emissive: '#06B6D4',
+      emissiveIntensity: 0.28,
+    });
+    const visorShell = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.32, 0.14), darkChassisMat);
+    visorShell.position.set(0, 1.01, 0.37);
+    const visorScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.27), visorFaceMat);
+    visorScreen.position.set(0, 1.01, 0.445);
+    const visorFrameTop = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.032, 0.16), cyanLedMat);
+    visorFrameTop.position.set(0, 1.17, 0.37);
+    bodyGroup.add(visorShell, visorScreen, visorFrameTop);
+
+    // Long Swept Cyber Cat Ears (tall double-blade silhouette)
+    for (const side of [-1, 1]) {
+      const earPivot = new THREE.Group();
+      earPivot.position.set(side * 0.25, 1.22, 0.08);
+      earPivot.rotation.z = -side * 0.28;
+      earPivot.rotation.x = -0.22;
+
+      const outerBlade = new THREE.Mesh(new THREE.ConeGeometry(0.105, 0.52, 4), cyberWhiteMat);
+      outerBlade.scale.set(0.75, 1.0, 1.15);
+      outerBlade.position.set(0, 0.24, 0);
+      const innerCyanBlade = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.38, 0.09), cyanLedMat);
+      innerCyanBlade.position.set(-side * 0.02, 0.21, 0.04);
+      const earCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.1, 0.08, 10), brightBlueMat);
+      earCuff.position.set(0, 0.02, 0);
+      earPivot.add(outerBlade, innerCyanBlade, earCuff);
+      bodyGroup.add(earPivot);
+    }
+
+    // Glowing Cyber Antenna Tail (rising curved antenna with rings & pulsing cyan beacon)
+    tailPivot.position.set(0, 0.7, -0.44);
+    const tailBase = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.36, 8), silverJointMat);
+    tailBase.position.set(0, 0.12, -0.14);
+    tailBase.rotation.x = -0.82;
+    const tailUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.04, 0.42, 8), brightBlueMat);
+    tailUpper.position.set(0, 0.41, -0.26);
+    tailUpper.rotation.x = -0.22;
+    const antennaRing1 = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.014, 8, 16), cyanLedMat);
+    antennaRing1.position.set(0, 0.35, -0.25);
+    antennaRing1.rotation.x = Math.PI / 2 - 0.22;
+    const antennaRing2 = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.012, 8, 16), cyanLedMat);
+    antennaRing2.position.set(0, 0.49, -0.28);
+    antennaRing2.rotation.x = Math.PI / 2 - 0.22;
+    radarBeacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), cyanLedMat);
+    radarBeacon.position.set(0, 0.66, -0.31);
+    tailPivot.add(tailBase, tailUpper, antennaRing1, antennaRing2, radarBeacon);
+    bodyGroup.add(tailPivot);
+
+    // Pair of Horizontal Mechanical Wings (flapping smoothly while hovering)
+    const wingMainGeo = createWingBladeGeometry(0.76, 0.22, 0.09, 0.08, 0.045);
+    const wingSubGeo = createWingBladeGeometry(0.56, 0.11, 0.05, -0.05, 0.032);
+    const makeScoutMechWing = (side: number) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.28, 0.78, -0.08);
+
+      const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.12, 10), silverJointMat);
+      hinge.rotation.x = Math.PI / 2;
+      pivot.add(hinge);
+
+      const wingArm = new THREE.Group();
+      wingArm.scale.x = side;
+      // Rotate horizontal mechanical airfoil so it extends outward horizontally & sweeps slightly back
+      wingArm.rotation.x = Math.PI * 0.34;
+
+      const mainBlade = new THREE.Mesh(wingMainGeo, cyberWhiteMat);
+      mainBlade.position.set(0.04, 0, 0);
+      const blueTip = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.09, 0.06), brightBlueMat);
+      blueTip.position.set(0.62, 0.06, 0);
+      const cyanStrip = new THREE.Mesh(wingSubGeo, cyanHoloMat);
+      cyanStrip.position.set(0.1, -0.09, -0.01);
+      const leadingBar = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.036, 0.06), silverJointMat);
+      leadingBar.position.set(0.4, 0.1, 0);
+      leadingBar.rotation.z = 0.08;
+
+      wingArm.add(mainBlade, blueTip, cyanStrip, leadingBar);
+      pivot.add(wingArm);
+      return pivot;
+    };
+
+    leftWing = makeScoutMechWing(-1);
+    rightWing = makeScoutMechWing(1);
+    bodyGroup.add(leftWing, rightWing);
+
+    // Small underside thruster glow
+    const scoutThrust = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 10), cyanHoloMat);
+    scoutThrust.rotation.x = Math.PI;
+    scoutThrust.position.set(0, 0.2, -0.02);
+    thrusterCone = scoutThrust;
+    bodyGroup.add(scoutThrust);
+
+    nameplateY = 1.92;
+  } else if (rankIndex === 2) {
+    // =========================================================================
+    // STAGE 3 — ADVENTURER (50–74 Missions) · "Until Guardian" (1.35x Mecha Knight)
+    // Floating metallic silver & neon-blue mecha knight robot: shoulder armor
+    // pauldrons, detached floating mechanical arms, spinning chest energy crystal,
+    // and glowing vertical energy light ring behind the back.
+    // =========================================================================
+    const silverArmorMat = makeMat('#E2E8F0', 0.2, 0.88);
+    const steelArmorMat = makeMat('#94A3B8', 0.28, 0.82);
+    const gunmetalFrameMat = makeMat('#1E293B', 0.48, 0.64);
+    const neonBlueMat = makeMat('#38BDF8', 0.14, 0.26, {
+      emissive: '#0EA5E9',
+      emissiveIntensity: 1.5,
+    });
+    const brightCoreMat = makeMat('#E0F2FE', 0.08, 0.2, {
+      emissive: '#38BDF8',
+      emissiveIntensity: 1.85,
+    });
+    const energyRingHaloMat = makeMat('#38BDF8', 0.1, 0.2, {
+      emissive: '#0284C7',
+      emissiveIntensity: 1.35,
+      transparent: true,
+      opacity: 0.78,
+    });
+
+    // Sculpted V-shaped Mecha Knight Torso (broad chest, tapered armored waist & hover skirt)
+    const upperChest = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.36, 0.24, 0.44, 6),
+      silverArmorMat,
+    );
+    upperChest.position.set(0, 0.76, 0);
+    upperChest.rotation.y = Math.PI / 6;
+
+    const chestArmorLeft = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.3, 0.34), silverArmorMat);
+    chestArmorLeft.position.set(-0.19, 0.78, 0.07);
+    chestArmorLeft.rotation.y = 0.24;
+    const chestArmorRight = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.3, 0.34), silverArmorMat);
+    chestArmorRight.position.set(0.19, 0.78, 0.07);
+    chestArmorRight.rotation.y = -0.24;
+
+    const collarGuard = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.28, 0.1, 8),
+      steelArmorMat,
+    );
+    collarGuard.position.set(0, 1.0, 0);
+
+    const waistFrame = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.23, 0.22, 8),
+      gunmetalFrameMat,
+    );
+    waistFrame.position.set(0, 0.46, 0);
+    const waistNeonBelt = new THREE.Mesh(
+      new THREE.TorusGeometry(0.21, 0.025, 8, 18),
+      neonBlueMat,
+    );
+    waistNeonBelt.rotation.x = Math.PI / 2;
+    waistNeonBelt.position.set(0, 0.52, 0);
+
+    // Tapered floating lower knight thruster skirt (floating mecha knight — no boxy legs)
+    const lowerSkirt = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.11, 0.26, 6),
+      silverArmorMat,
+    );
+    lowerSkirt.position.set(0, 0.28, 0);
+    lowerSkirt.rotation.y = Math.PI / 6;
+    const skirtTrim = new THREE.Mesh(
+      new THREE.ConeGeometry(0.14, 0.28, 8),
+      energyRingHaloMat,
+    );
+    skirtTrim.rotation.x = Math.PI;
+    skirtTrim.position.set(0, 0.06, 0);
+    thrusterCone = skirtTrim;
+
+    bodyGroup.add(
+      upperChest,
+      chestArmorLeft,
+      chestArmorRight,
+      collarGuard,
+      waistFrame,
+      waistNeonBelt,
+      lowerSkirt,
+      skirtTrim,
+    );
+
+    // Spinning Energy Crystal Core recessed inside the chest!
+    const crystalHousing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.125, 0.024, 10, 20),
+      gunmetalFrameMat,
+    );
+    crystalHousing.position.set(0, 0.78, 0.24);
+    const crystalGlowRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.105, 0.015, 8, 18),
+      neonBlueMat,
+    );
+    crystalGlowRing.position.set(0, 0.78, 0.255);
+    const crystalPivot = new THREE.Group();
+    crystalPivot.position.set(0, 0.78, 0.27);
+    const mainCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.088, 0), brightCoreMat);
+    mainCrystal.scale.set(0.85, 1.32, 0.85);
+    const crystalHalo = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.112, 0),
+      energyRingHaloMat,
+    );
+    crystalHalo.scale.set(0.95, 1.1, 0.95);
+    crystalPivot.add(mainCrystal, crystalHalo);
+    chestCrystal = crystalPivot;
+    bodyGroup.add(crystalHousing, crystalGlowRing, crystalPivot);
+
+    // Heavy Layered Shoulder Armor Pauldrons
+    for (const side of [-1, 1]) {
+      const pauldronGroup = new THREE.Group();
+      pauldronGroup.position.set(side * 0.43, 0.93, 0);
+      pauldronGroup.rotation.z = -side * 0.26;
+
+      const mainPlate = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.34), silverArmorMat);
+      const topFin = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, 0.3), steelArmorMat);
+      topFin.position.set(side * 0.03, 0.13, 0);
+      topFin.rotation.z = side * 0.2;
+      const neonEdge = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.04, 0.36), neonBlueMat);
+      neonEdge.position.set(side * 0.02, 0.09, 0);
+      pauldronGroup.add(mainPlate, topFin, neonEdge);
+      bodyGroup.add(pauldronGroup);
+    }
+
+    // Detached Floating Mechanical Arms on Left & Right Sides (magnetic energy joints!)
+    const makeDetachedMechaArm = (side: number) => {
+      const armRoot = new THREE.Group();
+      armRoot.position.set(side * 0.64, 0.7, 0.06);
+
+      // Glowing magnetic energy tether orb bridging shoulder to detached arm
+      const tetherOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), neonBlueMat);
+      tetherOrb.position.set(-side * 0.1, 0.16, -0.02);
+
+      // Upper floating arm housing
+      const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.16), gunmetalFrameMat);
+      upperArm.position.set(0, 0.04, 0);
+      const elbowRing = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.018, 8, 16), neonBlueMat);
+      elbowRing.rotation.x = Math.PI / 2;
+      elbowRing.position.set(0, -0.09, 0);
+
+      // Sleek armored silver forearm gauntlet + neon energy blade fin
+      const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.28, 0.2), silverArmorMat);
+      forearm.position.set(side * 0.02, -0.24, 0.05);
+      forearm.rotation.x = -0.25;
+      const gauntletTrim = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.05, 0.22), neonBlueMat);
+      gauntletTrim.position.set(side * 0.02, -0.18, 0.04);
+      gauntletTrim.rotation.x = -0.25;
+      const energyBlade = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.24, 4), energyRingHaloMat);
+      energyBlade.position.set(side * 0.11, -0.26, 0.14);
+      energyBlade.rotation.x = Math.PI * 0.45;
+      const fist = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.1, 0.12), steelArmorMat);
+      fist.position.set(side * 0.02, -0.4, 0.1);
+
+      armRoot.add(tetherOrb, upperArm, elbowRing, forearm, gauntletTrim, energyBlade, fist);
+      return armRoot;
+    };
+    leftArm = makeDetachedMechaArm(-1);
+    rightArm = makeDetachedMechaArm(1);
+    bodyGroup.add(leftArm, rightArm);
+
+    // Angular Mecha Knight Helmet Head
+    const headBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, 0.36, 6), silverArmorMat);
+    headBase.position.set(0, 1.24, 0.02);
+    headBase.rotation.y = Math.PI / 6;
+    const helmetBrow = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.38), steelArmorMat);
+    helmetBrow.position.set(0, 1.38, 0.04);
+    const vCrest = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.24, 4), neonBlueMat);
+    vCrest.position.set(0, 1.5, 0.2);
+    vCrest.rotation.x = 0.22;
+
+    // Armored Visor Face
+    const faceTex = createUntilFaceTexture(maxAnisotropy, 2);
+    const knightVisorMat = new THREE.MeshStandardMaterial({
+      map: faceTex,
+      roughness: 0.18,
+      metalness: 0.32,
+      emissive: '#0EA5E9',
+      emissiveIntensity: 0.35,
+    });
+    const facePlate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.26, 0.08), gunmetalFrameMat);
+    facePlate.position.set(0, 1.22, 0.24);
+    const faceScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.22), knightVisorMat);
+    faceScreen.position.set(0, 1.22, 0.285);
+
+    // Pointed Mecha Knight Cat-Ear Fins
+    for (const side of [-1, 1]) {
+      const earFin = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.36, 4), silverArmorMat);
+      earFin.position.set(side * 0.23, 1.5, 0);
+      earFin.rotation.z = -side * 0.24;
+      const earNeon = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.28, 0.08), neonBlueMat);
+      earNeon.position.set(side * 0.26, 1.49, 0.04);
+      earNeon.rotation.z = -side * 0.24;
+      bodyGroup.add(earFin, earNeon);
+    }
+    bodyGroup.add(headBase, helmetBrow, vCrest, facePlate, faceScreen);
+
+    // Glowing Energy Light Ring Mounted Vertically on the Back!
+    const backMount = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.16), gunmetalFrameMat);
+    backMount.position.set(0, 0.84, -0.25);
+    bodyGroup.add(backMount);
+
+    const backRingGroup = new THREE.Group();
+    backRingGroup.position.set(0, 0.9, -0.37);
+    const mainBackRing = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.036, 12, 36), neonBlueMat);
+    const outerGlowRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.56, 0.062, 10, 32),
+      energyRingHaloMat,
+    );
+    const innerTechRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.42, 0.018, 8, 28),
+      silverArmorMat,
+    );
+    backRingGroup.add(mainBackRing, outerGlowRing, innerTechRing);
+
+    // 6 orbiting metallic/neon node fins around the back energy ring
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI * 2) / 6;
+      const node = new THREE.Mesh(new THREE.OctahedronGeometry(0.062, 0), brightCoreMat);
+      node.position.set(Math.cos(a) * 0.56, Math.sin(a) * 0.56, 0);
+      node.rotation.z = a;
+      backRingGroup.add(node);
+    }
+    backRing = backRingGroup;
+    bodyGroup.add(backRingGroup);
+
+    // Subtle armored tail stabilizer on tailPivot
+    tailPivot.position.set(0, 0.44, -0.24);
+    const tailBlade = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.34), steelArmorMat);
+    tailBlade.position.set(0, -0.02, -0.16);
+    const tailTip = new THREE.Mesh(new THREE.OctahedronGeometry(0.065, 0), neonBlueMat);
+    tailTip.position.set(0, 0, -0.36);
+    tailPivot.add(tailBlade, tailTip);
+    bodyGroup.add(tailPivot);
+
+    nameplateY = 1.98;
+  } else {
+    // =========================================================================
+    // STAGE 4 — PRO (75–100 Missions) · "Until Sovereign" (1.75x Celestial Dragon-Mecha)
+    // Majestic metallic gold & luminous pearl-white dragon-mecha spirit:
+    // - 4 wide dynamic golden light wing blades (upper + lower pairs)
+    // - Long 6-segment articulated undulating dragon tail
+    // - Luminous horned crown
+    // - Golden orbital ring + floating gold sparkle particles
+    // =========================================================================
+    const sovereignGoldMat = makeMat('#FACC15', 0.15, 0.94, {
+      emissive: '#B45309',
+      emissiveIntensity: 0.26,
+    });
+    const luminousWhiteMat = makeMat('#FFFDF5', 0.22, 0.26, {
+      emissive: '#FEF3C7',
+      emissiveIntensity: 0.14,
+    });
+    const radiantGoldGlowMat = makeMat('#FEF08A', 0.1, 0.42, {
+      emissive: '#FACC15',
+      emissiveIntensity: 1.5,
+    });
+    const wingLightBladeMat = makeMat('#FEF08A', 0.12, 0.32, {
+      emissive: '#FACC15',
+      emissiveIntensity: 1.15,
+      transparent: true,
+      opacity: 0.84,
+    });
+    const wingWhiteEnergyMat = makeMat('#FFFBEB', 0.14, 0.25, {
+      emissive: '#FDE68A',
+      emissiveIntensity: 0.9,
+      transparent: true,
+      opacity: 0.78,
+    });
+    const royalObsidianMat = makeMat('#1E1B4B', 0.36, 0.55);
+
+    // Regal Sculpted Dragon-Mecha Torso (luminous white & metallic gold plating)
+    const upperTorso = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.2, 0.48, 8),
+      luminousWhiteMat,
+    );
+    upperTorso.position.set(0, 0.78, 0);
+    const goldBreastplate = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.18, 0.34, 6),
+      sovereignGoldMat,
+    );
+    goldBreastplate.position.set(0, 0.8, 0.08);
+    goldBreastplate.rotation.y = Math.PI / 6;
+
+    // Radiant Sun-Core Jewel in chest
+    const chestSunRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.11, 0.02, 10, 20),
+      sovereignGoldMat,
+    );
+    chestSunRing.position.set(0, 0.82, 0.27);
+    const chestSunGem = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.085, 0),
+      radiantGoldGlowMat,
+    );
+    chestSunGem.scale.set(0.85, 1.3, 0.55);
+    chestSunGem.position.set(0, 0.82, 0.29);
+    chestCrystal = chestSunGem;
+
+    // Tapered celestial lower body & golden spirit skirt
+    const lowerTorso = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.19, 0.09, 0.36, 8),
+      luminousWhiteMat,
+    );
+    lowerTorso.position.set(0, 0.4, 0);
+    const waistGoldBand = new THREE.Mesh(
+      new THREE.TorusGeometry(0.2, 0.028, 8, 20),
+      sovereignGoldMat,
+    );
+    waistGoldBand.rotation.x = Math.PI / 2;
+    waistGoldBand.position.set(0, 0.56, 0);
+    const spiritFlame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.12, 0.28, 10),
+      wingLightBladeMat,
+    );
+    spiritFlame.rotation.x = Math.PI;
+    spiritFlame.position.set(0, 0.12, 0);
+    thrusterCone = spiritFlame;
+
+    bodyGroup.add(
+      upperTorso,
+      goldBreastplate,
+      chestSunRing,
+      chestSunGem,
+      lowerTorso,
+      waistGoldBand,
+      spiritFlame,
+    );
+
+    // Swept Royal Sovereign Shoulder Mantles
+    for (const side of [-1, 1]) {
+      const mantle = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.32), luminousWhiteMat);
+      mantle.position.set(side * 0.36, 0.96, 0);
+      mantle.rotation.z = side * 0.25;
+      const mantleGoldEdge = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.055, 0.35),
+        sovereignGoldMat,
+      );
+      mantleGoldEdge.position.set(side * 0.38, 1.03, 0);
+      mantleGoldEdge.rotation.z = side * 0.28;
+      bodyGroup.add(mantle, mantleGoldEdge);
+    }
+
+    // Noble Dragon-Mecha Head + Glowing Crystal Eyes
+    const headBase = new THREE.Mesh(new THREE.SphereGeometry(0.28, 18, 14), luminousWhiteMat);
+    headBase.scale.set(1.06, 0.92, 1.15);
+    headBase.position.set(0, 1.24, 0.04);
+
+    const snoutCrest = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.24), luminousWhiteMat);
+    snoutCrest.position.set(0, 1.18, 0.26);
+    const goldBrowArch = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.09, 0.26), sovereignGoldMat);
+    goldBrowArch.position.set(0, 1.38, 0.12);
+    goldBrowArch.rotation.x = 0.22;
+
+    const faceTex = createUntilFaceTexture(maxAnisotropy, 3);
+    const dragonFaceMat = new THREE.MeshStandardMaterial({
+      map: faceTex,
+      roughness: 0.16,
+      metalness: 0.22,
+      emissive: '#FEF08A',
+      emissiveIntensity: 0.28,
+    });
+    const faceShield = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.25, 0.08), royalObsidianMat);
+    faceShield.position.set(0, 1.24, 0.29);
+    const faceScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.21), dragonFaceMat);
+    faceScreen.position.set(0, 1.24, 0.335);
+
+    // 3D Crystal Eye Gems
+    for (const side of [-1, 1]) {
+      const gemEye = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), radiantGoldGlowMat);
+      gemEye.scale.set(1.0, 1.25, 0.4);
+      gemEye.position.set(side * 0.1, 1.26, 0.34);
+      const cheekFin = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.26, 4), sovereignGoldMat);
+      cheekFin.position.set(side * 0.28, 1.22, -0.02);
+      cheekFin.rotation.z = -side * 1.15;
+      cheekFin.rotation.y = side * 0.45;
+      bodyGroup.add(gemEye, cheekFin);
+    }
+    bodyGroup.add(headBase, snoutCrest, goldBrowArch, faceShield, faceScreen);
+
+    // Luminous Horned Crown (swept curved golden dragon horns + radiant central crown spire + sacred halo)
+    for (const side of [-1, 1]) {
+      const hornBase = new THREE.Mesh(
+        new THREE.ConeGeometry(0.075, 0.34, 6),
+        sovereignGoldMat,
+      );
+      hornBase.position.set(side * 0.18, 1.54, 0.02);
+      hornBase.rotation.z = -side * 0.38;
+      hornBase.rotation.x = -0.22;
+
+      const hornTip = new THREE.Mesh(
+        new THREE.ConeGeometry(0.048, 0.36, 6),
+        radiantGoldGlowMat,
+      );
+      hornTip.position.set(side * 0.32, 1.76, -0.1);
+      hornTip.rotation.z = -side * 0.12;
+      hornTip.rotation.x = -0.35;
+
+      bodyGroup.add(hornBase, hornTip);
+    }
+    const crownBand = new THREE.Mesh(
+      new THREE.TorusGeometry(0.22, 0.028, 8, 22),
+      sovereignGoldMat,
+    );
+    crownBand.rotation.x = Math.PI / 2;
+    crownBand.position.set(0, 1.47, 0.04);
+    const crownDiamond = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.11, 0),
+      radiantGoldGlowMat,
+    );
+    crownDiamond.scale.set(0.75, 1.5, 0.75);
+    crownDiamond.position.set(0, 1.66, 0.14);
+    bodyGroup.add(crownBand, crownDiamond);
+
+    const sacredHaloGroup = new THREE.Group();
+    sacredHaloGroup.position.set(0, 1.92, -0.04);
+    const haloCore = new THREE.Mesh(
+      new THREE.TorusGeometry(0.32, 0.028, 10, 28),
+      radiantGoldGlowMat,
+    );
+    haloCore.rotation.x = Math.PI / 2;
+    sacredHaloGroup.add(haloCore);
+    haloRing = sacredHaloGroup;
+    bodyGroup.add(sacredHaloGroup);
+
+    // 4 Wide Dynamic Golden Light Wing Blades (Upper Pair + Lower Pair on Left & Right)
+    const upperBladeGeo = createWingBladeGeometry(1.18, 0.28, 0.1, 0.42, 0.04);
+    const upperInnerGeo = createWingBladeGeometry(0.92, 0.16, 0.07, 0.3, 0.03);
+    const lowerBladeGeo = createWingBladeGeometry(0.88, 0.22, 0.08, -0.2, 0.036);
+
+    const makeSovereignUpperWing = (side: number) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.24, 0.94, -0.18);
+
+      const wingWrap = new THREE.Group();
+      wingWrap.scale.x = side;
+
+      const goldSpine = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.055, 0.065), sovereignGoldMat);
+      goldSpine.position.set(0.52, 0.26, 0);
+      goldSpine.rotation.z = 0.34;
+      const lightBlade = new THREE.Mesh(upperBladeGeo, wingLightBladeMat);
+      lightBlade.position.set(0.04, 0.04, -0.01);
+      const innerFeather = new THREE.Mesh(upperInnerGeo, wingWhiteEnergyMat);
+      innerFeather.position.set(0.08, -0.06, -0.025);
+      const socketGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 0), sovereignGoldMat);
+      wingWrap.add(socketGem, goldSpine, lightBlade, innerFeather);
+      pivot.add(wingWrap);
+      return pivot;
+    };
+
+    const makeSovereignLowerWing = (side: number) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.22, 0.72, -0.2);
+
+      const wingWrap = new THREE.Group();
+      wingWrap.scale.x = side;
+
+      const goldSpine = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.045, 0.055), sovereignGoldMat);
+      goldSpine.position.set(0.38, -0.06, 0);
+      goldSpine.rotation.z = -0.2;
+      const lightBlade = new THREE.Mesh(lowerBladeGeo, wingLightBladeMat);
+      lightBlade.position.set(0.03, -0.02, -0.01);
+      wingWrap.add(goldSpine, lightBlade);
+      pivot.add(wingWrap);
+      return pivot;
+    };
+
+    leftWing = makeSovereignUpperWing(-1);
+    rightWing = makeSovereignUpperWing(1);
+    leftLowerWing = makeSovereignLowerWing(-1);
+    rightLowerWing = makeSovereignLowerWing(1);
+    bodyGroup.add(leftWing, rightWing, leftLowerWing, rightLowerWing);
+
+    // Long 6-Segment Articulated Undulating Celestial Dragon Tail!
+    tailPivot.position.set(0, 0.42, -0.2);
+    bodyGroup.add(tailPivot);
+
+    let parentSeg: THREE.Object3D = tailPivot;
+    const segmentLengths = [0.24, 0.23, 0.22, 0.21, 0.2, 0.19];
+    const segmentRadii = [0.105, 0.092, 0.08, 0.068, 0.056, 0.042];
+    const basePitch = [-0.28, -0.14, 0.06, 0.2, 0.26, 0.18];
+
+    for (let s = 0; s < segmentLengths.length; s++) {
+      const segPivot = new THREE.Group();
+      if (s === 0) {
+        segPivot.position.set(0, 0, 0);
+      } else {
+        segPivot.position.set(0, 0, -segmentLengths[s - 1]);
+      }
+      segPivot.rotation.x = basePitch[s];
+      segPivot.userData.basePitch = basePitch[s];
+
+      const segLen = segmentLengths[s];
+      const segR = segmentRadii[s];
+      const segArmor = new THREE.Mesh(
+        new THREE.CylinderGeometry(segR * 0.85, segR, segLen, 8),
+        s % 2 === 0 ? luminousWhiteMat : sovereignGoldMat,
+      );
+      segArmor.rotation.x = Math.PI / 2;
+      segArmor.position.set(0, 0, -segLen * 0.5);
+
+      // Golden glowing joint ring + dorsal dragon ridge spike on each segment
+      const jointRing = new THREE.Mesh(
+        new THREE.TorusGeometry(segR * 0.98, 0.015, 6, 14),
+        radiantGoldGlowMat,
+      );
+      jointRing.position.set(0, 0, -segLen * 0.08);
+      const dorsalFin = new THREE.Mesh(
+        new THREE.ConeGeometry(segR * 0.45, segR * 1.9, 4),
+        sovereignGoldMat,
+      );
+      dorsalFin.position.set(0, segR * 1.15, -segLen * 0.5);
+      dorsalFin.rotation.x = -0.45;
+
+      segPivot.add(segArmor, jointRing, dorsalFin);
+
+      // Sweeping golden energy tail fan at the final dragon tail tip
+      if (s === segmentLengths.length - 1) {
+        const tailPlume = new THREE.Mesh(
+          new THREE.ConeGeometry(0.12, 0.36, 4),
+          radiantGoldGlowMat,
+        );
+        tailPlume.scale.set(0.35, 1.0, 1.45);
+        tailPlume.rotation.x = -Math.PI / 2;
+        tailPlume.position.set(0, 0.02, -segLen - 0.14);
+        segPivot.add(tailPlume);
+      }
+
+      parentSeg.add(segPivot);
+      tailSegments.push(segPivot);
+      parentSeg = segPivot;
+    }
+
+    // Tilted Golden Orbital Ring + Floating Gold Sparkle Particles
+    orbitRing = new THREE.Group();
+    orbitRing.position.set(0, 0.88, 0);
+    orbitRing.rotation.x = 0.24;
+    orbitRing.rotation.z = -0.14;
+
+    const mainOrbit = new THREE.Mesh(
+      new THREE.TorusGeometry(0.96, 0.018, 10, 44),
+      sovereignGoldMat,
+    );
+    mainOrbit.rotation.x = Math.PI / 2;
+    const glowOrbit = new THREE.Mesh(
+      new THREE.TorusGeometry(0.96, 0.036, 8, 36),
+      wingLightBladeMat,
+    );
+    glowOrbit.rotation.x = Math.PI / 2;
+    orbitRing.add(mainOrbit, glowOrbit);
+
+    for (let i = 0; i < 10; i++) {
+      const a = (i * Math.PI * 2) / 10;
+      const radius = i % 2 === 0 ? 0.96 : 1.14;
+      const sparkle = new THREE.Mesh(
+        new THREE.OctahedronGeometry(i % 2 === 0 ? 0.062 : 0.044, 0),
+        radiantGoldGlowMat,
+      );
+      sparkle.position.set(
+        Math.cos(a) * radius,
+        Math.sin(i * 1.7) * 0.24,
+        Math.sin(a) * radius,
+      );
+      sparkle.userData.baseY = sparkle.position.y;
+      sparkle.userData.phase = i * 0.72;
+      orbitRing.add(sparkle);
+      sparkleParticles.push(sparkle);
+    }
+    bodyGroup.add(orbitRing);
+
+    nameplateY = 2.26;
+  }
+
+  // Optional Dark Silhouette Mode for locked stages in the 3D Evolution Gallery
+  if (silhouette) {
+    const silhouetteSolidMat = makeMat('#0B1220', 0.54, 0.42, {
+      emissive: '#1E293B',
+      emissiveIntensity: 0.34,
+    });
+    const silhouetteGlowMat = makeMat('#172554', 0.32, 0.28, {
+      emissive: '#38BDF8',
+      emissiveIntensity: 0.24,
+      transparent: true,
+      opacity: 0.72,
+    });
+    const disposedMats = new Set<THREE.Material>();
+    bodyGroup.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const prevMats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      const wasGlowOrTransparent = prevMats.some((m) => {
+        const std = m as THREE.MeshStandardMaterial;
+        return Boolean(std.transparent) || (std.emissiveIntensity ?? 0) > 0.6;
+      });
+      for (const pm of prevMats) {
+        if (!disposedMats.has(pm)) {
+          disposedMats.add(pm);
+          if ('map' in pm && (pm as THREE.MeshStandardMaterial).map) {
+            (pm as THREE.MeshStandardMaterial).map?.dispose();
+          }
+          pm.dispose();
+        }
+      }
+      obj.material = wasGlowOrTransparent ? silhouetteGlowMat : silhouetteSolidMat;
+    });
+  }
 
   // Invisible generous bounding sphere for effortless mobile & desktop 3D raycast taps
   // (Only mounted for the local player's Until so remote players' Untils never intercept taps!)
@@ -2527,227 +3291,189 @@ export function createUntilModel(
       new THREE.SphereGeometry(0.96 * evolutionScale, 12, 10),
       new THREE.MeshBasicMaterial({ visible: false }),
     );
-    hitProxy.position.set(0, 0.94 * evolutionScale, 0);
+    hitProxy.position.set(0, 0.88 * evolutionScale, 0);
     hitProxy.userData.isUntilHit = true;
     root.add(hitProxy);
   }
 
-  // 6. Rank-Specific 3D Evolution Gear & VFX
-  let leftWing: THREE.Object3D | null = null;
-  let rightWing: THREE.Object3D | null = null;
-  let orbitRing: THREE.Group | null = null;
-  let haloRing: THREE.Object3D | null = null;
-  let radarBeacon: THREE.Mesh | null = null;
-
-  if (rankIndex === 1) {
-    // ===== RANK 1: EXPLORER ("Until Scout") =====
-    // Head-mounted metallic radar mast + glowing emerald-green radar crystal + dish ring
-    const headBaseMount = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.11, 0.14, 0.08, 12),
-      silverMetalMat,
+  if (!hideNameplate) {
+    const uMeta = UNTIL_META[Math.min(rankIndex, UNTIL_META.length - 1)];
+    const label = createNameplateSprite(
+      uMeta.ver,
+      rankIndex >= 3 ? '#FDE047' : rankIndex === 2 ? '#38BDF8' : rankIndex === 1 ? '#67E8F9' : '#BAE6FD',
+      'rgba(15, 23, 42, 0.84)',
+      1.55,
+      {
+        kind: 'until',
+        hiddenByDefault: true,
+      },
     );
-    headBaseMount.position.set(0, 1.47, 0.02);
-    const radarMast = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.024, 0.032, 0.36, 8),
-      silverMetalMat,
-    );
-    radarMast.position.set(0, 1.66, 0.02);
-    const radarDish = new THREE.Mesh(
-      new THREE.TorusGeometry(0.095, 0.02, 8, 16),
-      emeraldGlowMat,
-    );
-    radarDish.rotation.x = Math.PI / 2;
-    radarDish.position.set(0, 1.76, 0.02);
-    radarBeacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), emeraldGlowMat);
-    radarBeacon.position.set(0, 1.88, 0.02);
-    bodyGroup.add(headBaseMount, radarMast, radarDish, radarBeacon);
-
-    // Explorer scarf + silver-trimmed scout pack
-    const scarf = new THREE.Mesh(
-      new THREE.BoxGeometry(0.64, 0.11, 0.52),
-      makeMat('#059669', 0.48, 0.12),
-    );
-    scarf.position.y = 0.86;
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.32, 0.18), silverMetalMat);
-    pack.position.set(0, 0.66, -0.3);
-    bodyGroup.add(scarf, pack);
-  } else if (rankIndex === 2) {
-    // ===== RANK 2: ADVENTURER ("Until Guardian") =====
-    // Futuristic white-and-neon-blue shoulder pauldrons + sleek holographic visor
-    for (const side of [-1, 1]) {
-      const pauldron = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 0.44), guardianWhiteMat);
-      pauldron.position.set(side * 0.36, 0.78, 0);
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.46), neonBlueMat);
-      trim.position.set(side * 0.36, 0.87, 0);
-      bodyGroup.add(pauldron, trim);
-    }
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.2, 0.11), neonCyanGlassMat);
-    visor.position.set(0, 1.22, 0.3);
-    bodyGroup.add(visor);
-
-    // Pair of Mini Side Jet-Wings with glowing cyan jet nozzles
-    const makeMiniJetWing = (side: number) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(side * 0.28, 0.74, -0.14);
-      const wingHousing = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.22), guardianWhiteMat);
-      wingHousing.position.set(side * 0.25, 0.06, -0.04);
-      wingHousing.rotation.z = side * 0.24;
-      const neonStrip = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.055, 0.24), neonBlueMat);
-      neonStrip.position.set(side * 0.26, 0.12, -0.04);
-      neonStrip.rotation.z = side * 0.24;
-      const jetNozzle = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.065, 0.08, 0.16, 8),
-        silverMetalMat,
-      );
-      jetNozzle.rotation.x = Math.PI / 2;
-      jetNozzle.position.set(side * 0.28, 0.02, -0.18);
-      const jetFlame = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.24, 8), neonCyanGlassMat);
-      jetFlame.rotation.x = -Math.PI / 2;
-      jetFlame.position.set(side * 0.28, 0.02, -0.34);
-      pivot.add(wingHousing, neonStrip, jetNozzle, jetFlame);
-      return pivot;
-    };
-    leftWing = makeMiniJetWing(-1);
-    rightWing = makeMiniJetWing(1);
-    bodyGroup.add(leftWing, rightWing);
-
-    // Floating cyan luminous energy particles orbiting gently around Until Guardian
-    orbitRing = new THREE.Group();
-    orbitRing.position.y = 0.88;
-    const cyanOrbMat = makeMat('#67E8F9', 0.1, 0.2, {
-      emissive: '#22D3EE',
-      emissiveIntensity: 1.3,
-    });
-    for (let i = 0; i < 6; i++) {
-      const angle = (i * Math.PI * 2) / 6;
-      const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.062, 0), cyanOrbMat);
-      orb.position.set(
-        Math.cos(angle) * 0.78,
-        Math.sin(i * 1.9) * 0.26,
-        Math.sin(angle) * 0.78,
-      );
-      orbitRing.add(orb);
-    }
-    bodyGroup.add(orbitRing);
-  } else if (rankIndex >= 3) {
-    // ===== RANK 3: PRO ("Until Sovereign") =====
-    // Majestic Gold-White Royal Shoulder Armor + Crown Crest
-    for (const side of [-1, 1]) {
-      const royalPauldron = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.46), sovereignWhiteMat);
-      royalPauldron.position.set(side * 0.37, 0.78, 0);
-      const goldTrim = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.48), sovereignGoldMat);
-      goldTrim.position.set(side * 0.37, 0.9, 0);
-      bodyGroup.add(royalPauldron, goldTrim);
-    }
-    const foreheadCrest = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.22, 4), sovereignGoldMat);
-    foreheadCrest.position.set(0, 1.52, 0.22);
-    bodyGroup.add(foreheadCrest);
-
-    // Glowing 3D Faceted Crystal Eyes gleaming on the LED visor
-    const crystalEyeMat = makeMat('#FEF08A', 0.05, 0.25, {
-      emissive: '#FACC15',
-      emissiveIntensity: 1.55,
-    });
-    for (const side of [-1, 1]) {
-      const crystalEye = new THREE.Mesh(new THREE.OctahedronGeometry(0.072, 0), crystalEyeMat);
-      crystalEye.scale.set(1.0, 1.22, 0.42);
-      crystalEye.position.set(side * 0.13, 1.22, 0.295);
-      bodyGroup.add(crystalEye);
-    }
-
-    // Floating Golden Halo Ring hovering above the ears
-    const haloGroup = new THREE.Group();
-    haloGroup.position.set(0, 1.88, 0);
-    const mainHalo = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.042, 12, 28), haloGoldMat);
-    mainHalo.rotation.x = Math.PI / 2;
-    const innerHaloGlow = new THREE.Mesh(
-      new THREE.TorusGeometry(0.36, 0.068, 8, 24),
-      makeMat('#FEF08A', 0.1, 0.1, {
-        emissive: '#FACC15',
-        emissiveIntensity: 0.95,
-        transparent: true,
-        opacity: 0.32,
-      }),
-    );
-    innerHaloGlow.rotation.x = Math.PI / 2;
-    haloGroup.add(mainHalo, innerHaloGlow);
-    haloRing = haloGroup;
-    bodyGroup.add(haloGroup);
-
-    // Majestic Sovereign Golden-White Energy Wings
-    const wingEnergyMat = makeMat('#FEF08A', 0.12, 0.35, {
-      emissive: '#FACC15',
-      emissiveIntensity: 0.85,
-      transparent: true,
-      opacity: 0.78,
-    });
-    const makeSovereignWing = (side: number) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(side * 0.28, 0.82, -0.2);
-      const upperBlade = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.22, 0.055), wingEnergyMat);
-      upperBlade.position.set(side * 0.38, 0.16, -0.05);
-      upperBlade.rotation.z = side * 0.34;
-      const lowerBlade = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.14, 0.05), sovereignWhiteMat);
-      lowerBlade.position.set(side * 0.3, -0.02, -0.06);
-      lowerBlade.rotation.z = side * 0.18;
-      const goldSpine = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.065, 0.075), sovereignGoldMat);
-      goldSpine.position.set(side * 0.38, 0.27, -0.05);
-      goldSpine.rotation.z = side * 0.34;
-      pivot.add(upperBlade, lowerBlade, goldSpine);
-      return pivot;
-    };
-    leftWing = makeSovereignWing(-1);
-    rightWing = makeSovereignWing(1);
-    bodyGroup.add(leftWing, rightWing);
-
-    // Rotating Golden Star Particle Ring around Until Sovereign
-    orbitRing = new THREE.Group();
-    orbitRing.position.y = 0.92;
-    const trackRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.88, 0.016, 8, 36),
-      makeMat('#FEF08A', 0.1, 0.3, {
-        emissive: '#FACC15',
-        emissiveIntensity: 1.0,
-        transparent: true,
-        opacity: 0.65,
-      }),
-    );
-    trackRing.rotation.x = Math.PI / 2;
-    orbitRing.add(trackRing);
-
-    const starMat = makeMat('#FEF08A', 0.15, 0.65, {
-      emissive: '#FACC15',
-      emissiveIntensity: 1.35,
-    });
-    for (let i = 0; i < 6; i++) {
-      const a = (i * Math.PI * 2) / 6;
-      const starA = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), starMat);
-      starA.position.set(Math.cos(a) * 0.88, Math.sin(i * 1.5) * 0.08, Math.sin(a) * 0.88);
-      starA.rotation.y = a;
-      const starB = new THREE.Mesh(new THREE.OctahedronGeometry(0.052, 0), starMat);
-      starB.scale.set(1.5, 0.45, 1.5);
-      starB.position.copy(starA.position);
-      orbitRing.add(starA, starB);
-    }
-    bodyGroup.add(orbitRing);
+    label.position.set(0, nameplateY, 0);
+    bodyGroup.add(label);
   }
 
-  const uMeta = UNTIL_META[Math.min(rankIndex, UNTIL_META.length - 1)];
-  const label = createNameplateSprite(
-    uMeta.ver,
-    rankIndex >= 3 ? '#FDE047' : rankIndex === 2 ? '#67E8F9' : rankIndex === 1 ? '#6EE7B7' : '#BAE6FD',
-    'rgba(15, 23, 42, 0.82)',
-    1.55,
-    {
-      kind: 'until',
-      hiddenByDefault: true,
-    },
-  );
-  label.position.set(0, rankIndex >= 3 ? 2.26 : rankIndex === 1 ? 2.18 : 1.98, 0);
-  bodyGroup.add(label);
+  setShadow(bodyGroup, !silhouette, false);
 
-  setShadow(bodyGroup, true, false);
-  return { root, bodyGroup, tailPivot, hitProxy, leftWing, rightWing, orbitRing, haloRing, radarBeacon };
+  return {
+    rankIndex,
+    evolutionScale,
+    baseHoverY,
+    root,
+    bodyGroup,
+    tailPivot,
+    tailSegments,
+    hitProxy,
+    thrusterCone,
+    leftWing,
+    rightWing,
+    leftLowerWing,
+    rightLowerWing,
+    leftArm,
+    rightArm,
+    chestCrystal,
+    backRing,
+    orbitRing,
+    sparkleParticles,
+    haloRing,
+    radarBeacon,
+  };
+}
+
+/**
+ * Shared zero-allocation animation driver for all 4 physical Until evolutions.
+ * Used identically across Main Lobby, 3D Evolution Gallery, Local Open World, and Remote Players.
+ */
+export function updateUntilAnimation(
+  rig: UntilRig,
+  timeSec: number,
+  phaseOffset = 0,
+  isReacting = false,
+  reactElapsed = 0,
+): void {
+  const t = timeSec + phaseOffset;
+
+  // 1. Thruster pulse (Cadet cone, Scout underside emitter, Guardian & Sovereign wisps)
+  if (rig.thrusterCone) {
+    const pulse = 0.88 + Math.sin(t * 16.0) * 0.16;
+    rig.thrusterCone.scale.set(1, pulse, 1);
+  }
+
+  // 2. Stage-specific Tail Animation
+  if (rig.rankIndex >= 3 && rig.tailSegments.length > 0) {
+    // Sovereign: long segmented undulating dragon tail curving smoothly through the air
+    const speed = isReacting ? 12.0 : 4.2;
+    const ampYaw = isReacting ? 0.36 : 0.22;
+    const ampPitch = isReacting ? 0.16 : 0.1;
+    rig.tailPivot.rotation.y = Math.sin(t * speed) * 0.14;
+    rig.tailPivot.rotation.z = 0;
+    for (let i = 0; i < rig.tailSegments.length; i++) {
+      const seg = rig.tailSegments[i];
+      const basePitch = (seg.userData.basePitch as number | undefined) ?? 0;
+      const lag = i * 0.68;
+      seg.rotation.y = Math.sin(t * speed - lag) * ampYaw;
+      seg.rotation.x = basePitch + Math.cos(t * speed * 0.8 - lag) * ampPitch;
+    }
+  } else {
+    // Cadet, Scout, Guardian tail pivot wag
+    if (isReacting) {
+      rig.tailPivot.rotation.y = Math.sin(reactElapsed * 28) * 0.72;
+      rig.tailPivot.rotation.z = Math.sin(reactElapsed * 28) * 0.26;
+    } else {
+      const wagSpeed = rig.rankIndex === 1 ? 4.4 : 3.4;
+      rig.tailPivot.rotation.y = Math.sin(t * wagSpeed) * 0.22;
+      rig.tailPivot.rotation.z = 0;
+    }
+  }
+
+  // 3. Wings (Scout horizontal mechanical wings vs Sovereign 4 golden wing blades)
+  if (rig.leftWing && rig.rightWing) {
+    if (rig.rankIndex === 1) {
+      // Scout: gentle horizontal mechanical drone wing flapping
+      const flapSpeed = isReacting ? 16.0 : 5.4;
+      const flapAmp = isReacting ? 0.42 : 0.2;
+      const flap = Math.sin(t * flapSpeed) * flapAmp;
+      rig.leftWing.rotation.z = flap;
+      rig.rightWing.rotation.z = -flap;
+      rig.leftWing.rotation.y = Math.cos(t * flapSpeed) * 0.08;
+      rig.rightWing.rotation.y = -Math.cos(t * flapSpeed) * 0.08;
+    } else {
+      // Sovereign: wide dynamic upper golden light wing blades
+      const flapSpeed = isReacting ? 14.0 : 4.6;
+      const flapAmp = isReacting ? 0.46 : 0.26;
+      const upperFlap = Math.sin(t * flapSpeed) * flapAmp;
+      rig.leftWing.rotation.y = upperFlap;
+      rig.rightWing.rotation.y = -upperFlap;
+      rig.leftWing.rotation.z = upperFlap * 0.35;
+      rig.rightWing.rotation.z = -upperFlap * 0.35;
+    }
+  }
+
+  if (rig.leftLowerWing && rig.rightLowerWing) {
+    // Sovereign: lower pair of golden wing blades with graceful phase lag
+    const flapSpeed = isReacting ? 14.0 : 4.6;
+    const flapAmp = isReacting ? 0.38 : 0.22;
+    const lowerFlap = Math.sin(t * flapSpeed - 0.85) * flapAmp;
+    rig.leftLowerWing.rotation.y = lowerFlap;
+    rig.rightLowerWing.rotation.y = -lowerFlap;
+    rig.leftLowerWing.rotation.z = lowerFlap * 0.28;
+    rig.rightLowerWing.rotation.z = -lowerFlap * 0.28;
+  }
+
+  // 4. Guardian Detached Floating Mechanical Arms
+  if (rig.leftArm && rig.rightArm) {
+    const floatBob = Math.sin(t * 3.8) * 0.055;
+    const armPitch = Math.sin(t * 2.6) * 0.14;
+    rig.leftArm.position.y = 0.7 + floatBob;
+    rig.rightArm.position.y = 0.7 - floatBob * 0.85;
+    rig.leftArm.rotation.x = armPitch;
+    rig.rightArm.rotation.x = -armPitch;
+    rig.leftArm.rotation.z = 0.06 + Math.sin(t * 2.1) * 0.05;
+    rig.rightArm.rotation.z = -0.06 - Math.sin(t * 2.1) * 0.05;
+  }
+
+  // 5. Guardian Spinning Chest Energy Crystal (also gently pulses Sovereign sun-core)
+  if (rig.chestCrystal) {
+    const spinSpeed = rig.rankIndex === 2 ? (isReacting ? 8.5 : 3.2) : 1.8;
+    rig.chestCrystal.rotation.y = t * spinSpeed;
+    if (rig.rankIndex === 2) {
+      rig.chestCrystal.rotation.x = Math.sin(t * 2.4) * 0.22;
+    }
+  }
+
+  // 6. Guardian Glowing Back Energy Light Ring
+  if (rig.backRing) {
+    rig.backRing.rotation.z = t * (isReacting ? 5.5 : 1.45);
+    const ringPulse = 0.97 + Math.sin(t * 4.5) * 0.045;
+    rig.backRing.scale.setScalar(ringPulse);
+  }
+
+  // 7. Scout Glowing Antenna Tail Beacon
+  if (rig.radarBeacon) {
+    rig.radarBeacon.rotation.y = t * (isReacting ? 9.0 : 3.6);
+    const pulse = 0.9 + Math.sin(t * 5.8) * 0.16;
+    rig.radarBeacon.scale.setScalar(pulse);
+  }
+
+  // 8. Sovereign Golden Orbital Ring & Floating Gold Sparkle Particles
+  if (rig.orbitRing) {
+    rig.orbitRing.rotation.y = t * (isReacting ? 5.2 : 1.85);
+    for (let i = 0; i < rig.sparkleParticles.length; i++) {
+      const sp = rig.sparkleParticles[i];
+      const baseY = (sp.userData.baseY as number | undefined) ?? 0;
+      const phase = (sp.userData.phase as number | undefined) ?? i;
+      sp.position.y = baseY + Math.sin(t * 4.2 + phase) * 0.11;
+      sp.rotation.y = t * 4.5 + phase;
+      sp.rotation.x = t * 3.1 + phase;
+      const s = 0.82 + Math.sin(t * 5.5 + phase) * 0.25;
+      sp.scale.setScalar(s);
+    }
+  }
+
+  // 9. Sovereign Sacred Crown Halo
+  if (rig.haloRing) {
+    rig.haloRing.position.y = 1.92 + Math.sin(t * 3.4) * 0.045;
+    rig.haloRing.rotation.z = Math.sin(t * 2.0) * 0.06;
+  }
 }
 
 /** Semantic alias supporting both numeric rankIndex (0..3) and Rank strings ('NOOB' | 'EXPLORER' | 'ADVENTURER' | 'PRO'). */

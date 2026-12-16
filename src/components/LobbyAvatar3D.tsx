@@ -8,6 +8,7 @@ import {
   KenzoRig,
   UntilRig,
   updateKenzoVfxAnimations,
+  updateUntilAnimation,
 } from '../three/models';
 import { EquippedLoadout } from '../types/game';
 
@@ -389,37 +390,51 @@ export const LobbyAvatar3D: React.FC<LobbyAvatar3DProps> = ({
           }
         }
 
-        // Smoothly frame full avatar (hat/crown/hair to shoes) across all body sizes & phone screen ratios
+        // Smoothly frame full avatar + evolved Until (from 0.7x Cadet to 1.75x Sovereign with 4 wings & dragon tail)
         const hasTallHeadgear = Boolean(loadoutRef.current.hat || loadoutRef.current.hair === 'hair_afro' || loadoutRef.current.hair === 'hair_supernova_flame');
+        const untilRank = showUntilRef.current && untilRig ? untilRig.rankIndex : 0;
+        const untilExtraDist =
+          showUntilRef.current
+            ? untilRank >= 3
+              ? 2.25
+              : untilRank === 2
+                ? 1.05
+                : untilRank === 1
+                  ? 0.35
+                  : 0
+            : 0;
+        const untilExtraY =
+          showUntilRef.current && untilRank >= 3 ? 0.34 : showUntilRef.current && untilRank === 2 ? 0.14 : 0;
         const effectiveHeight = Math.max(1.95, kenzoRig.totalHeight + (hasTallHeadgear ? 0.34 : 0.14));
         const aspectBoost = camera.aspect < 1.0 ? 1 / Math.max(0.76, camera.aspect * 0.96) : 1.0;
-        const baseGoalDist = (showUntilRef.current ? 4.65 : 3.95) + effectiveHeight * (showUntilRef.current ? 0.60 : 0.72);
+        const baseGoalDist =
+          (showUntilRef.current ? 4.65 : 3.95) +
+          effectiveHeight * (showUntilRef.current ? 0.60 : 0.72) +
+          untilExtraDist;
         const goalDist = baseGoalDist * aspectBoost;
-        const goalTargetY = effectiveHeight * (showUntilRef.current ? 0.45 : 0.47);
+        const goalTargetY = effectiveHeight * (showUntilRef.current ? 0.45 : 0.47) + untilExtraY;
         camDist = THREE.MathUtils.damp(camDist, goalDist, 6, dt);
         camTargetY = THREE.MathUtils.damp(camTargetY, goalTargetY, 6, dt);
       }
 
       if (untilRig && showUntilRef.current) {
-        untilHolder.position.y = 0.2 + Math.sin(timeSec * 3.4) * 0.12;
-        untilHolder.rotation.y = -0.24 + Math.sin(timeSec * 1.4) * 0.14;
-        if (untilRig.leftWing && untilRig.rightWing) {
-          const flap = Math.sin(timeSec * 6.0) * 0.24;
-          untilRig.leftWing.rotation.y = flap;
-          untilRig.rightWing.rotation.y = -flap;
-        }
-        if (untilRig.orbitRing) {
-          untilRig.orbitRing.rotation.y = timeSec * 2.1;
-        }
-        if (untilRig.haloRing) {
-          untilRig.haloRing.position.y = 1.88 + Math.sin(timeSec * 3.8) * 0.05;
-          untilRig.haloRing.rotation.z = Math.sin(timeSec * 2.2) * 0.07;
-        }
-        if (untilRig.radarBeacon) {
-          untilRig.radarBeacon.rotation.y = timeSec * 3.2;
-          const pulse = 0.92 + Math.sin(timeSec * 5.2) * 0.14;
-          untilRig.radarBeacon.scale.setScalar(pulse);
-        }
+        const stageOffsetX =
+          untilRig.rankIndex >= 3 ? 1.48 : untilRig.rankIndex === 2 ? 1.24 : untilRig.rankIndex === 1 ? 1.08 : 0.92;
+        const stageOffsetZ =
+          untilRig.rankIndex >= 3 ? -0.22 : untilRig.rankIndex === 2 ? -0.14 : -0.05;
+        kenzoHolder.position.x = THREE.MathUtils.damp(
+          kenzoHolder.position.x,
+          untilRig.rankIndex >= 3 ? -0.92 : untilRig.rankIndex === 2 ? -0.76 : -0.62,
+          6,
+          dt,
+        );
+        untilHolder.position.set(
+          stageOffsetX,
+          untilRig.baseHoverY + Math.sin(timeSec * 3.4) * 0.11,
+          stageOffsetZ,
+        );
+        untilHolder.rotation.y = -0.26 + Math.sin(timeSec * 1.4) * 0.15;
+        updateUntilAnimation(untilRig, timeSec);
       }
 
       const camElevOffset = showUntilRef.current ? 0.46 : 0.32;

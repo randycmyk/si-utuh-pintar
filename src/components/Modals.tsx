@@ -9,6 +9,7 @@ import {
   Flame,
   Heart,
   Home,
+  Lock,
   MessageCircle,
   Play,
   RotateCcw,
@@ -21,7 +22,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { drawUntil } from '../canvas/renderers';
+import { UntilEvoGallery3D } from './UntilEvoGallery3D';
 import {
   NpcReplyOption,
   RoamingNpcConversation,
@@ -262,114 +263,166 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   );
 };
 
-/* ==================== UNTIL EVOLUTION GALLERY MODAL ==================== */
+/* ==================== UNTIL EVOLUTION GALLERY MODAL (LIVE 3D SIDE-BY-SIDE) ==================== */
 interface EvoGalleryModalProps {
   open: boolean;
   activeRankIndex: number;
+  completedMainMissions?: number;
   onClose: () => void;
 }
 
 export const EvoGalleryModal: React.FC<EvoGalleryModalProps> = ({
   open,
   activeRankIndex,
+  completedMainMissions = 0,
   onClose,
 }) => {
-  const canvasRefs = useRef<Array<HTMLCanvasElement | null>>([null, null, null, null]);
+  const [focusedStage, setFocusedStage] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!open) return;
-    let animId = 0;
-
-    const render = (ts: number) => {
-      const t = ts * 0.001;
-      for (let r = 0; r < 4; r++) {
-        const c = canvasRefs.current[r];
-        if (!c) continue;
-        const ctx = c.getContext('2d');
-        if (!ctx) continue;
-        ctx.clearRect(0, 0, c.width, c.height);
-        drawUntil(ctx, 64, 64, 1.45, t, r, t * 4);
-      }
-      animId = requestAnimationFrame(render);
-    };
-
-    animId = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(animId);
+    if (!open) setFocusedStage(null);
   }, [open]);
 
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
-      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="font-[var(--font-display)] text-xl font-bold text-white">
-            Until 4-Stage Evolutions &amp; Passive Skills
-          </h2>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-3 sm:p-4">
+      <div className="max-h-[92dvh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-2xl sm:p-5">
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <div>
+            <h2 className="font-[var(--font-display)] text-lg font-bold text-white sm:text-xl">
+              Until 4-Stage Physical Evolutions
+            </h2>
+            <p className="text-[11px] leading-snug text-sky-200 sm:text-xs">
+              Bandingkan wujud fisik 3D &amp; skala Until dari NOOB hingga PRO. Tahap terkunci
+              tampil sebagai siluet target misi.
+            </p>
+          </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close Evolution Gallery"
-            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl bg-slate-800 text-slate-200 hover:bg-slate-700"
+            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-slate-800 text-slate-200 hover:bg-slate-700"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <p className="mb-4 text-xs leading-relaxed text-sky-200">
-          Until evolves automatically as you climb player Ranks and unlocks new Passive Skills that
-          help you master English missions faster!
-        </p>
+        {/* Live Side-by-Side 3D Evolution Lineup (0.7x -> 1.0x -> 1.35x -> 1.75x) */}
+        <UntilEvoGallery3D
+          activeRankIndex={activeRankIndex}
+          focusedStage={focusedStage}
+          className="h-56 w-full sm:h-64"
+        />
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {/* Camera Focus Toolbar */}
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setFocusedStage(null)}
+              className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-extrabold transition-colors ${
+                focusedStage === null
+                  ? 'border-sky-400 bg-sky-500/25 text-white'
+                  : 'border-slate-700 bg-slate-800/80 text-slate-300 hover:bg-slate-700'
+              }`}
+            >
+              All 4 Side-by-Side
+            </button>
+            {UNTIL_META.map((m, i) => (
+              <button
+                key={m.ver}
+                type="button"
+                onClick={() => setFocusedStage((prev) => (prev === i ? null : i))}
+                className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                  focusedStage === i
+                    ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                    : 'border-slate-700 bg-slate-800/70 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                {i + 1}. {RANKS[i]} ({m.scaleLabel})
+              </button>
+            ))}
+          </div>
+          <span className="text-[11px] font-bold text-slate-400">
+            Progress: <span className="text-amber-300">{completedMainMissions}/100</span> Missions
+          </span>
+        </div>
+
+        {/* 4-Column Evolution Cards Aligned With the 3D Pedestals */}
+        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           {UNTIL_META.map((meta, idx) => {
             const isActive = idx === activeRankIndex;
             const isUnlocked = idx <= activeRankIndex;
+            const isFocused = focusedStage === idx;
+            const remaining = Math.max(0, meta.minMissions - completedMainMissions);
+
             return (
-              <div
+              <button
                 key={meta.ver}
-                className={`flex flex-col rounded-2xl border p-3.5 ${
-                  isActive
-                    ? 'border-amber-400 bg-slate-950 shadow-[0_0_18px_rgba(250,204,21,0.2)]'
-                    : isUnlocked
-                      ? 'border-sky-500/40 bg-slate-950/85'
-                      : 'border-slate-800 bg-slate-950/75'
+                type="button"
+                onClick={() => setFocusedStage((prev) => (prev === idx ? null : idx))}
+                className={`flex cursor-pointer flex-col rounded-2xl border p-3 text-left transition-colors ${
+                  isFocused
+                    ? 'border-sky-400 bg-slate-950 ring-1 ring-sky-400/50'
+                    : isActive
+                      ? 'border-amber-400 bg-slate-950 shadow-[0_0_16px_rgba(250,204,21,0.18)]'
+                      : isUnlocked
+                        ? 'border-sky-500/40 bg-slate-950/85 hover:border-sky-400/70'
+                        : 'border-slate-800 bg-slate-950/70 opacity-90 hover:border-slate-700'
                 }`}
               >
-                <div className="flex items-center gap-3">
-                  <canvas
-                    ref={(el) => {
-                      canvasRefs.current[idx] = el;
-                    }}
-                    width={128}
-                    height={100}
-                    className="h-[88px] w-[112px] shrink-0 rounded-xl bg-[radial-gradient(circle_at_50%_60%,rgba(56,189,248,0.18),transparent_72%)]"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div
-                      className={`text-[10px] font-extrabold tracking-wider uppercase ${
-                        isActive ? 'text-amber-400' : 'text-sky-400'
-                      }`}
-                    >
-                      Rank: {RANKS[idx]} {isActive ? '· Active' : isUnlocked ? '· Unlocked' : ''}
-                    </div>
-                    <div className="mt-0.5 text-sm font-extrabold text-white">{meta.ver}</div>
-                    <div className="text-[11px] font-semibold text-slate-300">{meta.title}</div>
-                    <p className="mt-0.5 text-[10.5px] leading-snug text-slate-400">{meta.desc}</p>
-                  </div>
+                <div className="flex items-center justify-between gap-1.5">
+                  <span
+                    className={`text-[10px] font-extrabold tracking-wider uppercase ${
+                      isActive ? 'text-amber-400' : isUnlocked ? 'text-sky-400' : 'text-slate-400'
+                    }`}
+                  >
+                    {RANKS[idx]}
+                  </span>
+                  {isActive ? (
+                    <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9.5px] font-extrabold text-amber-300">
+                      ACTIVE
+                    </span>
+                  ) : isUnlocked ? (
+                    <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[9.5px] font-extrabold text-sky-300">
+                      UNLOCKED
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded bg-slate-800 px-1.5 py-0.5 text-[9.5px] font-extrabold text-slate-300">
+                      <Lock className="h-2.5 w-2.5" />
+                      SILHOUETTE
+                    </span>
+                  )}
                 </div>
 
+                <div className="mt-1 text-sm font-extrabold text-white">{meta.ver}</div>
+                <div className="text-[11px] font-bold text-sky-300">{meta.title}</div>
+
+                <div className="mt-1.5 rounded-lg border border-slate-800 bg-slate-900/90 px-2 py-1 text-[10.5px] font-bold text-slate-200">
+                  Syarat: <span className="text-amber-300">{meta.missionRange}</span>
+                  {!isUnlocked && remaining > 0 && (
+                    <span className="block text-[10px] font-semibold text-slate-400">
+                      +{remaining} misi lagi untuk membuka
+                    </span>
+                  )}
+                </div>
+
+                <p className="mt-1.5 flex-1 text-[10.5px] leading-snug text-slate-400">
+                  {meta.desc}
+                </p>
+
                 {/* Passive Skill Detail */}
-                <div className="mt-2.5 border-t border-slate-800 pt-2">
-                  <div className="flex items-center gap-1 text-[11px] font-extrabold text-amber-300">
+                <div className="mt-2 border-t border-slate-800 pt-2">
+                  <div className="flex items-center gap-1 text-[10.5px] font-extrabold text-amber-300">
                     <Sparkles className="h-3 w-3 shrink-0" />
-                    <span>Passive Skill: {meta.skillTitle}</span>
+                    <span>{meta.skillTitle}</span>
                   </div>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-slate-200">
+                  <p className="mt-0.5 text-[10.5px] leading-relaxed text-slate-300">
                     {meta.skillDesc}
                   </p>
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>

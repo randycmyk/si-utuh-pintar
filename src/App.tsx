@@ -1931,6 +1931,7 @@ export default function App() {
       <EvoGalleryModal
         open={evoOpen}
         activeRankIndex={gameState.rankIndex}
+        completedMainMissions={gameState.completedMainMissions}
         onClose={() => {
           AudioMgr.playSFX('click');
           setEvoOpen(false);
