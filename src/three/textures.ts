@@ -1103,129 +1103,145 @@ export function createUntilFaceTexture(
   rankIndex: number,
 ): THREE.CanvasTexture {
   const [c, ctx] = createCanvas(128, 128);
-  // Base head casing color matches each distinct physical evolution
+  // Base head casing color matches each bright, glossy physical evolution
   if (rankIndex >= 3) {
-    ctx.fillStyle = '#FFFDF5'; // Sovereign luminous pearl-white dragon-mecha
+    ctx.fillStyle = '#FFFDF7'; // Sovereign luminous marble-white casing
   } else if (rankIndex === 2) {
-    ctx.fillStyle = '#CBD5E1'; // Guardian metallic silver mecha knight
+    ctx.fillStyle = '#EEF2F7'; // Guardian bright titanium-silver casing
   } else if (rankIndex === 1) {
-    ctx.fillStyle = '#F8FAFC'; // Scout bright white cyber cat drone
+    ctx.fillStyle = '#FFFFFF'; // Scout glossy pearl-white casing
   } else {
-    ctx.fillStyle = '#6D4C41'; // Cadet warm matte-brown capsule
+    ctx.fillStyle = '#A06238'; // Cadet warm caramel-brown casing
   }
   ctx.fillRect(0, 0, 128, 128);
 
-  // Evolution trim border around visor frame
+  // Evolution metallic trim border around visor frame
   if (rankIndex >= 3) {
-    ctx.strokeStyle = '#FACC15';
-    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#FFD700';
+    ctx.lineWidth = 7;
     ctx.strokeRect(4, 4, 120, 120);
   } else if (rankIndex === 2) {
-    ctx.strokeStyle = '#0EA5E9';
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#00E5FF';
+    ctx.lineWidth = 6;
     ctx.strokeRect(4, 4, 120, 120);
   } else if (rankIndex === 1) {
-    ctx.strokeStyle = '#38BDF8';
+    ctx.strokeStyle = '#00D8FF';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(4, 4, 120, 120);
+  } else {
+    ctx.strokeStyle = '#FFFDF9';
     ctx.lineWidth = 5;
     ctx.strokeRect(4, 4, 120, 120);
   }
 
-  // Dark LED screen
-  ctx.fillStyle = rankIndex >= 3 ? '#1E1B4B' : '#09111F';
+  // Sleek visor glass backing (rich deep cyan-slate or warm amber-navy for crisp emissive contrast)
+  ctx.fillStyle = rankIndex >= 3 ? '#2B1800' : '#081828';
   ctx.beginPath();
-  ctx.roundRect(12, 18, 104, 62, 16);
+  ctx.roundRect(10, 16, 108, 66, 16);
   ctx.fill();
 
   if (rankIndex === 0) {
-    // Stage 1 — NOOB (Until Cadet): Simple cheerful sky-blue ^ ^ LED eyes
-    ctx.strokeStyle = '#38BDF8';
-    ctx.lineWidth = 8;
+    // Stage 1 — NOOB (Until Cadet): Bright glowing #00F0FF cyan ^ ^ LED eyes with outer bloom
+    ctx.shadowColor = '#00F0FF';
+    ctx.shadowBlur = 12;
+    ctx.strokeStyle = '#00F0FF';
+    ctx.lineWidth = 9;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(28, 55);
-    ctx.lineTo(42, 39);
-    ctx.lineTo(56, 55);
-    ctx.moveTo(72, 55);
-    ctx.lineTo(86, 39);
-    ctx.lineTo(100, 55);
+    ctx.moveTo(26, 56);
+    ctx.lineTo(41, 38);
+    ctx.lineTo(56, 56);
+    ctx.moveTo(72, 56);
+    ctx.lineTo(87, 38);
+    ctx.lineTo(102, 56);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#E0FFFF';
+    ctx.lineWidth = 3.5;
     ctx.stroke();
   } else if (rankIndex === 1) {
-    // Stage 2 — EXPLORER (Until Scout): Glowing cyan cyber cat LED visor eyes
-    ctx.strokeStyle = 'rgba(34, 211, 238, 0.25)';
+    // Stage 2 — EXPLORER (Until Scout): Vivid glowing neon-cyan cyber cat LED visor eyes
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.34)';
     ctx.lineWidth = 2;
-    for (let sy = 26; sy <= 74; sy += 8) {
+    for (let sy = 24; sy <= 74; sy += 8) {
       ctx.beginPath();
-      ctx.moveTo(16, sy);
-      ctx.lineTo(112, sy);
+      ctx.moveTo(14, sy);
+      ctx.lineTo(114, sy);
       ctx.stroke();
     }
-    ctx.fillStyle = '#22D3EE';
+    ctx.shadowColor = '#00F0FF';
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = '#00F0FF';
     ctx.beginPath();
-    ctx.ellipse(41, 49, 15, 11, -0.14, 0, Math.PI * 2);
-    ctx.ellipse(87, 49, 15, 11, 0.14, 0, Math.PI * 2);
+    ctx.ellipse(40, 49, 16, 12, -0.14, 0, Math.PI * 2);
+    ctx.ellipse(88, 49, 16, 12, 0.14, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#ECFEFF';
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.ellipse(43, 46, 6, 7, 0, 0, Math.PI * 2);
-    ctx.ellipse(89, 46, 6, 7, 0, 0, Math.PI * 2);
+    ctx.ellipse(42, 46, 7, 8, 0, 0, Math.PI * 2);
+    ctx.ellipse(90, 46, 7, 8, 0, 0, Math.PI * 2);
     ctx.fill();
   } else if (rankIndex === 2) {
-    // Stage 3 — ADVENTURER (Until Guardian): Fierce angular neon-blue mecha knight visor eyes
-    ctx.fillStyle = '#0EA5E9';
+    // Stage 3 — ADVENTURER (Until Guardian): Electric cyan glowing mecha knight visor eyes
+    ctx.shadowColor = '#00F0FF';
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = '#00E5FF';
     ctx.beginPath();
-    ctx.moveTo(18, 36);
-    ctx.lineTo(58, 43);
-    ctx.lineTo(54, 58);
-    ctx.lineTo(22, 54);
+    ctx.moveTo(16, 35);
+    ctx.lineTo(59, 43);
+    ctx.lineTo(55, 60);
+    ctx.lineTo(20, 56);
     ctx.closePath();
-    ctx.moveTo(110, 36);
-    ctx.lineTo(70, 43);
-    ctx.lineTo(74, 58);
-    ctx.lineTo(106, 54);
+    ctx.moveTo(112, 35);
+    ctx.lineTo(69, 43);
+    ctx.lineTo(73, 60);
+    ctx.lineTo(108, 56);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#E0F2FE';
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.moveTo(24, 41);
+    ctx.moveTo(23, 41);
     ctx.lineTo(52, 46);
-    ctx.lineTo(50, 53);
-    ctx.lineTo(26, 50);
+    ctx.lineTo(50, 54);
+    ctx.lineTo(25, 51);
     ctx.closePath();
-    ctx.moveTo(104, 41);
+    ctx.moveTo(105, 41);
     ctx.lineTo(76, 46);
-    ctx.lineTo(78, 53);
-    ctx.lineTo(102, 50);
+    ctx.lineTo(78, 54);
+    ctx.lineTo(103, 51);
     ctx.closePath();
     ctx.fill();
   } else {
-    // Stage 4 — PRO (Until Sovereign): Radiant celestial golden-diamond crystal eyes
+    // Stage 4 — PRO (Until Sovereign): Blazing golden-sun crystal eyes with white starlight core
     const drawCrystalEye = (cx: number, cy: number) => {
-      const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, 24);
+      const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, 26);
       grad.addColorStop(0, '#FFFFFF');
-      grad.addColorStop(0.45, '#FEF08A');
-      grad.addColorStop(0.85, '#F59E0B');
-      grad.addColorStop(1, 'rgba(250, 204, 21, 0)');
+      grad.addColorStop(0.4, '#FFF59D');
+      grad.addColorStop(0.75, '#FFD700');
+      grad.addColorStop(1, 'rgba(255, 153, 0, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 26, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = '#FEF08A';
+      ctx.fillStyle = '#FFD700';
       ctx.beginPath();
-      ctx.moveTo(cx, cy - 16);
-      ctx.lineTo(cx + 15, cy);
-      ctx.lineTo(cx, cy + 16);
-      ctx.lineTo(cx - 15, cy);
+      ctx.moveTo(cx, cy - 17);
+      ctx.lineTo(cx + 16, cy);
+      ctx.lineTo(cx, cy + 17);
+      ctx.lineTo(cx - 16, cy);
       ctx.closePath();
       ctx.fill();
 
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
-      ctx.moveTo(cx, cy - 9);
-      ctx.lineTo(cx + 8, cy);
-      ctx.lineTo(cx, cy + 9);
-      ctx.lineTo(cx - 8, cy);
+      ctx.moveTo(cx, cy - 10);
+      ctx.lineTo(cx + 9, cy);
+      ctx.lineTo(cx, cy + 10);
+      ctx.lineTo(cx - 9, cy);
       ctx.closePath();
       ctx.fill();
     };

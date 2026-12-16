@@ -294,8 +294,8 @@ export const EvoGalleryModal: React.FC<EvoGalleryModalProps> = ({
               Until 4-Stage Physical Evolutions
             </h2>
             <p className="text-[11px] leading-snug text-sky-200 sm:text-xs">
-              Bandingkan wujud fisik 3D &amp; skala Until dari NOOB hingga PRO. Tahap terkunci
-              tampil sebagai siluet target misi.
+              Lihat wujud asli 3D, warna metalik &amp; aura energi semua evolusi Until dari NOOB
+              hingga PRO. Seret untuk memutar 360°!
             </p>
           </div>
           <button
@@ -369,13 +369,13 @@ export const EvoGalleryModal: React.FC<EvoGalleryModalProps> = ({
                       ? 'border-amber-400 bg-slate-950 shadow-[0_0_16px_rgba(250,204,21,0.18)]'
                       : isUnlocked
                         ? 'border-sky-500/40 bg-slate-950/85 hover:border-sky-400/70'
-                        : 'border-slate-800 bg-slate-950/70 opacity-90 hover:border-slate-700'
+                        : 'border-slate-700/80 bg-slate-950/85 hover:border-sky-500/50'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1.5">
                   <span
                     className={`text-[10px] font-extrabold tracking-wider uppercase ${
-                      isActive ? 'text-amber-400' : isUnlocked ? 'text-sky-400' : 'text-slate-400'
+                      isActive ? 'text-amber-400' : isUnlocked ? 'text-sky-400' : 'text-amber-300/90'
                     }`}
                   >
                     {RANKS[idx]}
@@ -389,9 +389,9 @@ export const EvoGalleryModal: React.FC<EvoGalleryModalProps> = ({
                       UNLOCKED
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 rounded bg-slate-800 px-1.5 py-0.5 text-[9.5px] font-extrabold text-slate-300">
-                      <Lock className="h-2.5 w-2.5" />
-                      SILHOUETTE
+                    <span className="inline-flex items-center gap-1 rounded bg-slate-800/95 px-1.5 py-0.5 text-[9.5px] font-extrabold text-amber-200">
+                      <Lock className="h-2.5 w-2.5 text-amber-300" />
+                      Locked • {meta.minMissions} Missions
                     </span>
                   )}
                 </div>

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Lock } from 'lucide-react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
@@ -6,6 +7,7 @@ import {
   UntilRig,
   updateUntilAnimation,
 } from '../three/models';
+import { RANKS, UNTIL_META } from '../types/game';
 
 interface UntilEvoGallery3DProps {
   activeRankIndex: number;
@@ -48,12 +50,12 @@ function disposeObject3D(root: THREE.Object3D): void {
 
 // X coordinates spaced to accommodate each physical evolution's real scale & wingspan (0.7x -> 1.0x -> 1.35x -> 1.75x)
 const STAGE_POSITIONS_X = [-4.35, -2.05, 0.72, 4.15] as const;
-const STAGE_RING_COLORS = ['#94A3B8', '#38BDF8', '#0EA5E9', '#FACC15'] as const;
+const STAGE_RING_COLORS = ['#00F0FF', '#00D8FF', '#00E5FF', '#FFD700'] as const;
 
 /**
  * Single-WebGLRenderer 3D Evolution Lineup Showcase displaying all 4 physical 3D Until evolutions
- * side-by-side at true relative scale (0.7x -> 1.0x -> 1.35x -> 1.75x).
- * Locked stages render in dark silhouette mode with subtle rim lighting; dragging rotates all 4 models 360°.
+ * side-by-side at true relative scale (0.7x -> 1.0x -> 1.35x -> 1.75x) in full glossy metallic color
+ * and radiant energy aura under bright studio lighting; dragging rotates all 4 models 360°.
  */
 export const UntilEvoGallery3D: React.FC<UntilEvoGallery3DProps> = ({
   activeRankIndex,
@@ -97,7 +99,7 @@ export const UntilEvoGallery3D: React.FC<UntilEvoGallery3DProps> = ({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.24;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
@@ -121,7 +123,7 @@ export const UntilEvoGallery3D: React.FC<UntilEvoGallery3DProps> = ({
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.72;
+    scene.environmentIntensity = 0.95;
     pmremGenerator.dispose();
 
     const camera = new THREE.PerspectiveCamera(
@@ -131,32 +133,38 @@ export const UntilEvoGallery3D: React.FC<UntilEvoGallery3DProps> = ({
       80,
     );
 
-    // 3-Point Studio Lighting with cool cyan rim light (makes silhouettes & metallic armor pop!)
-    const hemi = new THREE.HemisphereLight('#E0F2FE', '#0F172A', 0.95);
+    // Bright Studio Lighting Rig (Ambient + Hemisphere + Key + Front Fill + Dual Rim + Stage PointLights)
+    const ambient = new THREE.AmbientLight('#FFFFFF', 0.95);
+    scene.add(ambient);
+
+    const hemi = new THREE.HemisphereLight('#F0F9FF', '#1E3A8A', 1.1);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight('#FFFBEB', 1.9);
+    const keyLight = new THREE.DirectionalLight('#FFFBEB', 2.2);
     keyLight.position.set(5, 9, 8);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#38BDF8', 1.35);
+    const frontFill = new THREE.DirectionalLight('#E0F2FE', 1.1);
+    frontFill.position.set(-3, 4, 9);
+    scene.add(frontFill);
+
+    const rimLight = new THREE.DirectionalLight('#38BDF8', 1.5);
     rimLight.position.set(-6, 5, -7);
     scene.add(rimLight);
 
-    const warmRim = new THREE.DirectionalLight('#FACC15', 0.85);
+    const warmRim = new THREE.DirectionalLight('#FFD700', 1.35);
     warmRim.position.set(7, 4, -5);
     scene.add(warmRim);
 
     const stageGroup = new THREE.Group();
     scene.add(stageGroup);
 
-    // Build 4 stepped showcase pedestals + 4 real 3D Until physical evolutions side-by-side
+    // Build 4 luminous showcase pedestals + all 4 real 3D Until evolutions in FULL glossy colors & auras
     const holders: THREE.Group[] = [];
     const rigs: UntilRig[] = [];
     const ringMeshes: THREE.Mesh[] = [];
 
     for (let idx = 0; idx < 4; idx++) {
-      const unlocked = idx <= activeRankRef.current;
       const isCurrent = idx === activeRankRef.current;
       const px = STAGE_POSITIONS_X[idx];
       const pedRadius = idx === 0 ? 0.65 : idx === 1 ? 0.86 : idx === 2 ? 1.12 : 1.52;
@@ -164,24 +172,24 @@ export const UntilEvoGallery3D: React.FC<UntilEvoGallery3DProps> = ({
       const pedestal = new THREE.Mesh(
         new THREE.CylinderGeometry(pedRadius, pedRadius * 1.08, 0.22, 24),
         new THREE.MeshStandardMaterial({
-          color: unlocked ? '#1E293B' : '#0B1220',
-          roughness: 0.42,
-          metalness: 0.62,
+          color: idx === 3 ? '#2B2418' : '#1E293B',
+          roughness: 0.34,
+          metalness: 0.68,
         }),
       );
       pedestal.position.set(px, -0.11, 0);
       stageGroup.add(pedestal);
 
-      const ringColor = unlocked ? STAGE_RING_COLORS[idx] : '#334155';
+      const ringColor = STAGE_RING_COLORS[idx];
       const ringMat = new THREE.MeshStandardMaterial({
         color: ringColor,
-        emissive: isCurrent ? '#FACC15' : ringColor,
-        emissiveIntensity: isCurrent ? 1.4 : unlocked ? 0.8 : 0.25,
-        roughness: 0.2,
-        metalness: 0.5,
+        emissive: isCurrent ? '#FFD700' : ringColor,
+        emissiveIntensity: isCurrent ? 1.6 : 1.05,
+        roughness: 0.18,
+        metalness: 0.55,
       });
       const pedRing = new THREE.Mesh(
-        new THREE.TorusGeometry(pedRadius, 0.032, 8, 32),
+        new THREE.TorusGeometry(pedRadius, 0.036, 8, 32),
         ringMat,
       );
       pedRing.rotation.x = Math.PI / 2;
@@ -194,8 +202,9 @@ export const UntilEvoGallery3D: React.FC<UntilEvoGallery3DProps> = ({
       stageGroup.add(holder);
 
       const rig = createUntilModel(idx, maxAnisotropy, false, {
-        silhouette: !unlocked,
+        silhouette: false,
         hideNameplate: true,
+        enableAuraLight: true,
       });
       holder.add(rig.root);
       holders.push(holder);
@@ -364,7 +373,7 @@ export const UntilEvoGallery3D: React.FC<UntilEvoGallery3DProps> = ({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
-      className={`relative cursor-grab overflow-hidden rounded-2xl border border-slate-700/80 bg-[radial-gradient(ellipse_at_50%_45%,rgba(56,189,248,0.2)_0%,rgba(15,23,42,0.85)_62%,rgba(2,6,23,0.96)_100%)] select-none active:cursor-grabbing ${className}`}
+      className={`relative cursor-grab overflow-hidden rounded-2xl border border-sky-500/35 bg-[radial-gradient(ellipse_at_50%_42%,rgba(56,189,248,0.32)_0%,rgba(30,58,138,0.48)_45%,rgba(15,23,42,0.92)_100%)] select-none active:cursor-grabbing ${className}`}
       style={{ touchAction: 'none' }}
       title="Drag to rotate all 4 3D Until evolutions 360°"
     >
@@ -374,16 +383,61 @@ export const UntilEvoGallery3D: React.FC<UntilEvoGallery3DProps> = ({
           3D Until Evolution Lineup Preview
         </div>
       )}
-      <div className="pointer-events-none absolute top-2.5 left-3 flex items-center gap-1.5 rounded-lg bg-slate-950/75 px-2.5 py-1 text-[10px] font-extrabold tracking-wider text-sky-200 uppercase">
+      <div className="pointer-events-none absolute top-2.5 left-3 flex items-center gap-1.5 rounded-lg bg-slate-950/80 px-2.5 py-1 text-[10px] font-extrabold tracking-wider text-sky-200 uppercase">
         <span>
           {focusedStage === null
             ? 'Side-by-Side Scale: 0.7x → 1.0x → 1.35x → 1.75x'
-            : `Inspecting Stage ${focusedStage + 1} · Drag 360°`}
+            : `Inspecting ${UNTIL_META[focusedStage]?.ver ?? `Stage ${focusedStage + 1}`} · Drag 360°`}
         </span>
       </div>
-      <span className="pointer-events-none absolute right-3 bottom-2 text-[10px] font-bold text-slate-300/80">
-        Drag to Rotate 360°
+      <span className="pointer-events-none absolute top-2.5 right-3 rounded-lg bg-slate-950/70 px-2 py-1 text-[10px] font-bold text-slate-200">
+        Drag 360°
       </span>
+
+      {/* Crisp Podium Badges Below Each Evolution */}
+      {focusedStage === null ? (
+        <div className="pointer-events-none absolute right-2 bottom-2 left-2 grid grid-cols-4 gap-1.5 px-1">
+          {UNTIL_META.map((meta, idx) => {
+            const isActive = idx === activeRankIndex;
+            const isUnlocked = idx <= activeRankIndex;
+            return (
+              <div key={meta.ver} className="flex justify-center">
+                {isActive ? (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/70 bg-slate-950/85 px-2 py-0.5 text-[9.5px] font-extrabold text-amber-300 shadow">
+                    {RANKS[idx]} • Active
+                  </span>
+                ) : isUnlocked ? (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/50 bg-slate-950/85 px-2 py-0.5 text-[9.5px] font-extrabold text-sky-300 shadow">
+                    {RANKS[idx]} • Unlocked
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-slate-600/70 bg-slate-950/85 px-2 py-0.5 text-[9.5px] font-extrabold text-amber-200 shadow">
+                    <Lock className="h-2.5 w-2.5 shrink-0 text-amber-300" />
+                    <span className="truncate">Locked • {meta.minMissions} Missions</span>
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="pointer-events-none absolute right-3 bottom-2.5 left-3 flex justify-center">
+          {focusedStage === activeRankIndex ? (
+            <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/70 bg-slate-950/85 px-2.5 py-1 text-[10.5px] font-extrabold text-amber-300 shadow">
+              {RANKS[focusedStage]} • Active Evolution
+            </span>
+          ) : focusedStage < activeRankIndex ? (
+            <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/50 bg-slate-950/85 px-2.5 py-1 text-[10.5px] font-extrabold text-sky-300 shadow">
+              {RANKS[focusedStage]} • Unlocked
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-md border border-slate-600/70 bg-slate-950/85 px-2.5 py-1 text-[10.5px] font-extrabold text-amber-200 shadow">
+              <Lock className="h-3 w-3 text-amber-300" />
+              Locked • {UNTIL_META[focusedStage]?.minMissions ?? 0} Missions
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 };

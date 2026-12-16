@@ -136,7 +136,7 @@ export const LobbyAvatar3D: React.FC<LobbyAvatar3DProps> = ({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.2;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -162,7 +162,7 @@ export const LobbyAvatar3D: React.FC<LobbyAvatar3DProps> = ({
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.65;
+    scene.environmentIntensity = 0.9;
     pmremGenerator.dispose();
 
     const camera = new THREE.PerspectiveCamera(
@@ -172,11 +172,14 @@ export const LobbyAvatar3D: React.FC<LobbyAvatar3DProps> = ({
       60,
     );
 
-    // 3-Point Warm Studio Lighting Rig
-    const hemi = new THREE.HemisphereLight('#E0F2FE', '#1E3A8A', 0.9);
+    // Bright Studio Lighting Rig (Ambient + Hemisphere + Key + Front Fill + Dual Rim)
+    const ambient = new THREE.AmbientLight('#FFFFFF', 0.85);
+    scene.add(ambient);
+
+    const hemi = new THREE.HemisphereLight('#F0F9FF', '#1E3A8A', 1.1);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight('#FFF7ED', 1.85);
+    const keyLight = new THREE.DirectionalLight('#FFFBEB', 2.15);
     keyLight.position.set(4.5, 7.5, 6.2);
     if (!isSoftwareGl) {
       keyLight.castShadow = true;
@@ -189,11 +192,15 @@ export const LobbyAvatar3D: React.FC<LobbyAvatar3DProps> = ({
     }
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#38BDF8', 0.95);
+    const rimLight = new THREE.DirectionalLight('#38BDF8', 1.25);
     rimLight.position.set(-4.5, 4.5, -5.0);
     scene.add(rimLight);
 
-    const frontFillLight = new THREE.DirectionalLight('#FFFFFF', 0.5);
+    const warmRimLight = new THREE.DirectionalLight('#FFD700', 0.85);
+    warmRimLight.position.set(5.2, 4.0, -4.5);
+    scene.add(warmRimLight);
+
+    const frontFillLight = new THREE.DirectionalLight('#FFFFFF', 0.85);
     frontFillLight.position.set(-2.4, 2.2, 5.6);
     scene.add(frontFillLight);
 
@@ -288,7 +295,9 @@ export const LobbyAvatar3D: React.FC<LobbyAvatar3DProps> = ({
             untilHolder.remove(untilRig.root);
             disposeGroup(untilRig.root);
           }
-          untilRig = createUntilModel(rankRef.current, maxAnisotropy);
+          untilRig = createUntilModel(rankRef.current, maxAnisotropy, false, {
+            enableAuraLight: true,
+          });
           untilHolder.add(untilRig.root);
           builtUntilRank = rankRef.current;
         }
