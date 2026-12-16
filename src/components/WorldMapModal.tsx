@@ -21,6 +21,7 @@ import {
 } from '../data/regions';
 import { PersistedGameState, RANKS, WorldRegionId } from '../types/game';
 import { AudioMgr } from '../utils/audio';
+import { RankSummaryCard } from './RankSummaryCard';
 
 interface WorldMapModalProps {
   open: boolean;
@@ -107,6 +108,11 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
 
         {/* Scrollable 4-Region World Progression List */}
         <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3.5 sm:px-5">
+          <RankSummaryCard
+            completedMainMissions={state.completedMainMissions}
+            star={state.star}
+          />
+
           {WORLD_REGIONS.map((region) => {
             const isUnlocked = state.unlockedRegions.includes(region.id);
             const isCurrent = state.currentRegion === region.id;

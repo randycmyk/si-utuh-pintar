@@ -252,6 +252,7 @@ export interface PersistedGameState {
   playerHomes: Record<PlayerId, PlayerHomeState>;
   worldItems: WorldItemInstance[];
   multiplayer: MultiplayerConfig;
+  hasCreatedCharacter?: boolean;
 
   completedMainMissions: number;
   rankIndex: number;

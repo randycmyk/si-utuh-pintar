@@ -178,6 +178,119 @@ export function computeRankFromMainMissions(rawCompleted: number): RankProgressB
   };
 }
 
+export interface RankTierInfo {
+  rankIndex: number;
+  rankName: (typeof RANKS)[number];
+  minMissions: number;
+  maxMissions: number;
+  rangeLabel: string;
+  zoneName: string;
+  regionId: WorldRegionId;
+  nextRankName: (typeof RANKS)[number] | null;
+  nextRankAt: number;
+  accentTextClass: string;
+  badgeClass: string;
+}
+
+export const RANK_TIERS: RankTierInfo[] = [
+  {
+    rankIndex: 0,
+    rankName: 'NOOB',
+    minMissions: 0,
+    maxMissions: 24,
+    rangeLabel: 'Missions 0 – 24',
+    zoneName: 'Spawn Valley',
+    regionId: 'spawn_island',
+    nextRankName: 'EXPLORER',
+    nextRankAt: 25,
+    accentTextClass: 'text-emerald-300',
+    badgeClass: 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200',
+  },
+  {
+    rankIndex: 1,
+    rankName: 'EXPLORER',
+    minMissions: 25,
+    maxMissions: 49,
+    rangeLabel: 'Missions 25 – 49',
+    zoneName: 'Explorer Ridge',
+    regionId: 'emerald_river',
+    nextRankName: 'ADVENTURER',
+    nextRankAt: 50,
+    accentTextClass: 'text-teal-300',
+    badgeClass: 'border-teal-400/50 bg-teal-500/15 text-teal-200',
+  },
+  {
+    rankIndex: 2,
+    rankName: 'ADVENTURER',
+    minMissions: 50,
+    maxMissions: 74,
+    rangeLabel: 'Missions 50 – 74',
+    zoneName: 'Adventurer Tech Plaza',
+    regionId: 'metro_town',
+    nextRankName: 'PRO',
+    nextRankAt: 75,
+    accentTextClass: 'text-sky-300',
+    badgeClass: 'border-sky-400/50 bg-sky-500/15 text-sky-200',
+  },
+  {
+    rankIndex: 3,
+    rankName: 'PRO',
+    minMissions: 75,
+    maxMissions: 100,
+    rangeLabel: 'Missions 75 – 100',
+    zoneName: 'PRO Golden Citadel',
+    regionId: 'sky_citadel',
+    nextRankName: null,
+    nextRankAt: MAX_MAIN_MISSIONS,
+    accentTextClass: 'text-amber-300',
+    badgeClass: 'border-amber-400/60 bg-amber-500/18 text-amber-200',
+  },
+];
+
+export interface NextRankProgress {
+  completedMainMissions: number;
+  rankIndex: number;
+  currentRankName: (typeof RANKS)[number];
+  nextRankName: (typeof RANKS)[number] | null;
+  targetMissions: number;
+  clampedCompleted: number;
+  tierProgressPct: number;
+  remainingMissions: number;
+  isMaxRank: boolean;
+  label: string;
+}
+
+export function getNextRankProgress(rawCompleted: number): NextRankProgress {
+  const breakdown = computeRankFromMainMissions(rawCompleted);
+  const completed = breakdown.completedMainMissions;
+  const tier = RANK_TIERS[breakdown.rankIndex] ?? RANK_TIERS[0];
+  const targetMissions = tier.nextRankAt;
+  const clampedCompleted = Math.min(completed, targetMissions);
+  const isMaxRank = tier.nextRankName === null;
+
+  const span = Math.max(1, targetMissions - tier.minMissions);
+  const earnedInTier = Math.max(0, Math.min(span, completed - tier.minMissions));
+  const tierProgressPct = Math.round((earnedInTier / span) * 100);
+  const remainingMissions = Math.max(0, targetMissions - completed);
+
+  const label = isMaxRank
+    ? `MAX RANK · Target: ${MAX_MAIN_MISSIONS} Missions`
+    : `Next: ${tier.nextRankName} at ${targetMissions} Missions`;
+
+  return {
+    completedMainMissions: completed,
+    rankIndex: breakdown.rankIndex,
+    currentRankName: tier.rankName,
+    nextRankName: tier.nextRankName,
+    targetMissions,
+    clampedCompleted,
+    tierProgressPct,
+    remainingMissions,
+    isMaxRank,
+    label,
+  };
+}
+
 export function getRegionById(id: WorldRegionId): WorldRegionDef {
   return WORLD_REGIONS.find((r) => r.id === id) ?? WORLD_REGIONS[0];
 }

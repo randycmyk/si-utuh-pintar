@@ -1,18 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Check,
   Flame,
   KeyRound,
   Map as MapIcon,
-  Palette,
   Play,
   RefreshCw,
   RotateCcw,
-  Scissors,
   Server,
   Shirt,
   ShoppingBag,
-  Smile,
   Sparkles,
   User,
   Users,
@@ -21,14 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { drawKenzo, drawUntil } from '../canvas/renderers';
-import {
-  STARTER_BODY_OPTIONS,
-  STARTER_FACE_OPTIONS,
-  STARTER_HAIR_COLORS,
-  STARTER_HAIR_OPTIONS,
-  STARTER_OUTFIT_COMBOS,
-  sanitizeStarterFields,
-} from '../data/starterAvatar';
+import { getNextRankProgress } from '../data/regions';
 import {
   getActiveRoomDisplayLabel,
   normalizePrivateRoomCode,
@@ -52,6 +41,7 @@ import {
 } from '../utils/storage';
 import { LobbyAvatar3D } from './LobbyAvatar3D';
 import { PWAInstallButton } from './PWAInstallButton';
+import { StarterStyleEditor } from './WardrobeModal';
 
 const SPLASH_DURATION_MS = 2800;
 const SPLASH_FADE_MS = 420;
@@ -59,8 +49,6 @@ const SPLASH_FADE_MS = 420;
 // Plays the 2.8s cinematic intro splash once on initial app launch;
 // returning to lobby via "Save & Exit" opens directly into Stage 2.
 let introSplashShownOnce = false;
-
-type StarterTabId = 'body' | 'hair' | 'outfit' | 'face';
 
 interface SplashScreenProps {
   state: PersistedGameState;
@@ -70,6 +58,8 @@ interface SplashScreenProps {
   onOpenEvolutions: () => void;
   onOpenWorldMap: () => void;
   onOpenShop: () => void;
+  onOpenWardrobe: () => void;
+  onConfirmStarterCharacter: () => void;
   onChangeDisplayName: (name: string, silent?: boolean) => void;
   onUpdateMultiplayer: (patch: Partial<MultiplayerConfig>) => void;
   onUpdateAvatarAppearance: (patch: Partial<EquippedLoadout>) => void;
@@ -114,6 +104,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   onOpenEvolutions,
   onOpenWorldMap,
   onOpenShop,
+  onOpenWardrobe,
+  onConfirmStarterCharacter,
   onChangeDisplayName,
   onUpdateMultiplayer,
   onUpdateAvatarAppearance,
@@ -123,10 +115,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   );
   const [introFading, setIntroFading] = useState(false);
   const [progressPct, setProgressPct] = useState(0);
-  const [starterTab, setStarterTab] = useState<StarterTabId>('body');
 
   const localPlayer = getLocalPlayer(state);
-  const starterFields = sanitizeStarterFields(localPlayer.avatarAppearance);
+  const isNewPlayer = !state.hasCreatedCharacter && state.completedMainMissions === 0;
   const [nameDraft, setNameDraft] = useState<string>(localPlayer.displayName);
   const [supabaseStatus, setSupabaseStatus] = useState<SupabaseConnectionStatus>('idle');
   const [supabaseErrorDetail, setSupabaseErrorDetail] = useState<string | null>(null);
@@ -325,6 +316,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   }, [stage, state.equippedLoadout, state.rankIndex, beginTransitionToLobby]);
 
   const rankName = RANKS[Math.min(state.rankIndex, RANKS.length - 1)];
+  const rankProgress = getNextRankProgress(state.completedMainMissions);
   const untilInfo = UNTIL_META[Math.min(state.rankIndex, UNTIL_META.length - 1)];
   const inputMode = getInputModeLabel(getInputMode(state.rankIndex, state.star));
   const dailyPct = Math.min(100, (state.dailyCount / 10) * 100);
@@ -486,261 +478,97 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                 displayName={nameDraft.trim() || localPlayer.displayName}
                 showUntil
                 hideHint
-                className="h-[22dvh] min-h-[150px] max-h-[196px] w-full lg:h-[208px] lg:max-h-[208px]"
+                className={
+                  isNewPlayer
+                    ? 'h-[22dvh] min-h-[150px] max-h-[196px] w-full lg:h-[208px] lg:max-h-[208px]'
+                    : 'h-[32dvh] min-h-[220px] max-h-[296px] w-full lg:h-[332px] lg:max-h-[332px]'
+                }
               />
-              <span className="pointer-events-none absolute top-2 left-2.5 rounded-md bg-slate-950/70 px-2 py-0.5 text-[10px] font-bold text-sky-200">
-                {nameDraft.trim() || localPlayer.displayName} · {rankName} ★{state.star}
-              </span>
+              <div className="pointer-events-none absolute top-2 left-2.5 flex flex-col gap-0.5 rounded-lg border border-sky-400/25 bg-slate-950/80 px-2 py-1">
+                <span className="text-[10.5px] leading-tight font-bold text-sky-200">
+                  {nameDraft.trim() || localPlayer.displayName} · {rankName} ★{state.star}
+                </span>
+                <span className="text-[9.5px] leading-tight font-semibold text-amber-200/95">
+                  ({rankProgress.label})
+                </span>
+              </div>
+              {!isNewPlayer && (
+                <span className="pointer-events-none absolute bottom-1.5 left-2.5 rounded-md border border-sky-400/25 bg-slate-950/75 px-2 py-0.5 text-[10px] font-bold text-sky-200">
+                  {untilInfo.ver}
+                </span>
+              )}
               <span className="pointer-events-none absolute right-2 bottom-1 text-[10px] font-semibold text-sky-200/75">
                 Drag 360°
               </span>
             </div>
 
-            {/* Free Starter Pack Character Customizer */}
-            <div className="mt-2.5 rounded-xl border border-slate-700/80 bg-slate-950/75 p-2.5">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <Palette className="h-3.5 w-3.5 text-sky-300" />
-                  <h2 className="text-[11.5px] font-bold tracking-wide text-white">
-                    Starter Character Style
-                  </h2>
-                </div>
-                <span className="rounded bg-emerald-500/18 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
-                  Free Starter Pack
+            {/* Free Starter Pack Character Customizer — ONLY shown on Main Lobby for brand-new accounts */}
+            {isNewPlayer && (
+              <div className="mt-2.5">
+                <StarterStyleEditor
+                  appearance={localPlayer.avatarAppearance}
+                  onUpdateAvatarAppearance={onUpdateAvatarAppearance}
+                  onConfirmStyle={onConfirmStarterCharacter}
+                  compact
+                />
+              </div>
+            )}
+
+            {/* Compact Character Status Metadata & Next Rank Progress */}
+            <div className="mt-2 space-y-1.5 border-t border-slate-800/85 px-1 pt-1.5 text-[11px] font-semibold text-slate-300">
+              <div className="flex flex-wrap items-center justify-between gap-x-2">
+                <span className="font-[var(--font-mono)] text-sky-300 tabular-nums">
+                  Missions {state.completedMainMissions}/100
+                </span>
+                <span className="truncate text-[10.5px] font-medium text-amber-200/90">
+                  {untilInfo.shortSkill}
+                </span>
+                <span className="font-[var(--font-mono)] font-bold text-amber-300 tabular-nums">
+                  {state.coins.toLocaleString('en-US')} LexBux
                 </span>
               </div>
 
-              {/* 4 Compact Category Tabs */}
-              <div className="grid grid-cols-4 gap-1" role="tablist" aria-label="Starter Character Categories">
-                {(
-                  [
-                    { id: 'body', label: 'Body', icon: User },
-                    { id: 'hair', label: 'Hair', icon: Scissors },
-                    { id: 'outfit', label: 'Outfit', icon: Shirt },
-                    { id: 'face', label: 'Face', icon: Smile },
-                  ] as const
-                ).map((tab) => {
-                  const Icon = tab.icon;
-                  const active = starterTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setStarterTab(tab.id)}
-                      className={`flex min-h-[32px] cursor-pointer items-center justify-center gap-1 rounded-lg border px-1.5 py-1 text-[11px] font-bold transition-colors ${
-                        active
-                          ? 'border-sky-400 bg-sky-500/25 text-white'
-                          : 'border-slate-700/70 bg-slate-900/75 text-slate-300 hover:border-slate-500 hover:text-white'
-                      }`}
-                    >
-                      <Icon className="h-3 w-3 shrink-0" />
-                      <span>{tab.label}</span>
-                    </button>
-                  );
-                })}
+              {/* Explicit Next-Rank Mission Progress Strip */}
+              <div className="rounded-lg border border-sky-400/20 bg-slate-950/75 px-2.5 py-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px]">
+                  <span className="font-bold text-sky-200">
+                    {rankName} ★{state.star}{' '}
+                    <span className="font-semibold text-amber-300">({rankProgress.label})</span>
+                  </span>
+                  <span className="font-[var(--font-mono)] font-bold text-emerald-300 tabular-nums">
+                    {rankProgress.clampedCompleted}/{rankProgress.targetMissions}
+                  </span>
+                </div>
+                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-sky-400 via-emerald-400 to-amber-300 transition-[width] duration-300"
+                    style={{
+                      width: `${Math.max(
+                        rankProgress.tierProgressPct,
+                        state.completedMainMissions > 0 ? 4 : 0,
+                      )}%`,
+                    }}
+                  />
+                </div>
               </div>
-
-              {/* Tab Content: Body Shape & Gender */}
-              {starterTab === 'body' && (
-                <div className="mt-2 grid grid-cols-2 gap-1.5">
-                  {STARTER_BODY_OPTIONS.map((opt) => {
-                    const isSelected =
-                      (localPlayer.avatarAppearance.body === 'body_standard' ||
-                        !localPlayer.avatarAppearance.body) &&
-                      starterFields.starterBody === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() =>
-                          onUpdateAvatarAppearance({
-                            body: 'body_standard',
-                            starterBody: opt.id,
-                          })
-                        }
-                        aria-pressed={isSelected}
-                        className={`flex cursor-pointer flex-col items-start rounded-lg border px-2.5 py-1.5 text-left transition-all active:scale-[0.98] ${
-                          isSelected
-                            ? 'border-emerald-400 bg-emerald-500/20 text-white'
-                            : 'border-slate-700/80 bg-slate-900/80 text-slate-300 hover:border-slate-500 hover:text-white'
-                        }`}
-                      >
-                        <span className="flex w-full items-center justify-between gap-1 text-[11px] font-bold leading-tight">
-                          <span className="truncate">{opt.label}</span>
-                          {isSelected && <Check className="h-3 w-3 shrink-0 text-emerald-300" />}
-                        </span>
-                        <span className="mt-0.5 text-[10px] text-slate-400">{opt.desc}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Tab Content: Hair Style + Hair Color */}
-              {starterTab === 'hair' && (
-                <div className="mt-2 space-y-2">
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {STARTER_HAIR_OPTIONS.map((opt) => {
-                      const isSelected =
-                        localPlayer.avatarAppearance.hair === null &&
-                        starterFields.starterHair === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() =>
-                            onUpdateAvatarAppearance({
-                              hair: null,
-                              starterHair: opt.id,
-                            })
-                          }
-                          aria-pressed={isSelected}
-                          className={`flex min-h-[32px] cursor-pointer items-center justify-between gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-all active:scale-[0.98] ${
-                            isSelected
-                              ? 'border-emerald-400 bg-emerald-500/20 text-white'
-                              : 'border-slate-700/80 bg-slate-900/80 text-slate-300 hover:border-slate-500 hover:text-white'
-                          }`}
-                        >
-                          <span className="truncate">{opt.label}</span>
-                          {isSelected && <Check className="h-3 w-3 shrink-0 text-emerald-300" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Hair Color Swatches */}
-                  <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1.5">
-                    <span className="text-[10.5px] font-semibold text-slate-300">Hair Color</span>
-                    <div className="flex items-center gap-1.5">
-                      {STARTER_HAIR_COLORS.map((c) => {
-                        const isSelected =
-                          localPlayer.avatarAppearance.hair === null &&
-                          starterFields.starterHairColor.toUpperCase() === c.hex.toUpperCase();
-                        return (
-                          <button
-                            key={c.hex}
-                            type="button"
-                            title={c.label}
-                            aria-label={`Warna rambut ${c.label}`}
-                            aria-pressed={isSelected}
-                            onClick={() =>
-                              onUpdateAvatarAppearance({
-                                hair: null,
-                                starterHairColor: c.hex,
-                              })
-                            }
-                            className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-2 transition-transform active:scale-90 ${
-                              isSelected
-                                ? 'scale-110 border-white ring-2 ring-sky-400'
-                                : 'border-slate-600 hover:scale-105'
-                            }`}
-                            style={{ backgroundColor: c.hex }}
-                          >
-                            {isSelected && <Check className="h-3 w-3 text-white drop-shadow" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Tab Content: Shirt & Pants Color Combos (6 Free Combos) */}
-              {starterTab === 'outfit' && (
-                <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-                  {STARTER_OUTFIT_COMBOS.map((combo) => {
-                    const isSelected =
-                      (localPlayer.avatarAppearance.outfit === 'outfit_classic' ||
-                        !localPlayer.avatarAppearance.outfit) &&
-                      (localPlayer.avatarAppearance.pants === 'pants_navy' ||
-                        !localPlayer.avatarAppearance.pants) &&
-                      starterFields.starterOutfitCombo === combo.id;
-                    return (
-                      <button
-                        key={combo.id}
-                        type="button"
-                        onClick={() =>
-                          onUpdateAvatarAppearance({
-                            outfit: 'outfit_classic',
-                            pants: 'pants_navy',
-                            starterOutfitCombo: combo.id,
-                          })
-                        }
-                        aria-pressed={isSelected}
-                        className={`flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-1 text-left transition-all active:scale-[0.98] ${
-                          isSelected
-                            ? 'border-emerald-400 bg-emerald-500/20 text-white'
-                            : 'border-slate-700/80 bg-slate-900/80 text-slate-300 hover:border-slate-500 hover:text-white'
-                        }`}
-                      >
-                        <span className="flex h-5 w-5 shrink-0 flex-col overflow-hidden rounded border border-white/25">
-                          <span className="h-1/2 w-full" style={{ backgroundColor: combo.shirtHex }} />
-                          <span className="h-1/2 w-full" style={{ backgroundColor: combo.pantsHex }} />
-                        </span>
-                        <span className="truncate text-[10.5px] font-bold leading-tight">
-                          {combo.label}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Tab Content: 4 Basic Face Expressions */}
-              {starterTab === 'face' && (
-                <div className="mt-2 grid grid-cols-2 gap-1.5">
-                  {STARTER_FACE_OPTIONS.map((opt) => {
-                    const isSelected =
-                      localPlayer.avatarAppearance.face === null &&
-                      starterFields.starterFace === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() =>
-                          onUpdateAvatarAppearance({
-                            face: null,
-                            starterFace: opt.id,
-                          })
-                        }
-                        aria-pressed={isSelected}
-                        className={`flex min-h-[36px] cursor-pointer items-center justify-between gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-all active:scale-[0.98] ${
-                          isSelected
-                            ? 'border-emerald-400 bg-emerald-500/20 text-white'
-                            : 'border-slate-700/80 bg-slate-900/80 text-slate-300 hover:border-slate-500 hover:text-white'
-                        }`}
-                      >
-                        <span className="flex items-center gap-1.5">
-                          <span className="text-sm leading-none" aria-hidden="true">
-                            {opt.emoji}
-                          </span>
-                          <span>{opt.label}</span>
-                        </span>
-                        {isSelected && <Check className="h-3 w-3 shrink-0 text-emerald-300" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
             </div>
 
-            {/* Compact Character Status Metadata */}
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 border-t border-slate-800/85 px-1 pt-1.5 text-[11px] font-semibold text-slate-300">
-              <span className="font-[var(--font-mono)] text-sky-300 tabular-nums">
-                Missions {state.completedMainMissions}/100
-              </span>
-              <span className="truncate text-[10.5px] font-medium text-amber-200/90">
-                {untilInfo.shortSkill}
-              </span>
-              <span className="font-[var(--font-mono)] font-bold text-amber-300 tabular-nums">
-                {state.coins.toLocaleString('en-US')} LexBux
-              </span>
-            </div>
-
-            {/* Quick Action Buttons: World Map, LexBux Shop & Until Evolutions */}
-            <div className="mt-2 grid grid-cols-3 gap-1.5 sm:gap-2">
+            {/* Quick Action Buttons: Wardrobe / Avatar (for returning players), World Map, LexBux Shop & Until Evolutions */}
+            <div
+              className={`mt-2 grid gap-1.5 sm:gap-2 ${
+                isNewPlayer ? 'grid-cols-3' : 'grid-cols-2'
+              }`}
+            >
+              {!isNewPlayer && (
+                <button
+                  type="button"
+                  onClick={onOpenWardrobe}
+                  className="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-violet-400/55 bg-violet-500/20 px-2.5 py-1.5 text-[11px] font-bold whitespace-nowrap text-violet-100 transition-colors hover:bg-violet-500/30 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-violet-400 sm:text-xs"
+                >
+                  <Shirt className="h-3.5 w-3.5 shrink-0" />
+                  <span>Wardrobe / Avatar</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onOpenWorldMap}

@@ -16,6 +16,7 @@ import {
 } from './components/Modals';
 import { SplashScreen } from './components/SplashScreen';
 import { TopHud } from './components/TopHud';
+import { WardrobeModal } from './components/WardrobeModal';
 import { WorldMapModal } from './components/WorldMapModal';
 import {
   UntilSpeechBubbleData,
@@ -33,6 +34,7 @@ import {
   getRegionById,
   MAX_MAIN_MISSIONS,
 } from './data/regions';
+import { sanitizeStarterFields } from './data/starterAvatar';
 import { getUntilTouchReaction } from './data/untilReactions';
 import {
   ANIMALS_META,
@@ -114,6 +116,7 @@ export default function App() {
   // Modals & Overlays
   const [pauseOpen, setPauseOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
+  const [wardrobeOpen, setWardrobeOpen] = useState(false);
   const [evoOpen, setEvoOpen] = useState(false);
   const [worldMapOpen, setWorldMapOpen] = useState(false);
   const [worldQuestsOpen, setWorldQuestsOpen] = useState(false);
@@ -445,10 +448,13 @@ export default function App() {
       playerId: gameState.localPlayerId,
       displayName: localP.displayName,
       multiplayer: gameState.multiplayer,
+      hasCreatedCharacter: Boolean(gameState.hasCreatedCharacter),
+      starterAppearance: sanitizeStarterFields(localP.avatarAppearance),
     });
     const shouldPersistFullSave =
       screenRef.current === 'PLAYING' ||
       hasSavedData ||
+      Boolean(gameState.hasCreatedCharacter) ||
       gameState.completedMainMissions > 0 ||
       gameState.coins > 0 ||
       gameState.ownedItems.length > 4;
@@ -663,10 +669,33 @@ export default function App() {
       const nextState = withUpdatedPlayer(prev, prev.localPlayerId, {
         avatarAppearance: nextAppearance,
       });
-      saveState(nextState);
+      savePlayerIdentity({
+        playerId: nextState.localPlayerId,
+        displayName: prevPlayer.displayName,
+        multiplayer: nextState.multiplayer,
+        hasCreatedCharacter: Boolean(nextState.hasCreatedCharacter),
+        starterAppearance: sanitizeStarterFields(nextAppearance),
+      });
+      if (nextState.hasCreatedCharacter || nextState.completedMainMissions > 0) {
+        saveState(nextState);
+      }
       return nextState;
     });
   }, []);
+
+  const handleConfirmStarterCharacter = useCallback(() => {
+    AudioMgr.playSFX('correct');
+    setGameState((prev) => {
+      const nextState: PersistedGameState = {
+        ...prev,
+        hasCreatedCharacter: true,
+      };
+      saveState(nextState);
+      return nextState;
+    });
+    setHasSavedData(true);
+    showToast('Starter style saved! Open Wardrobe anytime to change your avatar.', 3000);
+  }, [showToast]);
 
   const handleCompleteNpcExchange = useCallback((): number => {
     const curr = gameStateRef.current;
@@ -803,6 +832,7 @@ export default function App() {
       setSessionCoinsEarned(0);
       setPauseOpen(false);
       setShopOpen(false);
+      setWardrobeOpen(false);
       setEvoOpen(false);
       setWorldMapOpen(false);
       setWorldQuestsOpen(false);
@@ -868,32 +898,50 @@ export default function App() {
     void enterAppFullscreen();
     const current = gameStateRef.current;
     const cleanName = committedName?.trim().slice(0, 20);
-    const readyState = cleanName
+    const namedState = cleanName
       ? withUpdatedPlayer(current, current.localPlayerId, { displayName: cleanName })
       : current;
+    const readyState: PersistedGameState = {
+      ...namedState,
+      hasCreatedCharacter: true,
+    };
     const lp = getLocalPlayer(readyState);
     savePlayerIdentity({
       playerId: readyState.localPlayerId,
       displayName: lp.displayName,
       multiplayer: readyState.multiplayer,
+      hasCreatedCharacter: true,
+      starterAppearance: sanitizeStarterFields(lp.avatarAppearance),
     });
     launchAdventure(readyState, hasSavedData);
   };
 
   const handleConfirmNewGame = () => {
     AudioMgr.playSFX('click');
-    void enterAppFullscreen();
     const prev = gameStateRef.current;
     const prevPlayer = getLocalPlayer(prev);
     savePlayerIdentity({
       playerId: prev.localPlayerId,
       displayName: prevPlayer.displayName,
       multiplayer: prev.multiplayer,
+      hasCreatedCharacter: false,
     });
     const fresh = resetSavedState();
+    const freshWithNewFlag: PersistedGameState = {
+      ...fresh,
+      hasCreatedCharacter: false,
+    };
     setActiveMissionIdx(0);
     setHasSavedData(false);
-    launchAdventure(fresh, false);
+    setNewGameConfirmOpen(false);
+    setWardrobeOpen(false);
+    setShopOpen(false);
+    setWorldMapOpen(false);
+    setEvoOpen(false);
+    setGameState(freshWithNewFlag);
+    screenRef.current = 'SPLASH';
+    setScreen('SPLASH');
+    showToast('Progress reset! Pick your Starter Character Style and press Play Now.', 3400);
   };
 
   const handleInteract = useCallback(
@@ -1715,6 +1763,11 @@ export default function App() {
             AudioMgr.playSFX('click');
             setShopOpen(true);
           }}
+          onOpenWardrobe={() => {
+            AudioMgr.playSFX('click');
+            setWardrobeOpen(true);
+          }}
+          onConfirmStarterCharacter={handleConfirmStarterCharacter}
           onChangeDisplayName={handleChangeDisplayName}
           onUpdateMultiplayer={handleUpdateMultiplayer}
           onUpdateAvatarAppearance={handleUpdateAvatarAppearance}
@@ -1894,6 +1947,21 @@ export default function App() {
         }}
         onBuyItem={handleBuyShopItem}
         onToggleEquip={handleToggleEquipItem}
+      />
+
+      <WardrobeModal
+        open={wardrobeOpen}
+        state={gameState}
+        onClose={() => {
+          AudioMgr.playSFX('click');
+          setWardrobeOpen(false);
+        }}
+        onUpdateAvatarAppearance={handleUpdateAvatarAppearance}
+        onToggleEquip={handleToggleEquipItem}
+        onOpenShop={() => {
+          setWardrobeOpen(false);
+          setShopOpen(true);
+        }}
       />
 
       <ExitSummaryModal

@@ -55,6 +55,7 @@ export interface StoredPlayerIdentity {
   playerId: PlayerId;
   displayName: string;
   multiplayer: MultiplayerConfig;
+  hasCreatedCharacter?: boolean;
   starterAppearance?: Pick<
     EquippedLoadout,
     'starterBody' | 'starterHair' | 'starterHairColor' | 'starterOutfitCombo' | 'starterFace'
@@ -111,14 +112,23 @@ export function loadOrCreatePlayerIdentity(): StoredPlayerIdentity {
         typeof parsed?.displayName === 'string' && parsed.displayName.trim().length > 0
           ? parsed.displayName.trim().slice(0, 20)
           : DEFAULT_PLAYER_DISPLAY_NAME;
+      const hasCreatedCharacter =
+        typeof parsed?.hasCreatedCharacter === 'boolean'
+          ? parsed.hasCreatedCharacter
+          : hasSavedProgress();
       const identity: StoredPlayerIdentity = {
         playerId: validId,
         displayName,
         multiplayer: sanitizeMultiplayerConfig(parsed?.multiplayer),
+        hasCreatedCharacter,
         starterAppearance: sanitizeStarterFields(parsed?.starterAppearance),
         houseProfile: sanitizeHouseProfile(parsed?.houseProfile, validId, 0),
       };
-      if (validId !== parsed?.playerId || !parsed?.houseProfile) {
+      if (
+        validId !== parsed?.playerId ||
+        !parsed?.houseProfile ||
+        typeof parsed?.hasCreatedCharacter !== 'boolean'
+      ) {
         localStorage.setItem(PLAYER_IDENTITY_KEY, JSON.stringify(identity));
       }
       return identity;
@@ -132,6 +142,7 @@ export function loadOrCreatePlayerIdentity(): StoredPlayerIdentity {
     playerId: newPlayerId,
     displayName: DEFAULT_PLAYER_DISPLAY_NAME,
     multiplayer: defaultMultiplayerConfig(),
+    hasCreatedCharacter: hasSavedProgress(),
     starterAppearance: sanitizeStarterFields(),
     houseProfile: createDefaultHouseProfile(newPlayerId, 0),
   };
@@ -147,7 +158,12 @@ export function savePlayerIdentity(identity: StoredPlayerIdentity): void {
   try {
     let existingStarter: StoredPlayerIdentity['starterAppearance'];
     let existingHouse: HouseProfile | undefined;
-    if (!identity.starterAppearance || !identity.houseProfile) {
+    let existingCreated: boolean | undefined;
+    if (
+      !identity.starterAppearance ||
+      !identity.houseProfile ||
+      typeof identity.hasCreatedCharacter !== 'boolean'
+    ) {
       const raw = localStorage.getItem(PLAYER_IDENTITY_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<StoredPlayerIdentity>;
@@ -157,6 +173,9 @@ export function savePlayerIdentity(identity: StoredPlayerIdentity): void {
         if (parsed?.houseProfile) {
           existingHouse = sanitizeHouseProfile(parsed.houseProfile, identity.playerId, 0);
         }
+        if (typeof parsed?.hasCreatedCharacter === 'boolean') {
+          existingCreated = parsed.hasCreatedCharacter;
+        }
       }
     }
     localStorage.setItem(
@@ -165,6 +184,10 @@ export function savePlayerIdentity(identity: StoredPlayerIdentity): void {
         playerId: identity.playerId,
         displayName: identity.displayName.trim().slice(0, 20) || DEFAULT_PLAYER_DISPLAY_NAME,
         multiplayer: sanitizeMultiplayerConfig(identity.multiplayer),
+        hasCreatedCharacter:
+          typeof identity.hasCreatedCharacter === 'boolean'
+            ? identity.hasCreatedCharacter
+            : existingCreated ?? false,
         starterAppearance: sanitizeStarterFields(identity.starterAppearance ?? existingStarter),
         houseProfile: identity.houseProfile ?? existingHouse ?? createDefaultHouseProfile(identity.playerId, 0),
       }),
@@ -497,6 +520,7 @@ export function defaultState(): PersistedGameState {
     },
     worldItems: createDefaultWorldItems(),
     multiplayer: identity.multiplayer,
+    hasCreatedCharacter: Boolean(identity.hasCreatedCharacter),
     completedMainMissions: 0,
     rankIndex: 0,
     star: 1,
@@ -863,11 +887,31 @@ export function loadState(): PersistedGameState {
       };
     }
 
+    // Determine whether this player already created/confirmed their character or has existing progress
+    const hasExistingGameplayProgress =
+      Boolean(parsed) &&
+      (st.completedMainMissions > 0 ||
+        st.coins > 0 ||
+        st.ownedItems.length > DEFAULT_OWNED_ITEMS.length ||
+        st.bridgeRepaired ||
+        st.chestOpened ||
+        st.completedWorldQuests.length > 0);
+
+    const resolvedHasCreatedCharacter =
+      typeof parsed?.hasCreatedCharacter === 'boolean'
+        ? parsed.hasCreatedCharacter || hasExistingGameplayProgress
+        : typeof identity.hasCreatedCharacter === 'boolean'
+          ? identity.hasCreatedCharacter || hasExistingGameplayProgress
+          : Boolean(parsed) || hasExistingGameplayProgress;
+
+    st.hasCreatedCharacter = resolvedHasCreatedCharacter;
+
     // Keep permanent player identity key synced with active playerId, displayName, multiplayer & starter appearance
     savePlayerIdentity({
       playerId: localPlayerId,
       displayName,
       multiplayer: st.multiplayer,
+      hasCreatedCharacter: resolvedHasCreatedCharacter,
       starterAppearance: sanitizeStarterFields(st.equippedLoadout),
     });
 
@@ -1036,6 +1080,7 @@ export function saveState(state: PersistedGameState): boolean {
       playerId: payload.localPlayerId,
       displayName: localPlayer.displayName,
       multiplayer: payload.multiplayer,
+      hasCreatedCharacter: Boolean(payload.hasCreatedCharacter),
       starterAppearance: sanitizeStarterFields(localPlayer.avatarAppearance),
       houseProfile: getLocalPlayerHouseProfile(payload),
     });
@@ -1056,6 +1101,16 @@ export function resetSavedState(): PersistedGameState {
         localStorage.removeItem(k);
       }
     }
+    // Reset hasCreatedCharacter to false so Starter Character Style reappears on the Main Lobby
+    const identity = loadOrCreatePlayerIdentity();
+    savePlayerIdentity({
+      playerId: identity.playerId,
+      displayName: identity.displayName,
+      multiplayer: identity.multiplayer,
+      hasCreatedCharacter: false,
+      starterAppearance: sanitizeStarterFields(),
+      houseProfile: createDefaultHouseProfile(identity.playerId, 0),
+    });
   } catch {
     // Ignore storage errors
   }

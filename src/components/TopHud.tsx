@@ -22,7 +22,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { getRegionById } from '../data/regions';
+import { getNextRankProgress, getRegionById } from '../data/regions';
 import { CARRY_ITEMS, INTERIOR_ROOMS, VEHICLES, WORLD_QUESTS } from '../data/world';
 import { useFullscreen } from '../hooks/useFullscreen';
 import {
@@ -68,6 +68,7 @@ export const TopHud: React.FC<TopHudProps> = ({
 }) => {
   const localPlayer = getLocalPlayer(state);
   const rankName = RANKS[Math.min(state.rankIndex, RANKS.length - 1)];
+  const rankProgress = getNextRankProgress(state.completedMainMissions);
   const untilInfo = UNTIL_META[Math.min(state.rankIndex, UNTIL_META.length - 1)];
   const inputModeLabel = getInputModeLabel(getInputMode(state.rankIndex, state.star));
   const buffs = computeActiveBuffs(localPlayer.avatarAppearance, state.rankIndex);
@@ -195,7 +196,7 @@ export const TopHud: React.FC<TopHudProps> = ({
         {/* BARIS 1 (PALING ATAS): Bilah Status Pemain di Kiri + Lencana Status Server Online Sejajar Rapi */}
         <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
           {/* Status Metrics Bar */}
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-xl border border-slate-700/80 bg-slate-900/95 px-2.5 py-1.5 text-[11px] font-bold shadow-lg sm:gap-x-3 sm:px-3 sm:text-xs">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-xl border border-slate-700/80 bg-slate-900/95 px-2.5 py-1.5 text-[11px] font-bold shadow-lg sm:gap-x-2.5 sm:px-3 sm:text-xs">
             <span className="whitespace-nowrap text-sky-200">
               {rankName} ★{state.star}
             </span>
@@ -204,6 +205,26 @@ export const TopHud: React.FC<TopHudProps> = ({
             </span>
             <span className="font-[var(--font-mono)] whitespace-nowrap text-slate-200 tabular-nums">
               Missions {state.completedMainMissions}/100
+            </span>
+            <span
+              title={`${rankProgress.label} (${rankProgress.clampedCompleted}/${rankProgress.targetMissions})`}
+              className="inline-flex items-center gap-1.5 rounded-md border border-sky-400/30 bg-sky-500/12 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-amber-200"
+            >
+              <span>({rankProgress.label})</span>
+              <span className="hidden h-1.5 w-10 overflow-hidden rounded-full bg-slate-800 sm:inline-block">
+                <span
+                  className="block h-full rounded-full bg-gradient-to-r from-sky-400 to-amber-300 transition-[width] duration-300"
+                  style={{
+                    width: `${Math.max(
+                      rankProgress.tierProgressPct,
+                      state.completedMainMissions > 0 ? 6 : 0,
+                    )}%`,
+                  }}
+                />
+              </span>
+              <span className="font-[var(--font-mono)] text-[9.5px] font-bold text-emerald-300 tabular-nums">
+                {rankProgress.clampedCompleted}/{rankProgress.targetMissions}
+              </span>
             </span>
             <span aria-hidden="true" className="text-slate-600">
               ·

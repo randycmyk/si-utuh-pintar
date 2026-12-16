@@ -51,6 +51,7 @@ import { AudioMgr, VoiceMgr, VoiceProfileId } from '../utils/audio';
 import { computeActiveBuffs } from '../utils/buffs';
 import { getLocalPlayer } from '../utils/storage';
 import { LobbyAvatar3D } from './LobbyAvatar3D';
+import { RankSummaryCard } from './RankSummaryCard';
 import { ShopItemIcon } from './ShopItemIcon';
 
 /* ==================== PAUSE MODAL ==================== */
@@ -1748,6 +1749,11 @@ export const WorldQuestsModal: React.FC<WorldQuestsModalProps> = ({ open, state,
         </div>
 
         <div className="flex-1 space-y-2.5 overflow-y-auto pr-0.5">
+          <RankSummaryCard
+            completedMainMissions={state.completedMainMissions}
+            star={state.star}
+          />
+
           {WORLD_QUESTS.map((q) => {
             const done = state.completedWorldQuests.includes(q.id);
             return (
