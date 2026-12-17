@@ -1063,6 +1063,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         if (bodyId === 'body_mini') return 0.78;
         if (bodyId === 'body_slim') return 0.88;
         if (bodyId === 'body_chubby') return 1.24;
+        if (bodyId === 'body_cyborg_mecha') return 1.18;
         if (bodyId === 'body_giant' || bodyId === 'body_aether_titan' || bodyId === 'body_astral_knight') {
           return 1.3;
         }
@@ -1184,6 +1185,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           if (kenzoRig) {
             kenzoHolder.remove(kenzoRig.root);
             disposeObject3D(kenzoRig.root);
+            kenzoRig.root.clear();
           }
           kenzoRig = createKenzoModel(
             eq,
@@ -2467,6 +2469,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               if (visual.appearanceSig !== sig) {
                 visual.holder.remove(visual.rig.root);
                 disposeObject3D(visual.rig.root);
+                visual.rig.root.clear();
                 visual.rig = createKenzoModel(
                   eq,
                   remote.heldItem,

@@ -271,9 +271,11 @@ export const LobbyAvatar3D: React.FC<LobbyAvatar3DProps> = ({
     const syncModels = () => {
       const sig = getLoadoutSignature(loadoutRef.current, displayNameRef.current);
       if (sig !== builtKenzoSig || !kenzoRig) {
-        if (kenzoRig) {
-          kenzoHolder.remove(kenzoRig.root);
-          disposeGroup(kenzoRig.root);
+        while (kenzoHolder.children.length > 0) {
+          const oldChild = kenzoHolder.children[0];
+          kenzoHolder.remove(oldChild);
+          disposeGroup(oldChild);
+          oldChild.clear();
         }
         kenzoRig = createKenzoModel(
           loadoutRef.current,
@@ -400,7 +402,14 @@ export const LobbyAvatar3D: React.FC<LobbyAvatar3DProps> = ({
         }
 
         // Smoothly frame full avatar + evolved Until (from 0.7x Cadet to 1.75x Sovereign with 4 wings & dragon tail)
-        const hasTallHeadgear = Boolean(loadoutRef.current.hat || loadoutRef.current.hair === 'hair_afro' || loadoutRef.current.hair === 'hair_supernova_flame');
+        const hasTallHeadgear = Boolean(
+          loadoutRef.current.hat ||
+            loadoutRef.current.hair === 'hair_afro' ||
+            loadoutRef.current.hair === 'hair_supernova_flame' ||
+            loadoutRef.current.hair === 'hair_galaxy_aurora' ||
+            loadoutRef.current.face === 'face_celestial_visor' ||
+            loadoutRef.current.face === 'face_dragon_mask',
+        );
         const untilRank = showUntilRef.current && untilRig ? untilRig.rankIndex : 0;
         const untilExtraDist =
           showUntilRef.current

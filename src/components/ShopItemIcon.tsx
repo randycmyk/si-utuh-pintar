@@ -77,33 +77,43 @@ export const ShopItemIcon: React.FC<ShopItemIconProps> = ({ id, className = 'h-1
     case 'face_horror':
       return (
         <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-          <rect x="8" y="6" width="32" height="36" rx="11" fill="#FFCC99" stroke="#1E3A8A" strokeWidth="2" />
-          {/* Ninja headband */}
-          <rect x="8" y="11" width="32" height="7" fill="#1D4ED8" />
-          <rect x="18" y="12.2" width="12" height="4.6" rx="1.2" fill="#CBD5E1" stroke="#475569" strokeWidth="0.9" />
-          {/* Focused glowing hero ninja eyes */}
-          <path d="M13 21.5 L21 22.8" stroke="#0F172A" strokeWidth="2.2" strokeLinecap="round" />
-          <path d="M35 21.5 L27 22.8" stroke="#0F172A" strokeWidth="2.2" strokeLinecap="round" />
-          <rect x="13.5" y="23.5" width="7.5" height="3.8" rx="1.6" fill="#0F172A" />
-          <rect x="27" y="23.5" width="7.5" height="3.8" rx="1.6" fill="#0F172A" />
-          <circle cx="17.2" cy="25.4" r="1.6" fill="#38BDF8" />
-          <circle cx="30.8" cy="25.4" r="1.6" fill="#38BDF8" />
-          {/* Cool lower ninja cloth mask */}
-          <path d="M8 29 Q24 26.5 40 29 L40 34 Q40 42 32 42 L16 42 Q8 42 8 34 Z" fill="#1E293B" />
-          <path d="M15 35 L33 35" stroke="#38BDF8" strokeWidth="1.5" strokeLinecap="round" opacity="0.8" />
+          {/* Steel Mecha Head with twin antennas & glowing cyan LED visor eyes */}
+          <line x1="9" y1="16" x2="6" y2="5" stroke="#94A3B8" strokeWidth="2.2" strokeLinecap="round" />
+          <circle cx="6" cy="5" r="2" fill="#00F0FF" />
+          <line x1="39" y1="16" x2="42" y2="5" stroke="#94A3B8" strokeWidth="2.2" strokeLinecap="round" />
+          <circle cx="42" cy="5" r="2" fill="#00F0FF" />
+          <path d="M10 12 L24 7 L38 12 L40 31 L32 42 H16 L8 31 Z" fill="#CBD5E1" stroke="#334155" strokeWidth="2" strokeLinejoin="round" />
+          <path d="M11 19 H37 L35 28 H13 Z" fill="#0F172A" />
+          <rect x="14" y="21.5" width="7.5" height="4" rx="1.5" fill="#00F0FF" />
+          <rect x="26.5" y="21.5" width="7.5" height="4" rx="1.5" fill="#00F0FF" />
+          <path d="M15 34 H33 M19 38 H29" stroke="#475569" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'face_cyber_helmet':
+      return (
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+          {/* Aerodynamic Cyber Helmet with curved glowing neon visor */}
+          <path d="M8 22 C8 10 15 6 24 6 C33 6 40 10 40 22 L38 35 L30 42 H18 L10 35 Z" fill="#F8FAFC" stroke="#1E293B" strokeWidth="2" strokeLinejoin="round" />
+          <path d="M9 19 Q24 14 39 19 L37 29 Q24 32 11 29 Z" fill="#0EA5E9" stroke="#00F0FF" strokeWidth="1.6" />
+          <path d="M13 21.5 Q24 18.5 35 21.5" fill="none" stroke="#E0F2FE" strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M17 36 H31" stroke="#00F0FF" strokeWidth="2" strokeLinecap="round" />
         </svg>
       );
 
     case 'face_celestial_visor':
       return (
         <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-          <rect x="8" y="7" width="32" height="35" rx="11" fill="#FFCC99" stroke="#FACC15" strokeWidth="2" />
-          {/* Golden celestial visor crest */}
-          <path d="M5 18 L12 13 H36 L43 18 L40 28 H8 Z" fill="#FACC15" stroke="#92400E" strokeWidth="1.6" strokeLinejoin="round" />
-          <rect x="9" y="17" width="30" height="9" rx="3.5" fill="#0EA5E9" />
-          <rect x="12" y="19" width="24" height="3" rx="1.5" fill="#E0F2FE" />
-          <polygon points="24,10 27,15 24,18 21,15" fill="#FEF08A" stroke="#B45309" strokeWidth="1" />
-          <path d="M18 33 Q24 37 30 33" fill="none" stroke="#9A3412" strokeWidth="2.2" strokeLinecap="round" />
+          {/* Floating Golden Halo Crown */}
+          <ellipse cx="24" cy="7.5" rx="12" ry="3.2" fill="none" stroke="#FFD700" strokeWidth="2.4" />
+          <circle cx="12" cy="7.5" r="1.6" fill="#FEF08A" />
+          <circle cx="36" cy="7.5" r="1.6" fill="#FEF08A" />
+          {/* Luminous Celestial Head + Wing Crests */}
+          <path d="M9 20 L3 13 L8 25 Z" fill="#FACC15" />
+          <path d="M39 20 L45 13 L40 25 Z" fill="#FACC15" />
+          <rect x="9" y="13" width="30" height="30" rx="11" fill="#E0F2FE" stroke="#FACC15" strokeWidth="2" />
+          <path d="M10 21 Q24 18 38 21 L36 29 Q24 31 12 29 Z" fill="#38BDF8" />
+          <polygon points="24,14 27,19 24,22 21,19" fill="#FEF08A" stroke="#D97706" strokeWidth="0.9" />
         </svg>
       );
 
@@ -111,14 +121,14 @@ export const ShopItemIcon: React.FC<ShopItemIconProps> = ({ id, className = 'h-1
       return (
         <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
           {/* Swept golden dragon horns */}
-          <path d="M12 14 L5 4 L18 10 Z" fill="#FDE047" stroke="#92400E" strokeWidth="1.5" strokeLinejoin="round" />
-          <path d="M36 14 L43 4 L30 10 Z" fill="#FDE047" stroke="#92400E" strokeWidth="1.5" strokeLinejoin="round" />
-          {/* Mecha dragon helm */}
-          <path d="M9 13 L24 8 L39 13 L41 30 L32 41 H16 L7 30 Z" fill="#F59E0B" stroke="#78350F" strokeWidth="2" strokeLinejoin="round" />
-          <path d="M13 21 L21 24 L19 28 L12 26 Z" fill="#EF4444" stroke="#FEF08A" strokeWidth="1" />
-          <path d="M35 21 L27 24 L29 28 L36 26 Z" fill="#EF4444" stroke="#FEF08A" strokeWidth="1" />
-          <polygon points="24,13 27,20 24,25 21,20" fill="#FEF08A" />
-          <path d="M16 34 H32 M19 37 H29" stroke="#78350F" strokeWidth="2" strokeLinecap="round" />
+          <path d="M12 14 L4 3 L19 10 Z" fill="#FFE45E" stroke="#92400E" strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M36 14 L44 3 L29 10 Z" fill="#FFE45E" stroke="#92400E" strokeWidth="1.5" strokeLinejoin="round" />
+          {/* Carved pure-gold dragon helm */}
+          <path d="M9 13 L24 8 L39 13 L41 30 L32 41 H16 L7 30 Z" fill="#FFD700" stroke="#92400E" strokeWidth="2" strokeLinejoin="round" />
+          <path d="M13 21 L21 24 L19 28 L12 26 Z" fill="#FF3B30" stroke="#FEF08A" strokeWidth="1" />
+          <path d="M35 21 L27 24 L29 28 L36 26 Z" fill="#FF3B30" stroke="#FEF08A" strokeWidth="1" />
+          <polygon points="24,13 27,20 24,25 21,20" fill="#EF4444" stroke="#FEF08A" strokeWidth="0.9" />
+          <path d="M16 34 H32 M19 37 H29" stroke="#92400E" strokeWidth="2" strokeLinecap="round" />
         </svg>
       );
 
@@ -185,16 +195,33 @@ export const ShopItemIcon: React.FC<ShopItemIconProps> = ({ id, className = 'h-1
         </svg>
       );
 
+    case 'body_cyborg_mecha':
+      return (
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+          <circle cx="24" cy="9" r="5" fill="#CBD5E1" stroke="#334155" strokeWidth="1.6" />
+          <path d="M12 15 H36 L33 30 H15 Z" fill="#64748B" stroke="#E2E8F0" strokeWidth="1.6" strokeLinejoin="round" />
+          {/* Glowing reactor core */}
+          <circle cx="24" cy="22" r="4" fill="#00F0FF" stroke="#E0F2FE" strokeWidth="1.3" />
+          {/* Cylindrical mechanical shoulder & knee joints */}
+          <circle cx="10.5" cy="18" r="2.8" fill="#334155" stroke="#00F0FF" strokeWidth="1.1" />
+          <circle cx="37.5" cy="18" r="2.8" fill="#334155" stroke="#00F0FF" strokeWidth="1.1" />
+          <rect x="8" y="21" width="4.5" height="10" rx="1.5" fill="#94A3B8" />
+          <rect x="35.5" y="21" width="4.5" height="10" rx="1.5" fill="#94A3B8" />
+          <rect x="16" y="31" width="6" height="13" rx="1.5" fill="#475569" stroke="#00F0FF" strokeWidth="0.9" />
+          <rect x="26" y="31" width="6" height="13" rx="1.5" fill="#475569" stroke="#00F0FF" strokeWidth="0.9" />
+        </svg>
+      );
+
     case 'body_aether_titan':
       return (
         <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
           <path d="M10 14 L2 7 L7 19 Z" fill="#38BDF8" stroke="#E0F2FE" strokeWidth="1.2" />
           <path d="M38 14 L46 7 L41 19 Z" fill="#38BDF8" stroke="#E0F2FE" strokeWidth="1.2" />
-          <circle cx="24" cy="8.5" r="5" fill="#FFCC99" stroke="#FACC15" strokeWidth="1.6" />
-          <path d="M11 14 H37 L33 31 H15 Z" fill="#0284C7" stroke="#FDE047" strokeWidth="1.8" strokeLinejoin="round" />
-          <polygon points="24,17 28,22 24,27 20,22" fill="#E0F2FE" />
-          <rect x="7" y="16" width="5.5" height="15" rx="2" fill="#38BDF8" stroke="#FACC15" strokeWidth="1" />
-          <rect x="35.5" y="16" width="5.5" height="15" rx="2" fill="#38BDF8" stroke="#FACC15" strokeWidth="1" />
+          <circle cx="24" cy="8.5" r="5" fill="#E2E8F0" stroke="#38BDF8" strokeWidth="1.6" />
+          <path d="M11 14 H37 L33 31 H15 Z" fill="#0284C7" stroke="#E0F2FE" strokeWidth="1.8" strokeLinejoin="round" />
+          <polygon points="24,17 28,22 24,27 20,22" fill="#00F0FF" />
+          <rect x="7" y="16" width="5.5" height="15" rx="2" fill="#38BDF8" stroke="#E0F2FE" strokeWidth="1" />
+          <rect x="35.5" y="16" width="5.5" height="15" rx="2" fill="#38BDF8" stroke="#E0F2FE" strokeWidth="1" />
           <rect x="15.5" y="31" width="7" height="14" rx="2" fill="#0F172A" stroke="#38BDF8" strokeWidth="1" />
           <rect x="25.5" y="31" width="7" height="14" rx="2" fill="#0F172A" stroke="#38BDF8" strokeWidth="1" />
         </svg>
@@ -203,14 +230,14 @@ export const ShopItemIcon: React.FC<ShopItemIconProps> = ({ id, className = 'h-1
     case 'body_astral_knight':
       return (
         <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-          <circle cx="24" cy="8.5" r="5.2" fill="#FFCC99" stroke="#FACC15" strokeWidth="1.8" />
-          {/* Sovereign Astral Pauldrons */}
-          <path d="M4 17 L13 12 L15 21 L6 23 Z" fill="#FACC15" stroke="#92400E" strokeWidth="1.4" />
-          <path d="M44 17 L35 12 L33 21 L42 23 Z" fill="#FACC15" stroke="#92400E" strokeWidth="1.4" />
-          <path d="M12 14 H36 L33 31 H15 Z" fill="#312E81" stroke="#FACC15" strokeWidth="2" strokeLinejoin="round" />
-          <polygon points="24,16 26.5,21 32,22 27.5,25.5 28.5,30 24,27.5 19.5,30 20.5,25.5 16,22 21.5,21" fill="#FEF08A" />
-          <rect x="15" y="31" width="7.5" height="14" rx="2" fill="#1E1B4B" stroke="#FACC15" strokeWidth="1.2" />
-          <rect x="25.5" y="31" width="7.5" height="14" rx="2" fill="#1E1B4B" stroke="#FACC15" strokeWidth="1.2" />
+          <circle cx="24" cy="8.5" r="5.2" fill="#C7D2FE" fillOpacity="0.8" stroke="#38BDF8" strokeWidth="1.8" />
+          {/* Translucent Astral Elemental Body + Glowing Crystal Core */}
+          <path d="M12 14 H36 L33 31 H15 Z" fill="#6366F1" fillOpacity="0.65" stroke="#38BDF8" strokeWidth="2" strokeLinejoin="round" />
+          <polygon points="24,16 28,22.5 24,29 20,22.5" fill="#FEF08A" stroke="#38BDF8" strokeWidth="1.2" />
+          <rect x="7.5" y="16" width="5" height="14" rx="2.5" fill="#818CF8" fillOpacity="0.65" stroke="#38BDF8" strokeWidth="1.2" />
+          <rect x="35.5" y="16" width="5" height="14" rx="2.5" fill="#818CF8" fillOpacity="0.65" stroke="#38BDF8" strokeWidth="1.2" />
+          <rect x="15.5" y="31" width="7" height="13.5" rx="2.5" fill="#4F46E5" fillOpacity="0.65" stroke="#38BDF8" strokeWidth="1.2" />
+          <rect x="25.5" y="31" width="7" height="13.5" rx="2.5" fill="#4F46E5" fillOpacity="0.65" stroke="#38BDF8" strokeWidth="1.2" />
         </svg>
       );
 
@@ -266,6 +293,14 @@ export const ShopItemIcon: React.FC<ShopItemIconProps> = ({ id, className = 'h-1
           <path d="M35 21 C42 24 42 36 37 41 C35 36 34 29 34 23 Z" fill="#EC4899" stroke="#9D174D" strokeWidth="1.6" />
           <rect x="11" y="19" width="5" height="4" rx="1" fill="#38BDF8" />
           <rect x="32" y="19" width="5" height="4" rx="1" fill="#38BDF8" />
+        </svg>
+      );
+
+    case 'hair_wavy':
+      return (
+        <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+          <path d="M12 22 C12 10 36 10 36 22 C39 27 39 35 34 41 C32 35 33 29 32 23 Q24 20 16 23 C15 29 16 35 14 41 C9 35 9 27 12 22 Z" fill="#0284C7" stroke="#38BDF8" strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M15 22 Q24 16 33 22" fill="none" stroke="#E0F2FE" strokeWidth="2" strokeLinecap="round" />
         </svg>
       );
 

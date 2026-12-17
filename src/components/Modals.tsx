@@ -480,6 +480,7 @@ const FRONT_FOCUS_CATEGORIES = new Set<ShopCategory>([
 const FRONT_FOCUS_ITEMS = new Set<ShopItemId>([
   'acc_shades',
   'visor',
+  'face_cyber_helmet',
   'face_celestial_visor',
   'face_dragon_mask',
 ]);
