@@ -258,6 +258,7 @@ export interface PersistedGameState {
   hasCreatedCharacter?: boolean;
 
   completedMainMissions: number;
+  completedMissionIds: number[];
   rankIndex: number;
   star: number;
   missionsInStar: number;
@@ -311,6 +312,58 @@ export interface ActiveBuffs {
   autoFirstWordHint: boolean;
 }
 
+export type MissionCategory =
+  | 'Vocabulary'
+  | 'Grammar'
+  | 'Dialogue'
+  | 'World Activity'
+  | 'Social';
+
+export type MissionActionKind =
+  | 'vocab_quiz'
+  | 'word_blocks'
+  | 'dialogue_roleplay'
+  | 'world_activity'
+  | 'social_action';
+
+export type WorldActivityType =
+  | 'fish_at_pier'
+  | 'water_plants'
+  | 'ride_vehicle'
+  | 'sit_bench'
+  | 'visit_landmark'
+  | 'interact_animal'
+  | 'inspect_furniture';
+
+export type SocialActionType =
+  | 'emote_wave'
+  | 'emote_cheer'
+  | 'visit_house'
+  | 'try_shop_item'
+  | 'send_chat'
+  | 'pet_until';
+
+export interface MissionActivityConfig {
+  activityType: WorldActivityType;
+  actionLabel: string;
+  landmarkName?: string;
+  /** Optional 2D game coordinates for landmark/spot activities */
+  spotX?: number;
+  spotY?: number;
+  /** Optional 3D world coordinates (converted via worldToGame for upper zones) */
+  spotWx?: number;
+  spotWz?: number;
+  vehicleId?: VehicleId;
+  animalId?: AnimalId;
+  buildingZone?: Exclude<ZoneId, 'outside'>;
+}
+
+export interface MissionSocialConfig {
+  socialType: SocialActionType;
+  actionLabel: string;
+  suggestedPhrase?: string;
+}
+
 export interface LessonItem {
   npc: string;
   answer: string[];
@@ -318,11 +371,43 @@ export interface LessonItem {
   typingCue: string;
   speechWrong: [string, string];
   indoHelp: string;
+  /** Optional 4-choice options for Vocabulary Quiz missions */
+  vocabOptions?: string[];
+  vocabCorrect?: string;
+}
+
+export interface MainMissionDef {
+  id: number;
+  rankIndex: 0 | 1 | 2 | 3;
+  regionId: WorldRegionId;
+  category: MissionCategory;
+  actionKind: MissionActionKind;
+  title: string;
+  instruction: string;
+  instructionId: string;
+  npcId: string;
+  npcName: string;
+  npcVoice: 'adult_male' | 'female' | 'robot' | 'until_playful';
+  /** Globally unique prompt/question text for anti-duplicate validation */
+  question: string;
+  /** Spoken English learning line rewarded on completion */
+  rewardPhraseEn: string;
+  /** Indonesian explanation / Until Hint */
+  indoHelp: string;
+  /** Interactive challenge payload (used for Vocabulary, Grammar, Dialogue — and optional practice) */
+  lessons: LessonItem[];
+  activityConfig?: MissionActivityConfig;
+  socialConfig?: MissionSocialConfig;
+  rewardCoins: number;
 }
 
 export interface MissionSet {
+  id?: number;
+  category?: MissionCategory;
+  actionKind?: MissionActionKind;
   title: string;
   npcName: string;
+  npcVoice?: 'adult_male' | 'female' | 'robot' | 'until_playful';
   lessons: LessonItem[];
 }
 
@@ -331,6 +416,16 @@ export type InteractTarget =
   | { type: 'shop'; label: string; isMissionAction?: boolean }
   | { type: 'chest'; label: string; isMissionAction?: boolean }
   | { type: 'bridge'; label: string; isMissionAction?: boolean }
+  | {
+      type: 'world_activity_spot';
+      missionId: number;
+      activityType: WorldActivityType;
+      actionLabel: string;
+      x: number;
+      y: number;
+      label: string;
+      isMissionAction?: boolean;
+    }
   | {
       type: 'enter_building';
       zone: Exclude<ZoneId, 'outside'>;

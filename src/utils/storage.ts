@@ -522,6 +522,7 @@ export function defaultState(): PersistedGameState {
     multiplayer: identity.multiplayer,
     hasCreatedCharacter: Boolean(identity.hasCreatedCharacter),
     completedMainMissions: 0,
+    completedMissionIds: [],
     rankIndex: 0,
     star: 1,
     missionsInStar: 0,
@@ -562,9 +563,29 @@ export function defaultState(): PersistedGameState {
   };
 }
 
+export function sanitizeCompletedMissionIds(
+  rawIds: unknown,
+  fallbackCount = 0,
+): number[] {
+  if (Array.isArray(rawIds)) {
+    const unique = new Set<number>();
+    for (const entry of rawIds) {
+      if (typeof entry === 'number' && Number.isInteger(entry) && entry >= 1 && entry <= 100) {
+        unique.add(entry);
+      }
+    }
+    const sorted = Array.from(unique).sort((a, b) => a - b);
+    if (sorted.length > 0 || fallbackCount <= 0) {
+      return sorted;
+    }
+  }
+  const safeCount = Math.max(0, Math.min(100, Math.floor(fallbackCount)));
+  return Array.from({ length: safeCount }, (_, i) => i + 1);
+}
+
 /**
  * Strictly recomputes Rank, Star (1-5), missionsInStar, unlockedRegions, and currentRegion
- * purely from completedMainMissions. Guarantees Rank NEVER desyncs from actual main missions.
+ * purely from completedMissionIds / completedMainMissions. Guarantees Rank NEVER desyncs.
  */
 export function reconcileRankProgress(state: PersistedGameState): PersistedGameState {
   const rawCompleted =
@@ -574,7 +595,17 @@ export function reconcileRankProgress(state: PersistedGameState): PersistedGameS
         ? state.totalMissions
         : 0;
 
-  const progress = computeRankFromMainMissions(rawCompleted);
+  const completedMissionIds = sanitizeCompletedMissionIds(
+    state.completedMissionIds,
+    rawCompleted,
+  );
+  const effectiveCompleted = Math.max(completedMissionIds.length, Math.min(100, Math.max(0, Math.floor(rawCompleted))));
+  const syncedMissionIds =
+    completedMissionIds.length < effectiveCompleted
+      ? sanitizeCompletedMissionIds(undefined, effectiveCompleted)
+      : completedMissionIds;
+
+  const progress = computeRankFromMainMissions(syncedMissionIds.length);
   const validCurrentRegion =
     VALID_REGION_IDS.includes(state.currentRegion) &&
     progress.unlockedRegions.includes(state.currentRegion)
@@ -601,6 +632,7 @@ export function reconcileRankProgress(state: PersistedGameState): PersistedGameS
   return {
     ...state,
     players: syncedPlayers,
+    completedMissionIds: syncedMissionIds,
     completedMainMissions: progress.completedMainMissions,
     totalMissions: progress.completedMainMissions,
     rankIndex: progress.rankIndex,
@@ -790,7 +822,7 @@ export function loadState(): PersistedGameState {
       st.completedWorldQuests = [];
     }
 
-    // Strictly recompute Rank, Stars, and Unlocked Regions purely from actual completedMainMissions
+    // Strictly recompute Rank, Stars, and Unlocked Regions purely from completedMissionIds / completedMainMissions
     const rawCompletedMain =
       typeof parsed?.completedMainMissions === 'number' &&
       Number.isFinite(parsed.completedMainMissions)
@@ -798,15 +830,22 @@ export function loadState(): PersistedGameState {
         : typeof parsed?.totalMissions === 'number' && Number.isFinite(parsed.totalMissions)
           ? Math.max(0, Math.floor(parsed.totalMissions))
           : 0;
-    const progress = computeRankFromMainMissions(rawCompletedMain);
+    const sanitizedMissionIds = sanitizeCompletedMissionIds(
+      parsed?.completedMissionIds,
+      rawCompletedMain,
+    );
+    const progress = computeRankFromMainMissions(sanitizedMissionIds.length);
     const rankMismatchInStorage =
       Boolean(parsed) &&
       (parsed.rankIndex !== progress.rankIndex ||
         parsed.star !== progress.star ||
         parsed.completedMainMissions !== progress.completedMainMissions ||
+        !Array.isArray(parsed.completedMissionIds) ||
+        parsed.completedMissionIds.length !== sanitizedMissionIds.length ||
         !Array.isArray(parsed.unlockedRegions) ||
         parsed.unlockedRegions.length !== progress.unlockedRegions.length);
 
+    st.completedMissionIds = sanitizedMissionIds;
     st.completedMainMissions = progress.completedMainMissions;
     st.totalMissions = progress.completedMainMissions;
     st.rankIndex = progress.rankIndex;

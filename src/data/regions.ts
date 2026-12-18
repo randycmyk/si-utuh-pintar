@@ -1,4 +1,5 @@
-import { PersistedGameState, RANKS, WorldRegionId } from '../types/game';
+import { MissionCategory, PersistedGameState, RANKS, WorldRegionId } from '../types/game';
+import { getMissionsByRegion, getNextActiveMission } from './missions';
 
 export type RegionMissionStatus = 'done' | 'active' | 'todo';
 
@@ -6,7 +7,7 @@ export interface RegionMissionInfo {
   id: string;
   title: string;
   subtitle: string;
-  typeLabel: 'Misi Utama' | 'World Quest' | 'Eksplorasi' | 'Target';
+  typeLabel: MissionCategory | 'Misi Utama' | 'World Quest' | 'Eksplorasi' | 'Target';
   status: RegionMissionStatus;
   progressText?: string;
 }
@@ -322,171 +323,20 @@ export function getRegionMissions(
   regionId: WorldRegionId,
   state: PersistedGameState,
 ): RegionMissionInfo[] {
-  const completed = state.completedMainMissions;
-  const hasQuest = (qId: PersistedGameState['completedWorldQuests'][number]) =>
-    state.completedWorldQuests.includes(qId);
+  const completedIds = new Set(state.completedMissionIds ?? []);
+  const activeNext = getNextActiveMission(state.completedMissionIds ?? []);
+  const regionMissions = getMissionsByRegion(regionId);
 
-  if (regionId === 'spawn_island') {
-    const bridgeDone = state.bridgeRepaired || completed >= 1;
-    const noobTierDone = completed >= 25;
-    const wrenchDone = hasQuest('wrench_to_bob');
-
-    return [
-      {
-        id: 'si_bridge',
-        title: 'Repair the Signal Bridge',
-        subtitle: 'Bicara dengan Officer Bob di sisi timur pulau (Misi Utama #1 · 10 Lesson).',
-        typeLabel: 'Misi Utama',
-        status: bridgeDone ? 'done' : 'active',
-        progressText: bridgeDone
-          ? '10/10'
-          : state.missionInProgress || state.activeLessonIdx > 0
-            ? `Lesson ${state.activeLessonIdx + 1}/10`
-            : 'Siap dimulai',
-      },
-      {
-        id: 'si_wrench',
-        title: 'Bring a Wrench to Officer Bob',
-        subtitle: 'Masuk ke Rumahmu, ambil Wrench, lalu serahkan ke Officer Bob (Hadiah LexBux).',
-        typeLabel: 'World Quest',
-        status: wrenchDone ? 'done' : state.heldItem === 'wrench' ? 'active' : 'todo',
-        progressText: wrenchDone ? 'Selesai' : state.heldItem === 'wrench' ? 'Sedang dibawa' : undefined,
-      },
-      {
-        id: 'si_chest',
-        title: 'Open Explorer Treasure Chest',
-        subtitle: 'Temukan peti harta karun dekat Town Market untuk bonus LexBux.',
-        typeLabel: 'Eksplorasi',
-        status: state.chestOpened ? 'done' : 'todo',
-      },
-      {
-        id: 'si_patrol',
-        title: 'Capai Rank EXPLORER (25 Misi Utama)',
-        subtitle: 'Selesaikan 25 Misi Utama Bahasa Inggris untuk naik ke Rank EXPLORER & membuka Emerald River.',
-        typeLabel: 'Misi Utama',
-        status: noobTierDone ? 'done' : bridgeDone ? 'active' : 'todo',
-        progressText: `${Math.min(completed, 25)}/25 Misi`,
-      },
-    ];
-  }
-
-  if (regionId === 'emerald_river') {
-    const bikeDone = hasQuest('bike_to_school');
-    const boatDone = hasQuest('boat_to_east_island');
-    const horseDone = hasQuest('feed_horse_apple');
-    const explorerTierDone = completed >= 50;
-
-    return [
-      {
-        id: 'er_bike',
-        title: 'Ride the Bicycle to Smart School',
-        subtitle: 'Naiki Sepeda di dekat Rumah dan kayuh hingga gerbang Smart School.',
-        typeLabel: 'World Quest',
-        status: bikeDone ? 'done' : state.ridingVehicle === 'bicycle' ? 'active' : 'todo',
-      },
-      {
-        id: 'er_boat',
-        title: 'Take the Boat to East Island',
-        subtitle: 'Naiki Perahu Kayu di Boat Pier lalu seberangi sungai menuju East Island.',
-        typeLabel: 'World Quest',
-        status: boatDone ? 'done' : state.ridingVehicle === 'boat' ? 'active' : 'todo',
-      },
-      {
-        id: 'er_horse',
-        title: 'Feed an Apple to the Horse',
-        subtitle: 'Bawa Apple merah dan berikan kepada Horse di padang rumput East Island.',
-        typeLabel: 'World Quest',
-        status: horseDone ? 'done' : state.heldItem === 'apple' ? 'active' : 'todo',
-      },
-      {
-        id: 'er_patrol',
-        title: 'Capai Rank ADVENTURER (50 Misi Utama)',
-        subtitle: 'Selesaikan total 50 Misi Utama Bahasa Inggris untuk naik ke Rank ADVENTURER & membuka Metro Smart Town.',
-        typeLabel: 'Misi Utama',
-        status: explorerTierDone ? 'done' : completed >= 25 ? 'active' : 'todo',
-        progressText: `${Math.min(completed, 50)}/50 Misi`,
-      },
-    ];
-  }
-
-  if (regionId === 'metro_town') {
-    const appleTeacherDone = hasQuest('apple_to_teacher');
-    const bookMarketDone = hasQuest('book_to_market');
-    const shopDone = state.ownedItems.length > 4;
-    const adventurerTierDone = completed >= 75;
-
-    return [
-      {
-        id: 'mt_apple',
-        title: 'Give an Apple to Ms. Clara',
-        subtitle: 'Ambil Apple di Town Market lalu antarkan ke Ms. Clara di dalam Smart School.',
-        typeLabel: 'World Quest',
-        status: appleTeacherDone ? 'done' : state.heldItem === 'apple' ? 'active' : 'todo',
-      },
-      {
-        id: 'mt_book',
-        title: 'Deliver Blue Book to Shopkeeper Luna',
-        subtitle: 'Ambil Blue Book di Smart School dan serahkan ke Shopkeeper Luna di Town Market.',
-        typeLabel: 'World Quest',
-        status: bookMarketDone ? 'done' : state.heldItem === 'blue_book' ? 'active' : 'todo',
-      },
-      {
-        id: 'mt_shop',
-        title: 'Upgrade Gear di LexBux Shop',
-        subtitle: 'Beli dan pakai minimal 1 perlengkapan baru di LexBux Shop.',
-        typeLabel: 'Eksplorasi',
-        status: shopDone ? 'done' : 'active',
-        progressText: `${Math.max(0, state.ownedItems.length - 4)} Item Dibeli`,
-      },
-      {
-        id: 'mt_dialogue',
-        title: 'Capai Rank PRO (75 Misi Utama)',
-        subtitle: 'Selesaikan total 75 Misi Utama untuk mencapai Rank PRO & membuka Sky Innovation Citadel.',
-        typeLabel: 'Misi Utama',
-        status: adventurerTierDone ? 'done' : completed >= 50 ? 'active' : 'todo',
-        progressText: `${Math.min(completed, 75)}/75 Misi`,
-      },
-    ];
-  }
-
-  // sky_citadel (PRO: 75..100)
-  const dailyDone = state.dailyCount >= 10 || state.dailyBonusClaimed;
-  const allQuestsDone = state.completedWorldQuests.length >= 6;
-  const proRankDone = completed >= 75;
-  const grandChallengeDone = completed >= MAX_MAIN_MISSIONS;
-
-  return [
-    {
-      id: 'sc_daily',
-      title: 'Complete Daily Target (10/10)',
-      subtitle: 'Selesaikan 10 misi harian dalam satu hari untuk bonus +100 LexBux & Streak.',
-      typeLabel: 'Target',
-      status: dailyDone ? 'done' : state.dailyCount > 0 ? 'active' : 'todo',
-      progressText: `${Math.min(state.dailyCount, 10)}/10 Hari Ini`,
-    },
-    {
-      id: 'sc_quests',
-      title: 'Master All 6 Open-World Quests',
-      subtitle: 'Selesaikan seluruh 6 misi eksplorasi benda, kendaraan, dan hewan di dunia 3D.',
-      typeLabel: 'World Quest',
-      status: allQuestsDone ? 'done' : state.completedWorldQuests.length > 0 ? 'active' : 'todo',
-      progressText: `${state.completedWorldQuests.length}/6 Quests`,
-    },
-    {
-      id: 'sc_until',
-      title: 'Awaken Cyber Guardian Until v4.0',
-      subtitle: 'Capai Rank PRO (75 Misi Utama) untuk membuka sayap hologram & Auto 1st-Word Hint.',
-      typeLabel: 'Target',
-      status: proRankDone ? 'done' : completed >= 50 ? 'active' : 'todo',
-      progressText: RANKS[Math.min(state.rankIndex, RANKS.length - 1)],
-    },
-    {
-      id: 'sc_grand',
-      title: 'Grand Citadel Finale (100 Misi Utama)',
-      subtitle: 'Tamatkan seluruh 100 Misi Utama Bahasa Inggris untuk menjadi Master SI UTUH PINTAR!',
-      typeLabel: 'Misi Utama',
-      status: grandChallengeDone ? 'done' : completed >= 75 ? 'active' : 'todo',
-      progressText: `${Math.min(completed, MAX_MAIN_MISSIONS)}/${MAX_MAIN_MISSIONS} Misi`,
-    },
-  ];
+  return regionMissions.map((m) => {
+    const isDone = completedIds.has(m.id);
+    const isActive = !isDone && activeNext?.id === m.id;
+    return {
+      id: `main_mission_${m.id}`,
+      title: `#${m.id} · ${m.title}`,
+      subtitle: `${m.instruction} (Target: ${m.npcName})`,
+      typeLabel: m.category,
+      status: isDone ? 'done' : isActive ? 'active' : 'todo',
+      progressText: `+${m.rewardCoins} 🪙`,
+    };
+  });
 }

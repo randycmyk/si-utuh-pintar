@@ -287,6 +287,24 @@ export function createUpperZoneInteractiveNPCs(): (NPCEntity & { yaw: number })[
       skinColor: '#FED7AA',
       hatColor: '#1E3A8A',
     },
+    {
+      id: 'bot_botanist_lina',
+      name: 'Botanist Lina',
+      wx: -36,
+      wz: -385,
+      shirtColor: '#10B981',
+      skinColor: '#FDE68A',
+      hatColor: '#065F46',
+    },
+    {
+      id: 'bot_river_tono',
+      name: 'River Guide Tono',
+      wx: 12,
+      wz: -312,
+      shirtColor: '#0EA5E9',
+      skinColor: '#FDBA74',
+      hatColor: '#0369A1',
+    },
     // Zona 3: Adventurer Tech Plaza (Y = 42)
     {
       id: 'bot_tech_aria',
@@ -306,6 +324,24 @@ export function createUpperZoneInteractiveNPCs(): (NPCEntity & { yaw: number })[
       skinColor: '#E2E8F0',
       hatColor: '#38BDF8',
     },
+    {
+      id: 'bot_engineer_ken',
+      name: 'Engineer Ken',
+      wx: -22,
+      wz: -604,
+      shirtColor: '#6366F1',
+      skinColor: '#FED7AA',
+      hatColor: '#312E81',
+    },
+    {
+      id: 'bot_stylist_nia',
+      name: 'Stylist Nia',
+      wx: 24,
+      wz: -618,
+      shirtColor: '#EC4899',
+      skinColor: '#FFEDD5',
+      hatColor: '#9D174D',
+    },
     // Zona 4: PRO Golden Citadel (Y = 75)
     {
       id: 'bot_guard_aurelia',
@@ -324,6 +360,24 @@ export function createUpperZoneInteractiveNPCs(): (NPCEntity & { yaw: number })[
       shirtColor: '#EAB308',
       skinColor: '#FDBA74',
       hatColor: '#FFFFFF',
+    },
+    {
+      id: 'bot_archivist_lyra',
+      name: 'Archivist Lyra',
+      wx: -30,
+      wz: -968,
+      shirtColor: '#A855F7',
+      skinColor: '#FFEDD5',
+      hatColor: '#FDE047',
+    },
+    {
+      id: 'bot_herald_atlas',
+      name: 'Herald Atlas',
+      wx: 32,
+      wz: -968,
+      shirtColor: '#D97706',
+      skinColor: '#FDBA74',
+      hatColor: '#FEF9C3',
     },
   ];
 

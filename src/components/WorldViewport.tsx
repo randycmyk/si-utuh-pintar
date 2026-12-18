@@ -118,6 +118,7 @@ import {
   getHouseProfileSignature,
 } from '../data/houseProfiles';
 import type { InteriorRoomDef } from '../data/world';
+import { getNextActiveMission } from '../data/missions';
 import { getCompactRoomLabel } from '../lib/supabaseClient';
 import { PlayerChatHud, type PlayerChatHudProps } from './PlayerChatHud';
 import {
@@ -207,17 +208,20 @@ function getFloatingActionLabel(target: InteractTarget): string {
     case 'ride_vehicle':
       return target.isMissionAction ? 'Ride (Mission)' : 'Ride';
     case 'mission_npc':
-      return 'Talk (Mission)';
+      return target.isMissionAction ? 'Talk (Mission)' : 'Talk';
     case 'roaming_npc':
+      return target.isMissionAction ? 'Talk (Mission)' : 'Talk';
     case 'family_npc':
       return 'Talk';
     case 'interior_npc':
       if (target.isMissionAction) return 'Talk (Mission)';
       return 'Talk';
     case 'animal':
-      return target.isMissionAction ? 'Feed (Mission)' : 'Greet';
+      return target.isMissionAction ? `${target.label}` : 'Greet';
     case 'furniture':
-      return 'Learn';
+      return target.isMissionAction ? 'Inspect (Mission)' : 'Learn';
+    case 'world_activity_spot':
+      return target.actionLabel;
     case 'chest':
       return 'Open';
     case 'bridge':
@@ -327,6 +331,9 @@ function resolveInteractAnchor3D(
       const p = gameToWorld(furn.x + furn.w / 2, furn.y + furn.h / 2, st.currentZone);
       return { wx: p.x, wy: furn.kind === 'family_car' ? 3.2 : 2.35, wz: p.z };
     }
+  } else if (target.type === 'world_activity_spot') {
+    const p = gameToWorld(target.x, target.y, 'outside');
+    return { wx: p.x, wy: getWalkableGroundY(p.x, p.z, false) + 2.2, wz: p.z };
   } else if (target.type === 'chest') {
     const p = gameToWorld(CHEST.x, CHEST.y, 'outside');
     return { wx: p.x, wy: getWalkableGroundY(p.x, p.z, false) + 1.75, wz: p.z };
@@ -444,6 +451,8 @@ interface WorldViewportProps {
   onTriggerVehicleMilestone: (milestone: 'bike_to_school' | 'boat_to_east_island') => void;
   onGateLocked?: (gate: RankForcefieldGateDef, remainingMissions: number) => void;
   onRegionEnter?: (regionId: WorldRegionId) => void;
+  onPlayerEmote?: (emote: 'wave' | 'cheer') => void;
+  onPlayerSit?: (seatLabel: string | null) => void;
   chatHud?: Omit<
     PlayerChatHudProps,
     'emoteControls' | 'sprintButton' | 'jumpButton' | 'sitButton' | 'dismountButton'
@@ -474,6 +483,8 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       onTriggerVehicleMilestone,
       onGateLocked,
       onRegionEnter,
+      onPlayerEmote,
+      onPlayerSit,
       chatHud,
     },
     ref,
@@ -652,7 +663,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
       },
       {
         id: 'bot_rafi',
-        name: 'Bot Rafi',
+        name: 'Cyclist Rafi',
         x: 1085,
         y: 2110,
         homeX: 1085,
@@ -666,6 +677,24 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
         isMoving: true,
         walkPhase: 0,
         wait: 0,
+        yaw: 0,
+      },
+      {
+        id: 'bot_fisherman',
+        name: 'Fisherman Budi',
+        x: 2025,
+        y: 1815,
+        homeX: 2025,
+        homeY: 1815,
+        tx: 2042,
+        ty: 1840,
+        shirtColor: '#0EA5E9',
+        skinColor: '#FDBA74',
+        hatColor: '#0369A1',
+        isMissionNPC: false,
+        isMoving: true,
+        walkPhase: 0,
+        wait: 0.4,
         yaw: 0,
       },
       {
@@ -2049,7 +2078,38 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               }
             }
           } else {
-            if (Math.hypot(player.x - missionNPC.x, player.y - missionNPC.y) < 52) {
+            const activeMainMissionForSpot = getNextActiveMission(st.completedMissionIds ?? []);
+            const activeTargetPreview = resolveActiveMissionTarget(
+              st,
+              missionNPC,
+              animals,
+              localPlotOutRef.current.current,
+              roamingBots,
+            );
+
+            // Check live 3D World Activity spot first when player reaches the glowing Golden Beacon!
+            if (
+              activeMainMissionForSpot?.actionKind === 'world_activity' &&
+              activeMainMissionForSpot.activityConfig &&
+              activeTargetPreview?.actionType === 'world_activity_spot' &&
+              activeTargetPreview.zone === 'outside' &&
+              Math.hypot(player.x - activeTargetPreview.x, player.y - activeTargetPreview.y) < 58
+            ) {
+              nearest = {
+                type: 'world_activity_spot',
+                missionId: activeMainMissionForSpot.id,
+                activityType: activeMainMissionForSpot.activityConfig.activityType,
+                actionLabel: activeMainMissionForSpot.activityConfig.actionLabel,
+                label:
+                  activeMainMissionForSpot.activityConfig.landmarkName ??
+                  activeMainMissionForSpot.activityConfig.actionLabel,
+                x: activeTargetPreview.x,
+                y: activeTargetPreview.y,
+                isMissionAction: true,
+              };
+            }
+
+            if (!nearest && Math.hypot(player.x - missionNPC.x, player.y - missionNPC.y) < 52) {
               const hasWrenchQuest =
                 localPlayer.heldItem === 'wrench' &&
                 !st.completedWorldQuests.includes('wrench_to_bob');
@@ -2210,6 +2270,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             missionNPC,
             animals,
             localPlotOutRef.current.current,
+            roamingBots,
           );
           if (nearest) {
             nearest.isMissionAction = isTargetMissionAction(nearest, activeTargetForProximity, st);
@@ -2233,6 +2294,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
           missionNPC,
           animals,
           localPlotOutRef.current.current,
+          roamingBots,
         );
         updateGlobalMissionBeacon(
           missionBeacon,
@@ -2908,8 +2970,9 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             dt,
           );
 
-          // Officer Bob quest marker & face player when close
+          // Officer Bob quest marker ONLY when Officer Bob is the active mission target!
           if (officerBobRig.questMarker) {
+            officerBobRig.questMarker.visible = activeMissionTarget?.actionType === 'mission_npc';
             officerBobRig.questMarker.position.y = 3.32 + Math.sin(timeSec * 5) * 0.14;
             officerBobRig.questMarker.rotation.y = timeSec * 2.0;
           }
@@ -3933,6 +3996,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                           setActiveEmoteUi('wave');
                           setEmoteMenuOpen(false);
                           AudioMgr.playSFX('click');
+                          onPlayerEmote?.('wave');
                         }}
                         className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-sky-500/25 px-2.5 py-1.5 text-[11px] font-black text-sky-100 transition-transform hover:bg-sky-500/40 active:scale-95"
                       >
@@ -3951,6 +4015,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                           setActiveEmoteUi('cheer');
                           setEmoteMenuOpen(false);
                           AudioMgr.playSFX('correct');
+                          onPlayerEmote?.('cheer');
                           const p = playerRef.current;
                           const wp = gameToWorld(p.x, p.y, stateRef.current.currentZone);
                           const gy =
@@ -4066,6 +4131,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
                       }
                       act.isSitting = true;
                       setIsSittingUi(true);
+                      onPlayerSit?.(snap?.label ?? null);
                     } else {
                       act.isSitting = false;
                       act.sitSeatOffsetY = 0;

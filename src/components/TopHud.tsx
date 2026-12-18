@@ -23,6 +23,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { getNextRankProgress, getRegionById } from '../data/regions';
+import { getNextActiveMission, MISSION_CATEGORY_META } from '../data/missions';
 import { CARRY_ITEMS, INTERIOR_ROOMS, VEHICLES, WORLD_QUESTS } from '../data/world';
 import { useFullscreen } from '../hooks/useFullscreen';
 import {
@@ -86,17 +87,21 @@ export const TopHud: React.FC<TopHudProps> = ({
         ? activeHouseTitle.toUpperCase()
         : INTERIOR_ROOMS[state.currentZone].titleEn.toUpperCase();
 
-  const trackerDesc = !state.bridgeRepaired
-    ? 'Go East to Officer Bob at the Broken Signal Bridge!'
-    : state.dailyCount < 10
-      ? `Bridge Fixed! Talk to Officer Bob for Mission #${state.dailyCount + 1}/10!`
-      : 'Daily Target 10/10 Complete! Explore buildings, vehicles & animals!';
+  const activeMainMission = getNextActiveMission(state.completedMissionIds ?? []);
+  const activeMissionCatStyle = activeMainMission
+    ? MISSION_CATEGORY_META[activeMainMission.category]
+    : null;
+
+  const trackerDesc = activeMainMission
+    ? activeMainMission.instruction
+    : 'All 100 Unique Missions Complete! Explore buildings, vehicles & socialize!';
 
   // Signature representing meaningful mission/quest changes (main missions + world quests + rank)
   const missionSignature = [
     state.bridgeRepaired ? '1' : '0',
     state.dailyCount,
     state.completedMainMissions,
+    activeMainMission?.id ?? 'done',
     state.missionInProgress ? '1' : '0',
     state.activeLessonIdx,
     state.completedWorldQuests.join(','),
@@ -412,8 +417,19 @@ export const TopHud: React.FC<TopHudProps> = ({
                 className="animate-mission-in pointer-events-auto relative w-full cursor-pointer overflow-hidden rounded-xl border border-amber-400/55 bg-slate-900/96 px-3.5 pt-2.5 pb-3 text-left shadow-2xl"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="text-[10px] font-extrabold tracking-wider text-amber-400 uppercase">
-                    Active Mission · {activeRegion.name}
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-extrabold tracking-wider text-amber-400 uppercase">
+                    <span>
+                      {activeMainMission
+                        ? `Mission #${activeMainMission.id}/100`
+                        : `Mastered · ${activeRegion.name}`}
+                    </span>
+                    {activeMissionCatStyle && (
+                      <span
+                        className={`rounded border px-1.5 py-0.5 text-[9.5px] font-extrabold normal-case ${activeMissionCatStyle.badgeClass}`}
+                      >
+                        {activeMissionCatStyle.label}
+                      </span>
+                    )}
                   </div>
                   <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-slate-400">
                     <span>Tap to close</span>
@@ -421,11 +437,19 @@ export const TopHud: React.FC<TopHudProps> = ({
                   </span>
                 </div>
 
-                <p className="mt-0.5 text-xs leading-snug font-bold text-slate-50">{trackerDesc}</p>
+                {activeMainMission && (
+                  <div className="mt-1 text-xs font-extrabold text-white">
+                    {activeMainMission.title}
+                  </div>
+                )}
 
-                {state.missionInProgress && (
+                <p className="mt-0.5 text-[11.5px] leading-snug font-semibold text-slate-100">
+                  {trackerDesc}
+                </p>
+
+                {activeMainMission && (
                   <p className="mt-1 text-[10.5px] font-bold text-sky-300">
-                    Officer Bob Lesson: {state.activeLessonIdx + 1}/10
+                    Target: {activeMainMission.npcName} · Reward +{activeMainMission.rewardCoins} 🪙
                   </p>
                 )}
 

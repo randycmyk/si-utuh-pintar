@@ -1,196 +1,213 @@
-import { MissionSet } from '../types/game';
+import {
+  MainMissionDef,
+  MissionCategory,
+  MissionSet,
+  WorldRegionId,
+} from '../types/game';
+import { NOOB_MISSIONS } from './missionsRankNoob';
+import { EXPLORER_MISSIONS } from './missionsRankExplorer';
+import { ADVENTURER_MISSIONS } from './missionsRankAdventurer';
+import { PRO_MISSIONS } from './missionsRankPro';
 
-export const MISSION_BANK: MissionSet[] = [
-  {
-    title: 'Repair the Signal Bridge',
-    npcName: 'Officer Bob (Bridge Guard)',
-    lessons: [
-      {
-        npc: 'Hello, Kenzo! Welcome to Spawn Island. How are you today?',
-        answer: ['I', 'am', 'very', 'good'],
-        distractors: ['is', 'apple'],
-        typingCue: 'Reply politely: say "I am very good"',
-        speechWrong: ['The bridge is sleeping today.', 'I eat three blue shoes.'],
-        indoHelp:
-          'Officer Bob menanyakan kabarmu hari ini. Jawaban yang benar adalah: "I am very good" (Saya sangat baik).',
-      },
-      {
-        npc: 'Great! Look at this bridge. Do you want to help me fix it?',
-        answer: ['Yes', 'I', 'want', 'to', 'help'],
-        distractors: ['No', 'sleeping'],
-        typingCue: 'Agree to help: say "Yes I want to help"',
-        speechWrong: ['No I am a green tree.', 'The river wants to fly.'],
-        indoHelp:
-          'Dia bertanya apakah kamu mau membantu memperbaiki jembatan. Jawab: "Yes I want to help" (Ya, saya ingin membantu).',
-      },
-      {
-        npc: 'Awesome! Who is that cool robot cat with you?',
-        answer: ['This', 'is', 'my', 'friend', 'Until'],
-        distractors: ['are', 'dog'],
-        typingCue: 'Introduce your companion: "This is my friend Until"',
-        speechWrong: ['This is my yellow banana.', 'Today is a rainy shoe.'],
-        indoHelp:
-          'Officer Bob menanyakan siapa robot kucing di sampingmu. Jawab: "This is my friend Until" (Ini temanku Until).',
-      },
-      {
-        npc: 'Nice to meet you, Until! First, can you see the broken wooden plank?',
-        answer: ['Yes', 'I', 'can', 'see', 'it'],
-        distractors: ['eat', 'blue'],
-        typingCue: 'Confirm you see it: "Yes I can see it"',
-        speechWrong: ['No I can drink the road.', 'My favorite color is bridge.'],
-        indoHelp:
-          'Dia bertanya apakah kamu bisa melihat papan kayu yang rusak. Jawab: "Yes I can see it" (Ya, saya bisa melihatnya).',
-      },
-      {
-        npc: 'Good eyes! We need three strong wooden blocks for the bridge.',
-        answer: ['I', 'have', 'three', 'wooden', 'blocks'],
-        distractors: ['ten', 'water'],
-        typingCue: 'Tell him you brought them: "I have three wooden blocks"',
-        speechWrong: ['I have five flying pizzas.', 'There are seven purple hats.'],
-        indoHelp:
-          'Kita butuh 3 balok kayu kuat. Jawab: "I have three wooden blocks" (Saya punya tiga balok kayu).',
-      },
-      {
-        npc: 'Now we need a blue power cable to turn on the bridge signal.',
-        answer: ['Here', 'is', 'the', 'blue', 'cable'],
-        distractors: ['red', 'shoes'],
-        typingCue: 'Hand over the cable: "Here is the blue cable"',
-        speechWrong: ['Here is the cold ice cream.', 'Where is the sleeping cat?'],
-        indoHelp:
-          'Berikan kabel daya berwarna biru kepadanya: "Here is the blue cable" (Ini kabel birunya).',
-      },
-      {
-        npc: 'Be careful near the river! Is the water very deep?',
-        answer: ['Yes', 'the', 'water', 'is', 'deep'],
-        distractors: ['dry', 'book'],
-        typingCue: 'Answer about the river: "Yes the water is deep"',
-        speechWrong: ['Yes the table is hungry.', 'The cap is very loud.'],
-        indoHelp:
-          'Officer Bob bertanya apakah air sungainya dalam. Jawab: "Yes the water is deep" (Ya, airnya dalam).',
-      },
-      {
-        npc: 'Let us push the red lever together! Are you ready, Kenzo?',
-        answer: ['I', 'am', 'ready', 'right', 'now'],
-        distractors: ['yesterday', 'chair'],
-        typingCue: 'Say you are ready: "I am ready right now"',
-        speechWrong: ['I am a wooden chair.', 'Yesterday was tomorrow morning.'],
-        indoHelp:
-          'Dia bertanya apakah kamu siap mendorong tuas bersama. Jawab: "I am ready right now" (Saya siap sekarang juga).',
-      },
-      {
-        npc: 'Look! The green signal light is shining bright on the bridge!',
-        answer: ['The', 'bridge', 'is', 'fixed', 'now'],
-        distractors: ['hungry', 'cat'],
-        typingCue: 'Celebrate the repair: "The bridge is fixed now"',
-        speechWrong: ['The apple is driving fast.', 'My shoes are very sunny.'],
-        indoHelp:
-          'Lampu sinyal hijau menyala! Katakan bahwa jembatan sudah diperbaiki: "The bridge is fixed now".',
-      },
-      {
-        npc: 'Thank you so much, Kenzo and Until! You saved Spawn Island!',
-        answer: ['You', 'are', 'very', 'welcome'],
-        distractors: ['goodbye', 'run'],
-        typingCue: 'Reply politely to thank you: "You are very welcome"',
-        speechWrong: ['My name is seven river.', 'Please open the rainy book.'],
-        indoHelp:
-          'Officer Bob mengucapkan terima kasih. Balas dengan sopan: "You are very welcome" (Sama-sama).',
-      },
-    ],
-  },
-  {
-    title: 'Island Supply Patrol',
-    npcName: 'Officer Bob (Bridge Guard)',
-    lessons: [
-      {
-        npc: 'Good morning, Explorer! What is your favorite color?',
-        answer: ['My', 'favorite', 'color', 'is', 'blue'],
-        distractors: ['banana', 'jump'],
-        typingCue: 'Answer about color: "My favorite color is blue"',
-        speechWrong: ['My favorite banana is jumping.', 'The shop is seven days.'],
-        indoHelp:
-          'Officer Bob menanyakan warna favoritmu. Jawab: "My favorite color is blue" (Warna favoritku adalah biru).',
-      },
-      {
-        npc: 'Blue is cool! How many days are in one week?',
-        answer: ['There', 'are', 'seven', 'days'],
-        distractors: ['two', 'cars'],
-        typingCue: 'State days in a week: "There are seven days"',
-        speechWrong: ['There are two flying cars.', 'The water is very sunny.'],
-        indoHelp:
-          'Berapa hari dalam satu minggu? Jawab: "There are seven days" (Ada tujuh hari).',
-      },
-      {
-        npc: 'Correct! Look at the sky. What is the weather like today?',
-        answer: ['Today', 'is', 'a', 'sunny', 'day'],
-        distractors: ['pizza', 'small'],
-        typingCue: 'Describe the sunny weather: "Today is a sunny day"',
-        speechWrong: ['Today is a small pizza.', 'I have a wooden cloud.'],
-        indoHelp:
-          'Dia bertanya bagaimana cuaca hari ini. Jawab: "Today is a sunny day" (Hari ini hari yang cerah).',
-      },
-      {
-        npc: 'Where can we buy a cool cap or cape on Spawn Island?',
-        answer: ['We', 'go', 'to', 'the', 'shop'],
-        distractors: ['river', 'sleep'],
-        typingCue: 'Say where to buy items: "We go to the shop"',
-        speechWrong: ['We sleep inside the river.', 'The leaves are bright blue.'],
-        indoHelp:
-          'Di mana kita bisa membeli topi atau jubah? Jawab: "We go to the shop" (Kita pergi ke toko).',
-      },
-      {
-        npc: 'Nice! What does Kenzo like to learn every single day?',
-        answer: ['I', 'like', 'to', 'learn', 'English'],
-        distractors: ['table', 'cold'],
-        typingCue: 'Say what you love learning: "I like to learn English"',
-        speechWrong: ['I like to eat tables.', 'The bridge is very cold.'],
-        indoHelp:
-          'Apa yang suka dipelajari Kenzo setiap hari? Jawab: "I like to learn English" (Saya suka belajar Bahasa Inggris).',
-      },
-      {
-        npc: 'That makes me proud! Can Until go on adventures with you?',
-        answer: ['Yes', 'Until', 'is', 'with', 'me'],
-        distractors: ['swim', 'heavy'],
-        typingCue: 'Confirm Until is with you: "Yes Until is with me"',
-        speechWrong: ['No Until is a bread.', 'The sky is heavy water.'],
-        indoHelp:
-          'Apakah Until ikut berpetualang bersamamu? Jawab: "Yes Until is with me" (Ya, Until bersamaku).',
-      },
-      {
-        npc: 'Let us check the village trees. What color are the leaves?',
-        answer: ['The', 'leaves', 'are', 'bright', 'green'],
-        distractors: ['purple', 'fast'],
-        typingCue: 'Describe the leaf color: "The leaves are bright green"',
-        speechWrong: ['The leaves are running fast.', 'My cap is made of river.'],
-        indoHelp:
-          'Apa warna daun-daun pohon di desa? Jawab: "The leaves are bright green" (Daun-daunnya berwarna hijau cerah).',
-      },
-      {
-        npc: 'Look at the friendly villagers walking around. What should we say?',
-        answer: ['Hello', 'nice', 'to', 'meet', 'you'],
-        distractors: ['window', 'loud'],
-        typingCue: 'Greet them kindly: "Hello nice to meet you"',
-        speechWrong: ['Goodbye loud window tree.', 'I am sitting on clouds.'],
-        indoHelp:
-          'Apa yang sebaiknya kita ucapkan saat menyapa penduduk desa? Jawab: "Hello nice to meet you".',
-      },
-      {
-        npc: 'Great manners! Are we going to finish our daily goal today?',
-        answer: ['Yes', 'we', 'will', 'do', 'it'],
-        distractors: ['apple', 'sad'],
-        typingCue: 'Show confidence: "Yes we will do it"',
-        speechWrong: ['No we are red apples.', 'The cable is very sad.'],
-        indoHelp:
-          'Apakah kita akan menyelesaikan target harian hari ini? Jawab: "Yes we will do it" (Ya, kita akan melakukannya).',
-      },
-      {
-        npc: 'Fantastic teamwork, Kenzo! See you on the next adventure!',
-        answer: ['See', 'you', 'again', 'very', 'soon'],
-        distractors: ['bread', 'tall'],
-        typingCue: 'Say goodbye warmly: "See you again very soon"',
-        speechWrong: ['Eat your tall wooden bread.', 'There are ten blue bridges.'],
-        indoHelp:
-          'Officer Bob berpamitan. Jawab: "See you again very soon" (Sampai jumpa lagi segera).',
-      },
-    ],
-  },
+/**
+ * Complete 100% unique 100-Mission curriculum across all 4 Ranks (NOOB 1–25, EXPLORER 26–50,
+ * ADVENTURER 51–75, PRO 76–100). Zero modulo recycling, zero duplicate prompts,
+ * balanced 5-category rotation per Rank, and spread across diverse NPCs & 3D world activities.
+ */
+export const MAIN_MISSIONS: MainMissionDef[] = [
+  ...NOOB_MISSIONS,
+  ...EXPLORER_MISSIONS,
+  ...ADVENTURER_MISSIONS,
+  ...PRO_MISSIONS,
 ];
+
+export interface MissionCategoryStyle {
+  label: string;
+  labelId: string;
+  shortTag: string;
+  badgeClass: string;
+  accentHex: string;
+}
+
+export const MISSION_CATEGORY_META: Record<MissionCategory, MissionCategoryStyle> = {
+  Vocabulary: {
+    label: 'Vocabulary',
+    labelId: 'Kosakata',
+    shortTag: '[Vocabulary]',
+    badgeClass: 'bg-sky-500/20 text-sky-200 border-sky-400/50',
+    accentHex: '#38BDF8',
+  },
+  Grammar: {
+    label: 'Grammar',
+    labelId: 'Susun Kalimat',
+    shortTag: '[Grammar]',
+    badgeClass: 'bg-violet-500/20 text-violet-200 border-violet-400/50',
+    accentHex: '#A78BFA',
+  },
+  Dialogue: {
+    label: 'Dialogue',
+    labelId: 'Dialog Interaktif',
+    shortTag: '[Dialogue]',
+    badgeClass: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50',
+    accentHex: '#34D399',
+  },
+  'World Activity': {
+    label: 'World Activity',
+    labelId: 'Aktivitas Dunia 3D',
+    shortTag: '[World Activity]',
+    badgeClass: 'bg-amber-500/20 text-amber-200 border-amber-400/50',
+    accentHex: '#FBBF24',
+  },
+  Social: {
+    label: 'Social',
+    labelId: 'Aksi Sosial',
+    shortTag: '[Social]',
+    badgeClass: 'bg-pink-500/20 text-pink-200 border-pink-400/50',
+    accentHex: '#F472B6',
+  },
+};
+
+export function getMissionById(id: number): MainMissionDef | null {
+  if (!Number.isFinite(id) || id < 1 || id > MAIN_MISSIONS.length) return null;
+  return MAIN_MISSIONS.find((m) => m.id === id) ?? null;
+}
+
+/**
+ * Returns the next uncompleted unique mission (1..100) without any modulo (%) looping.
+ * Once all 100 missions are in `completedMissionIds`, returns null.
+ */
+export function getNextActiveMission(completedMissionIds: number[]): MainMissionDef | null {
+  const doneSet = new Set(completedMissionIds);
+  for (const mission of MAIN_MISSIONS) {
+    if (!doneSet.has(mission.id)) {
+      return mission;
+    }
+  }
+  return null;
+}
+
+export function getMissionsByRank(rankIndex: 0 | 1 | 2 | 3): MainMissionDef[] {
+  return MAIN_MISSIONS.filter((m) => m.rankIndex === rankIndex);
+}
+
+export function getMissionsByRegion(regionId: WorldRegionId): MainMissionDef[] {
+  return MAIN_MISSIONS.filter((m) => m.regionId === regionId);
+}
+
+/**
+ * Converts a quiz/grammar/dialogue MainMissionDef into the MissionSet shape used by DialogPanel.
+ */
+export function toMissionSet(mission: MainMissionDef): MissionSet {
+  return {
+    id: mission.id,
+    title: mission.title,
+    npcName: mission.npcName,
+    category: mission.category,
+    actionKind: mission.actionKind,
+    npcVoice: mission.npcVoice,
+    lessons: mission.lessons ?? [],
+  };
+}
+
+export interface MissionValidationReport {
+  valid: boolean;
+  total: number;
+  bobCount: number;
+  categoryCountsByRank: Record<number, Record<MissionCategory, number>>;
+  errors: string[];
+}
+
+/**
+ * Automated uniqueness & distribution check across all 100 Main Missions.
+ * Ensures zero duplicate titles, questions, instructions, or lesson prompts,
+ * exact 5 missions per category per Rank, and Officer Bob capped at <= 5.
+ */
+export function validateUniqueMissions(): MissionValidationReport {
+  const errors: string[] = [];
+  const seenIds = new Set<number>();
+  const seenTitles = new Set<string>();
+  const seenQuestions = new Set<string>();
+  const seenInstructions = new Set<string>();
+  const seenLessonPrompts = new Set<string>();
+
+  let bobCount = 0;
+  const categoryCountsByRank: Record<number, Record<MissionCategory, number>> = {
+    0: { Vocabulary: 0, Grammar: 0, Dialogue: 0, 'World Activity': 0, Social: 0 },
+    1: { Vocabulary: 0, Grammar: 0, Dialogue: 0, 'World Activity': 0, Social: 0 },
+    2: { Vocabulary: 0, Grammar: 0, Dialogue: 0, 'World Activity': 0, Social: 0 },
+    3: { Vocabulary: 0, Grammar: 0, Dialogue: 0, 'World Activity': 0, Social: 0 },
+  };
+
+  if (MAIN_MISSIONS.length !== 100) {
+    errors.push(`Expected 100 missions, found ${MAIN_MISSIONS.length}`);
+  }
+
+  for (let i = 0; i < MAIN_MISSIONS.length; i++) {
+    const m = MAIN_MISSIONS[i];
+    const expectedId = i + 1;
+    if (m.id !== expectedId) {
+      errors.push(`Index ${i} has id ${m.id}, expected ${expectedId}`);
+    }
+    if (seenIds.has(m.id)) errors.push(`Duplicate id: ${m.id}`);
+    seenIds.add(m.id);
+
+    const normTitle = m.title.trim().toLowerCase();
+    if (seenTitles.has(normTitle)) errors.push(`Duplicate title at #${m.id}: "${m.title}"`);
+    seenTitles.add(normTitle);
+
+    const normQuestion = m.question.trim().toLowerCase();
+    if (seenQuestions.has(normQuestion)) {
+      errors.push(`Duplicate question at #${m.id}: "${m.question}"`);
+    }
+    seenQuestions.add(normQuestion);
+
+    const normInstr = m.instruction.trim().toLowerCase();
+    if (seenInstructions.has(normInstr)) {
+      errors.push(`Duplicate instruction at #${m.id}: "${m.instruction}"`);
+    }
+    seenInstructions.add(normInstr);
+
+    if (m.npcId === 'officer_bob') bobCount += 1;
+    categoryCountsByRank[m.rankIndex][m.category] += 1;
+
+    if (
+      (m.actionKind === 'vocab_quiz' ||
+        m.actionKind === 'word_blocks' ||
+        m.actionKind === 'dialogue_roleplay') &&
+      (!m.lessons || m.lessons.length === 0)
+    ) {
+      errors.push(`Mission #${m.id} (${m.actionKind}) is missing lessons`);
+    }
+
+    if (m.lessons) {
+      for (const lesson of m.lessons) {
+        const normNpc = lesson.npc.trim().toLowerCase();
+        if (seenLessonPrompts.has(normNpc)) {
+          errors.push(`Duplicate lesson prompt at #${m.id}: "${lesson.npc}"`);
+        }
+        seenLessonPrompts.add(normNpc);
+      }
+    }
+  }
+
+  if (bobCount > 5) {
+    errors.push(`Officer Bob has ${bobCount} missions (max allowed is 5)`);
+  }
+
+  for (const rankIdx of [0, 1, 2, 3]) {
+    const counts = categoryCountsByRank[rankIdx];
+    (Object.keys(counts) as MissionCategory[]).forEach((cat) => {
+      if (counts[cat] !== 5) {
+        errors.push(`Rank ${rankIdx} category "${cat}" has ${counts[cat]} missions (expected 5)`);
+      }
+    });
+  }
+
+  return {
+    valid: errors.length === 0,
+    total: MAIN_MISSIONS.length,
+    bobCount,
+    categoryCountsByRank,
+    errors,
+  };
+}

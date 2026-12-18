@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, HelpCircle, Mic, MicOff, RotateCcw, Shield, Sparkles, Volume2, X } from 'lucide-react';
 import { ActiveBuffs, InputMode, MissionSet } from '../types/game';
+import { MISSION_CATEGORY_META } from '../data/missions';
 import { AudioMgr, VoiceMgr } from '../utils/audio';
 import { applyCoinMultiplier } from '../utils/buffs';
 import {
@@ -79,10 +80,16 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
   onMissionComplete,
   onClose,
 }) => {
-  const lesson = mission.lessons[lessonIdx];
+  const lesson = mission.lessons[lessonIdx] ?? mission.lessons[0];
   const npcLine = formatPlayerText(lesson.npc, playerDisplayName);
   const indoHelpLine = formatPlayerText(lesson.indoHelp, playerDisplayName);
   const mode: InputMode = getInputMode(rankIndex, star);
+  const isVocabQuiz =
+    mission.actionKind === 'vocab_quiz' &&
+    Array.isArray(lesson.vocabOptions) &&
+    lesson.vocabOptions.length > 0;
+  const npcVoiceProfile = mission.npcVoice ?? 'adult_male';
+  const categoryStyle = mission.category ? MISSION_CATEGORY_META[mission.category] : null;
 
   const [hearts, setHearts] = useState(buffs.maxHearts);
   const [locked, setLocked] = useState(false);
@@ -91,6 +98,10 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string; shield?: boolean } | null>(
     null,
   );
+
+  // Mode 0: Vocabulary Quiz (4 multiple-choice cards)
+  const [shuffledVocabOptions, setShuffledVocabOptions] = useState<string[]>([]);
+  const [selectedVocabOption, setSelectedVocabOption] = useState<string | null>(null);
 
   // Mode 1: Word blocks
   const [shuffledWords, setShuffledWords] = useState<string[]>([]);
@@ -148,8 +159,16 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
     setSelectedIndices([]);
     setTypedValue('');
     setSelectedSimIdx(-1);
+    setSelectedVocabOption(null);
 
-    if (mode === 'blocks') {
+    if (isVocabQuiz && lesson.vocabOptions) {
+      const opts = lesson.vocabOptions.slice();
+      for (let i = opts.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [opts[i], opts[j]] = [opts[j], opts[i]];
+      }
+      setShuffledVocabOptions(opts);
+    } else if (mode === 'blocks') {
       let pool = lesson.answer.slice();
       if (rankIndex === 0 && star === 3) {
         pool = pool.concat(lesson.distractors.slice(0, 1));
@@ -175,13 +194,13 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
     }
 
     // Never cancel ongoing speech when a new question appears
-    VoiceMgr.speak(npcLine, 'en-US', { interrupt: false, voiceProfile: 'adult_male' });
+    VoiceMgr.speak(npcLine, 'en-US', { interrupt: false, voiceProfile: npcVoiceProfile });
 
     return () => {
       stopSpeechRecognition();
       clearPendingVoiceCallback();
     };
-  }, [lessonIdx, mission, rankIndex, star, mode, lesson, npcLine, buffs.maxHearts]);
+  }, [lessonIdx, mission, rankIndex, star, mode, isVocabQuiz, lesson, npcLine, npcVoiceProfile, buffs.maxHearts]);
 
   const hintsRemaining = Math.max(0, buffs.untilHintQuota - missionHintsUsed);
   const canUseUntilHint = !locked && (
@@ -333,15 +352,24 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
               setSelectedIndices([]);
               setTypedValue('');
               setSelectedSimIdx(-1);
+              setSelectedVocabOption(null);
               VoiceMgr.speak(npcLine, 'en-US', {
                 interrupt: false,
-                voiceProfile: 'adult_male',
+                voiceProfile: npcVoiceProfile,
               });
             },
           },
         );
       }
     }
+  };
+
+  const handleSelectVocabOption = (opt: string) => {
+    if (locked || feedbackSpeaking) return;
+    AudioMgr.playSFX('click');
+    setSelectedVocabOption(opt);
+    const expected = normalizeSentence(lesson.vocabCorrect ?? lesson.answer.join(' '));
+    handleAnswerResult(normalizeSentence(opt) === expected);
   };
 
   const handleCheckBlocks = () => {
@@ -481,7 +509,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
       onUseUntilHint();
     }
     setShowIndoHelp(true);
-    VoiceMgr.speak(lesson.indoHelp, 'id-ID', { interrupt: false, voiceProfile: 'robot' });
+    VoiceMgr.speak(indoHelpLine, 'id-ID', { interrupt: false, voiceProfile: 'robot' });
   };
 
   const blocksHint =
@@ -497,16 +525,32 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
     <div className="absolute right-0 bottom-0 left-0 z-40 mx-auto flex max-h-[68dvh] w-full max-w-2xl flex-col gap-2.5 overflow-y-auto rounded-t-3xl border-t-2 border-sky-400/80 bg-slate-950/96 px-4 pt-3 pb-4 shadow-[0_-12px_36px_rgba(0,0,0,0.75)] sm:bottom-4 sm:rounded-3xl sm:border sm:border-sky-400/50">
       {/* Header Row */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-bold">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
           <span className="font-[var(--font-mono)] text-sky-300 tabular-nums">
-            Lesson {lessonIdx + 1}/10
+            {mission.id ? `Mission #${mission.id}/100` : `Lesson ${lessonIdx + 1}/${mission.lessons.length}`}
           </span>
+          {categoryStyle && (
+            <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold ${categoryStyle.badgeClass}`}>
+              {categoryStyle.label}
+            </span>
+          )}
           <span aria-hidden="true" className="text-slate-600">
             ·
           </span>
           <span className="text-emerald-300">
-            {mode === 'blocks' ? 'Word Blocks' : mode === 'typing' ? 'Text Typing' : 'Mic Speech'}
+            {isVocabQuiz
+              ? 'Vocabulary Quiz'
+              : mode === 'blocks'
+                ? 'Word Blocks'
+                : mode === 'typing'
+                  ? 'Text Typing'
+                  : 'Mic Speech'}
           </span>
+          {mission.lessons.length > 1 && (
+            <span className="font-[var(--font-mono)] text-slate-400 tabular-nums">
+              ({lessonIdx + 1}/{mission.lessons.length})
+            </span>
+          )}
           {buffs.coinBonusPct > 0 && (
             <>
               <span aria-hidden="true" className="text-slate-600">
@@ -603,7 +647,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
             AudioMgr.playSFX('click');
             clearPendingVoiceCallback();
             setFeedbackSpeaking(false);
-            VoiceMgr.speak(npcLine, 'en-US', { interrupt: true, voiceProfile: 'adult_male' });
+            VoiceMgr.speak(npcLine, 'en-US', { interrupt: true, voiceProfile: npcVoiceProfile });
           }}
           className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-extrabold text-white shadow-[0_2px_0_#1e40af] transition-transform ${
             locked
@@ -621,8 +665,11 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
         <div className="flex items-center gap-2 rounded-xl border border-amber-400/50 bg-amber-500/12 px-3 py-1.5 text-xs font-bold text-amber-200">
           <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-400" />
           <span>
-            Until v4.0 Auto-Hint — Kata pertama:{' '}
-            <strong className="text-white">&ldquo;{lesson.answer[0]}&rdquo;</strong> ...
+            Until v4.0 Auto-Hint — {isVocabQuiz ? 'Awalan jawaban:' : 'Kata pertama:'}{' '}
+            <strong className="text-white">
+              &ldquo;{isVocabQuiz ? (lesson.vocabCorrect ?? lesson.answer[0]).slice(0, 3) : lesson.answer[0]}&rdquo;
+            </strong>{' '}
+            ...
           </span>
         </div>
       )}
@@ -649,8 +696,49 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
         </div>
       )}
 
+      {/* MODE 0: VOCABULARY QUIZ (4 MULTIPLE-CHOICE CARDS) */}
+      {isVocabQuiz && (
+        <div className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between text-xs font-bold text-slate-400">
+            <span>Choose the best English vocabulary answer:</span>
+            <span className="text-sky-400">Tap 1 of 4 choices</span>
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {shuffledVocabOptions.map((opt, idx) => {
+              const letter = ['A', 'B', 'C', 'D'][idx] ?? String(idx + 1);
+              const isSelected = selectedVocabOption === opt;
+              const isCorrectChoice =
+                normalizeSentence(opt) ===
+                normalizeSentence(lesson.vocabCorrect ?? lesson.answer.join(' '));
+              return (
+                <button
+                  key={`${opt}-${idx}`}
+                  type="button"
+                  disabled={locked || feedbackSpeaking}
+                  onClick={() => handleSelectVocabOption(opt)}
+                  className={`flex items-center gap-2.5 rounded-xl border-2 px-3.5 py-2.5 text-left text-sm font-extrabold transition-all ${
+                    isSelected && feedback?.ok && isCorrectChoice
+                      ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100'
+                      : isSelected && feedback && !feedback.ok
+                        ? 'border-rose-400 bg-rose-500/20 text-rose-100'
+                        : locked || feedbackSpeaking
+                          ? 'cursor-not-allowed border-slate-800 bg-slate-900/70 text-slate-400 opacity-70'
+                          : 'cursor-pointer border-slate-700 bg-slate-900 text-white hover:border-sky-400 hover:bg-slate-800 active:translate-y-0.5'
+                  }`}
+                >
+                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-sky-500/25 font-[var(--font-mono)] text-xs font-black text-sky-300">
+                    {letter}
+                  </span>
+                  <span className="leading-snug">{opt}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* MODE 1: WORD BLOCKS */}
-      {mode === 'blocks' && (
+      {!isVocabQuiz && mode === 'blocks' && (
         <div className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between text-xs font-bold text-slate-400">
             <span>Build {playerDisplayName}&apos;s English reply:</span>
@@ -742,7 +830,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
       )}
 
       {/* MODE 2: TYPING */}
-      {mode === 'typing' && (
+      {!isVocabQuiz && mode === 'typing' && (
         <form onSubmit={handleSubmitTyping} className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between text-xs font-bold text-slate-400">
             <span>Type {playerDisplayName}&apos;s English reply:</span>
@@ -794,7 +882,7 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
       )}
 
       {/* MODE 3: MICROPHONE SPEECH */}
-      {mode === 'speech' && (
+      {!isVocabQuiz && mode === 'speech' && (
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between text-xs font-bold text-slate-400">
             <span>Speak the 1 correct sentence aloud:</span>

@@ -1333,8 +1333,8 @@ export const ROAMING_NPC_PROFILES: Record<string, RoamingNpcProfile> = {
   },
   bot_rafi: {
     id: 'bot_rafi',
-    name: 'Bot Rafi',
-    roleLabel: 'Warga Kota · Pemandu Jalan',
+    name: 'Cyclist Rafi',
+    roleLabel: 'Pesepeda Taman · Pemandu Jalan',
     voiceProfile: 'adult_male',
     accentColor: '#10B981',
     conversations: [
@@ -1920,6 +1920,181 @@ export const ROAMING_NPC_PROFILES: Record<string, RoamingNpcProfile> = {
       },
     ],
   },
+  bot_fisherman: {
+    id: 'bot_fisherman',
+    name: 'Fisherman Budi',
+    roleLabel: 'Pemancing Dermaga · Spawn Valley',
+    voiceProfile: 'adult_male',
+    accentColor: '#0EA5E9',
+    conversations: [
+      {
+        topicEn: 'River Pier & Fishing',
+        topicId: 'Dermaga Sungai & Memancing',
+        npcPromptEn: 'Ahoy, Kenzo! The blue river is calm today. Do you enjoy watching the boats and fish from this wooden pier?',
+        npcPromptId: 'Ahoy, Kenzo! Sungai birunya tenang hari ini. Apakah kamu suka melihat perahu dan ikan dari dermaga kayu ini?',
+        options: [
+          {
+            id: 'fish_1a',
+            kenzoEn: 'Yes, Fisherman Budi! The river looks sparkling and peaceful!',
+            kenzoId: 'Ya, Pak Nelayan Budi! Sungainya tampak berkilau dan damai!',
+            npcReplyEn: 'Haha, great eyes! Cast a fishing line anytime or sail the wooden boat across to East Island!',
+            npcReplyId: 'Haha, mata yang jeli! Lempar kail kapan saja atau naik perahu kayu ke East Island!',
+          },
+          {
+            id: 'fish_1b',
+            kenzoEn: 'I want to learn English words about boats and water!',
+            kenzoId: 'Aku ingin belajar kosakata Bahasa Inggris tentang perahu dan air!',
+            npcReplyEn: 'Wonderful! Remember: pier, boat, paddle, river, and fishing rod!',
+            npcReplyId: 'Hebat! Ingat ya: pier (dermaga), boat (perahu), paddle (dayung), river (sungai), dan fishing rod (pancing)!',
+          },
+        ],
+      },
+    ],
+  },
+  bot_botanist_lina: {
+    id: 'bot_botanist_lina',
+    name: 'Botanist Lina',
+    roleLabel: 'Ahli Botani · Explorer Ridge',
+    voiceProfile: 'female',
+    accentColor: '#10B981',
+    conversations: [
+      {
+        topicEn: 'Highland Flowers & Herbs',
+        topicId: 'Bunga & Tanaman Dataran Tinggi',
+        npcPromptEn: 'Welcome to Explorer Ridge, Kenzo! Notice how bright and tall the wildflowers grow up here in the mountain breeze?',
+        npcPromptId: 'Selamat datang di Explorer Ridge, Kenzo! Lihat betapa cerah dan tingginya bunga liar tumbuh di angin pegunungan ini?',
+        options: [
+          {
+            id: 'lina_1a',
+            kenzoEn: 'Yes, Botanist Lina! Clean mountain rain helps every plant bloom!',
+            kenzoId: 'Ya, Botanist Lina! Hujan gunung yang bersih membantu semua tanaman mekar!',
+            npcReplyEn: 'Brilliant answer, Explorer! Healthy soil, sunlight, and fresh water keep this whole ridge alive!',
+            npcReplyId: 'Jawaban brilian, Explorer! Tanah subur, sinar matahari, dan air segar menjaga seluruh bukit ini tetap hidup!',
+          },
+        ],
+      },
+    ],
+  },
+  bot_river_tono: {
+    id: 'bot_river_tono',
+    name: 'River Guide Tono',
+    roleLabel: 'Pemandu Sungai · Explorer Ridge',
+    voiceProfile: 'adult_male',
+    accentColor: '#0284C7',
+    conversations: [
+      {
+        topicEn: 'Highland Stream & Wooden Bridge',
+        topicId: 'Sungai Pegunungan & Jembatan Kayu',
+        npcPromptEn: 'Hey Explorer Kenzo! Listen to the mountain stream flowing right beneath the Highland Wooden Bridge!',
+        npcPromptId: 'Hai Explorer Kenzo! Dengarkan gemericik aliran sungai pegunungan tepat di bawah Jembatan Kayu Dataran Tinggi!',
+        options: [
+          {
+            id: 'tono_1a',
+            kenzoEn: 'The stream sounds refreshing! Thanks for guiding explorers across!',
+            kenzoId: 'Aliran sungainya terdengar menyegarkan! Terima kasih sudah memandu para penjelajah!',
+            npcReplyEn: 'Anytime, Kenzo! Keep practicing English directions and you will master every trail!',
+            npcReplyId: 'Kapan saja, Kenzo! Terus latih arah Bahasa Inggris dan kamu akan menguasai setiap jalur!',
+          },
+        ],
+      },
+    ],
+  },
+  bot_engineer_ken: {
+    id: 'bot_engineer_ken',
+    name: 'Engineer Ken',
+    roleLabel: 'Insinyur Robotika · Adventurer Tech Plaza',
+    voiceProfile: 'adult_male',
+    accentColor: '#6366F1',
+    conversations: [
+      {
+        topicEn: 'Clean Energy & Smart Grids',
+        topicId: 'Energi Bersih & Jaringan Pintar',
+        npcPromptEn: 'Welcome to Adventurer Tech Plaza, Kenzo! Every glowing neon tower here runs on clean solar and wind energy.',
+        npcPromptId: 'Selamat datang di Adventurer Tech Plaza, Kenzo! Setiap menara neon bercahaya di sini ditenagai energi surya dan angin yang bersih.',
+        options: [
+          {
+            id: 'ken_1a',
+            kenzoEn: 'That is awesome, Engineer Ken! Clean technology protects our island!',
+            kenzoId: 'Keren sekali, Engineer Ken! Teknologi bersih melindungi pulau kita!',
+            npcReplyEn: 'Spoken like a true future inventor! Keep sharpening your English grammar and tech vocabulary!',
+            npcReplyId: 'Diucapkan layaknya penemu masa depan sejati! Terus asah tata bahasa dan kosakata teknologimu!',
+          },
+        ],
+      },
+    ],
+  },
+  bot_stylist_nia: {
+    id: 'bot_stylist_nia',
+    name: 'Stylist Nia',
+    roleLabel: 'Desainer Gaya 3D · Adventurer Tech Plaza',
+    voiceProfile: 'female',
+    accentColor: '#EC4899',
+    conversations: [
+      {
+        topicEn: 'Avatar Fashion & Creativity',
+        topicId: 'Gaya Avatar & Kreativitas',
+        npcPromptEn: 'Hi trendsetter Kenzo! Have you tried any cyber helmets, layered hairstyles, or glowing wings in the LexBux Shop?',
+        npcPromptId: 'Hai trendsetter Kenzo! Sudah mencoba helm cyber, rambut berlapis, atau sayap bercahaya di LexBux Shop?',
+        options: [
+          {
+            id: 'nia_1a',
+            kenzoEn: 'Yes, Stylist Nia! Mixing outfits and learning English is super fun!',
+            kenzoId: 'Sudah, Stylist Nia! Memadukan kostum sambil belajar Bahasa Inggris sangat seru!',
+            npcReplyEn: 'Love your confidence, Kenzo! Expressing yourself in English is the coolest style of all!',
+            npcReplyId: 'Suka sekali percaya dirimu, Kenzo! Mengekspresikan diri dalam Bahasa Inggris adalah gaya paling keren!',
+          },
+        ],
+      },
+    ],
+  },
+  bot_archivist_lyra: {
+    id: 'bot_archivist_lyra',
+    name: 'Archivist Lyra',
+    roleLabel: 'Penjaga Arsip Emas · PRO Golden Citadel',
+    voiceProfile: 'female',
+    accentColor: '#A855F7',
+    conversations: [
+      {
+        topicEn: 'Golden Citadel Chronicles',
+        topicId: 'Kronik Benteng Emas',
+        npcPromptEn: 'Greetings, Champion Kenzo! Every unique mission you complete is recorded forever in the Golden Citadel Archives.',
+        npcPromptId: 'Salam, Juara Kenzo! Setiap misi unik yang kamu selesaikan tercatat selamanya di Arsip Benteng Emas.',
+        options: [
+          {
+            id: 'lyra_1a',
+            kenzoEn: 'Thank you, Archivist Lyra! I am excited to reach one hundred unique missions!',
+            kenzoId: 'Terima kasih, Archivist Lyra! Aku bersemangat mencapai seratus misi unik!',
+            npcReplyEn: 'Your dedication inspires every learner across all four floating zones, Kenzo!',
+            npcReplyId: 'Dedikasimu menginspirasi setiap pelajar di keempat zona melayang, Kenzo!',
+          },
+        ],
+      },
+    ],
+  },
+  bot_herald_atlas: {
+    id: 'bot_herald_atlas',
+    name: 'Herald Atlas',
+    roleLabel: 'Pembawa Panji Juara · PRO Golden Citadel',
+    voiceProfile: 'adult_male',
+    accentColor: '#D97706',
+    conversations: [
+      {
+        topicEn: 'Honor Balcony & World View',
+        topicId: 'Balkon Kehormatan & Pemandangan Dunia',
+        npcPromptEn: 'Hail, PRO Champion Kenzo! From the Golden Honor Balcony you can look down across every tier you conquered!',
+        npcPromptId: 'Salam, Juara PRO Kenzo! Dari Balkon Kehormatan Emas kamu bisa memandang seluruh tingkat dunia yang telah kamu taklukkan!',
+        options: [
+          {
+            id: 'atlas_1a',
+            kenzoEn: 'The view is breathtaking, Herald Atlas! What an unforgettable English journey!',
+            kenzoId: 'Pemandangannya menakjubkan, Herald Atlas! Perjalanan Bahasa Inggris yang tak terlupakan!',
+            npcReplyEn: 'Carry that pride and kindness with you everywhere you speak English, Legend!',
+            npcReplyId: 'Bawalah kebanggaan dan kebaikan itu ke mana pun kamu berbicara Bahasa Inggris, Legenda!',
+          },
+        ],
+      },
+    ],
+  },
 };
 
 const REGIONAL_NPC_CONVERSATIONS: Record<
@@ -2294,12 +2469,19 @@ export function getRoamingNpcSession(
   const regionTag = REGION_CHAT_BADGES[currentRegion];
 
   const isZoneSpecialist =
+    npcId === 'bot_fisherman' ||
     npcId === 'bot_ranger_kai' ||
     npcId === 'bot_captain_zara' ||
+    npcId === 'bot_botanist_lina' ||
+    npcId === 'bot_river_tono' ||
     npcId === 'bot_tech_aria' ||
     npcId === 'bot_prof_pixel' ||
+    npcId === 'bot_engineer_ken' ||
+    npcId === 'bot_stylist_nia' ||
     npcId === 'bot_guard_aurelia' ||
     npcId === 'bot_sage_orion' ||
+    npcId === 'bot_archivist_lyra' ||
+    npcId === 'bot_herald_atlas' ||
     npcId === 'shopkeeper_luna';
 
   if (isZoneSpecialist && talkCountBefore < profile.conversations.length) {

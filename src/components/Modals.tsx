@@ -29,6 +29,7 @@ import {
   RoamingNpcProfile,
   WORLD_QUESTS,
 } from '../data/world';
+import { getNextActiveMission, MISSION_CATEGORY_META } from '../data/missions';
 import {
   CLOTHING_SUBTAB_LABELS,
   CelebrationData,
@@ -447,6 +448,7 @@ interface ShopModalProps {
   onClose: () => void;
   onBuyItem: (id: ShopItemId) => void;
   onToggleEquip: (id: ShopItemId) => void;
+  onTryOnItem?: (id: ShopItemId) => void;
 }
 
 const SHOP_TAB_ORDER: ShopTabId[] = ['all', 'face', 'body', 'hair', 'costume', 'accessory'];
@@ -492,6 +494,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   onClose,
   onBuyItem,
   onToggleEquip,
+  onTryOnItem,
 }) => {
   const [selectedTab, setSelectedTab] = useState<ShopTabId>('all');
   const [clothingSubTab, setClothingSubTab] = useState<ClothingSubTabId>('all');
@@ -584,6 +587,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         [slot]: item.id,
       }));
     }
+    onTryOnItem?.(item.id);
 
     // Auto-orient 3D camera toward back for wings/backpacks/capes or front for faces/hats/eyewear
     if (BACK_FOCUS_ITEMS.has(item.id)) {
@@ -1807,6 +1811,45 @@ export const WorldQuestsModal: React.FC<WorldQuestsModalProps> = ({ open, state,
             completedMainMissions={state.completedMainMissions}
             star={state.star}
           />
+
+          {(() => {
+            const nextMission = getNextActiveMission(state.completedMissionIds ?? []);
+            if (!nextMission) {
+              return (
+                <div className="rounded-xl border border-amber-400/50 bg-amber-500/12 p-3.5">
+                  <div className="text-[11px] font-extrabold text-amber-300">
+                    100/100 UNIQUE MISSIONS COMPLETE
+                  </div>
+                  <p className="mt-1 text-xs text-amber-100">
+                    All 100 unique missions across NOOB, EXPLORER, ADVENTURER, and PRO are mastered!
+                  </p>
+                </div>
+              );
+            }
+            const catStyle = MISSION_CATEGORY_META[nextMission.category];
+            return (
+              <div className="rounded-xl border border-sky-400/50 bg-sky-950/35 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-[var(--font-mono)] text-xs font-black text-sky-300">
+                      ACTIVE MISSION #{nextMission.id}/100
+                    </span>
+                    <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold ${catStyle.badgeClass}`}>
+                      {catStyle.label}
+                    </span>
+                  </div>
+                  <span className="font-[var(--font-mono)] text-xs font-extrabold text-amber-300">
+                    +{nextMission.rewardCoins} 🪙
+                  </span>
+                </div>
+                <h3 className="mt-1 text-sm font-extrabold text-white">{nextMission.title}</h3>
+                <p className="mt-0.5 text-xs text-sky-100">{nextMission.instruction}</p>
+                <div className="mt-1 text-[11px] font-bold text-slate-300">
+                  Target: <span className="text-amber-200">{nextMission.npcName}</span>
+                </div>
+              </div>
+            );
+          })()}
 
           {WORLD_QUESTS.map((q) => {
             const done = state.completedWorldQuests.includes(q.id);

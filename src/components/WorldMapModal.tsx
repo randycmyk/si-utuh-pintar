@@ -271,7 +271,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                             </span>
                           </div>
 
-                          <div className="space-y-2">
+                          <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
                             {missions.map((mission) => (
                               <div
                                 key={mission.id}

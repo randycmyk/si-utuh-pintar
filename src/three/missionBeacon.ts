@@ -6,9 +6,11 @@ import {
   WORLD_ITEM_SPAWNS,
   WORLD_QUESTS,
 } from '../data/world';
+import { getNextActiveMission } from '../data/missions';
 import {
   AnimalEntity,
   InteractTarget,
+  MainMissionDef,
   NPCEntity,
   PersistedGameState,
   ZoneId,
@@ -56,6 +58,30 @@ function getBuildingDoorTarget(
   };
 }
 
+function getLocalPlotDoorTarget(
+  localPlayerDisplayName: string,
+  localAssignedPlotIndex: number,
+  labelOverride?: string,
+): ActiveMissionTarget {
+  const plot =
+    RESIDENTIAL_HOUSE_PLOTS[
+      Math.max(0, Math.min(RESIDENTIAL_HOUSE_PLOTS.length - 1, localAssignedPlotIndex))
+    ] ?? RESIDENTIAL_HOUSE_PLOTS[0];
+  const doorWorld = getPlotDoorWorldPos(plot);
+  const doorGame = worldToGame(doorWorld.doorWx, doorWorld.doorWz, 'outside');
+  return {
+    ownerId: `plot_house_${plot.id}`,
+    label: labelOverride ?? `${localPlayerDisplayName}'s House (Plot #${plot.plotNumber})`,
+    zone: 'outside',
+    x: doorGame.x,
+    y: doorGame.y,
+    headHeight: 3.1,
+    ringRadius: 1.5,
+    actionType: 'enter_building',
+    matchKey: 'house',
+  };
+}
+
 function getExitDoorTarget(zone: Exclude<ZoneId, 'outside'>): ActiveMissionTarget {
   const room = INTERIOR_ROOMS[zone];
   return {
@@ -71,10 +97,10 @@ function getExitDoorTarget(zone: Exclude<ZoneId, 'outside'>): ActiveMissionTarge
   };
 }
 
-function getOfficerBobTarget(missionNPC: NPCEntity): ActiveMissionTarget {
+function getOfficerBobTarget(missionNPC: NPCEntity, labelOverride?: string): ActiveMissionTarget {
   return {
     ownerId: 'npc_officer_bob',
-    label: missionNPC.name,
+    label: labelOverride ?? missionNPC.name,
     zone: 'outside',
     x: missionNPC.x,
     y: missionNPC.y,
@@ -122,16 +148,216 @@ function getPickupTarget(
   };
 }
 
+function resolveMainMissionTarget(
+  mission: MainMissionDef,
+  state: PersistedGameState,
+  missionNPC: NPCEntity,
+  animals: AnimalEntity[],
+  roamingBots: NPCEntity[],
+  localAssignedPlotIndex: number,
+): ActiveMissionTarget | null {
+  const localPlayer = getLocalPlayer(state);
+  const currentZone = localPlayer.currentZone;
+
+  // A. Vocabulary Quiz / Grammar Word Blocks / Dialogue Roleplay -> target specific NPC
+  if (
+    mission.actionKind === 'vocab_quiz' ||
+    mission.actionKind === 'word_blocks' ||
+    mission.actionKind === 'dialogue_roleplay'
+  ) {
+    // Companion Until hovers directly beside player — no far-away beacon needed
+    if (mission.npcId === 'until_companion') {
+      return null;
+    }
+    if (currentZone !== 'outside') {
+      return getExitDoorTarget(currentZone);
+    }
+    if (mission.npcId === 'officer_bob') {
+      return getOfficerBobTarget(missionNPC, `#${mission.id} ${missionNPC.name}`);
+    }
+    const bot = roamingBots.find((b) => b.id === mission.npcId);
+    if (bot) {
+      const botKey = bot.id ?? mission.npcId;
+      return {
+        ownerId: `npc_${botKey}`,
+        label: `#${mission.id} ${mission.npcName}`,
+        zone: 'outside',
+        x: bot.x,
+        y: bot.y,
+        headHeight: 2.72,
+        ringRadius: 1.15,
+        actionType: 'roaming_npc',
+        matchKey: botKey,
+      };
+    }
+    return null;
+  }
+
+  // B. 3D World Activity Missions
+  if (mission.actionKind === 'world_activity' && mission.activityConfig) {
+    const act = mission.activityConfig;
+
+    if (
+      act.activityType === 'fish_at_pier' ||
+      act.activityType === 'water_plants' ||
+      act.activityType === 'visit_landmark' ||
+      act.activityType === 'sit_bench'
+    ) {
+      if (currentZone !== 'outside') {
+        return getExitDoorTarget(currentZone);
+      }
+      let gx = act.spotX;
+      let gy = act.spotY;
+      if ((gx === undefined || gy === undefined) && act.spotWx !== undefined && act.spotWz !== undefined) {
+        const gp = worldToGame(act.spotWx, act.spotWz, 'outside');
+        gx = gp.x;
+        gy = gp.y;
+      }
+      if (gx !== undefined && gy !== undefined) {
+        return {
+          ownerId: `world_activity_${mission.id}`,
+          label: `#${mission.id} ${(act.landmarkName ?? act.actionLabel)}`,
+          zone: 'outside',
+          x: gx,
+          y: gy,
+          headHeight: 2.45,
+          ringRadius: 1.5,
+          actionType: 'world_activity_spot',
+          matchKey: String(mission.id),
+        };
+      }
+      return null;
+    }
+
+    if (act.activityType === 'ride_vehicle') {
+      if (currentZone !== 'outside') {
+        return getExitDoorTarget(currentZone);
+      }
+      const vid = act.vehicleId ?? 'bicycle';
+      const pos = state.vehiclePositions[vid];
+      if (!pos) return null;
+      return {
+        ownerId: `vehicle_${vid}`,
+        label: `#${mission.id} ${(act.landmarkName ?? act.actionLabel)}`,
+        zone: 'outside',
+        x: pos.x,
+        y: pos.y,
+        headHeight: 2.05,
+        ringRadius: 1.3,
+        actionType: 'ride_vehicle',
+        matchKey: vid,
+      };
+    }
+
+    if (act.activityType === 'interact_animal') {
+      if (currentZone !== 'outside') {
+        return getExitDoorTarget(currentZone);
+      }
+      const animal = animals.find((a) => a.id === act.animalId);
+      if (!animal) return null;
+      return {
+        ownerId: `animal_${animal.id}`,
+        label: `#${mission.id} ${(act.landmarkName ?? act.actionLabel)}`,
+        zone: 'outside',
+        x: animal.x,
+        y: animal.y,
+        headHeight: 2.35,
+        ringRadius: 1.25,
+        actionType: 'animal',
+        matchKey: animal.id,
+      };
+    }
+
+    if (act.activityType === 'inspect_furniture') {
+      const targetBuilding = act.buildingZone ?? 'school';
+      if (currentZone === targetBuilding) {
+        const room = INTERIOR_ROOMS[targetBuilding];
+        const furn = room.furniture[0];
+        if (!furn) return null;
+        return {
+          ownerId: `furn_${furn.id}`,
+          label: `#${mission.id} ${furn.nameEn}`,
+          zone: targetBuilding,
+          x: furn.x + furn.w * 0.5,
+          y: furn.y + furn.h * 0.5,
+          headHeight: 2.05,
+          ringRadius: 1.15,
+          actionType: 'furniture',
+          matchKey: furn.id,
+        };
+      }
+      if (currentZone === 'outside') {
+        if (targetBuilding === 'house') {
+          return getLocalPlotDoorTarget(
+            localPlayer.displayName,
+            localAssignedPlotIndex,
+            `#${mission.id} ${(act.landmarkName ?? act.actionLabel)}`,
+          );
+        }
+        return getBuildingDoorTarget(targetBuilding, `#${mission.id} ${(act.landmarkName ?? act.actionLabel)}`);
+      }
+      return getExitDoorTarget(currentZone);
+    }
+  }
+
+  // C. Social Action Missions
+  if (mission.actionKind === 'social_action' && mission.socialConfig) {
+    const soc = mission.socialConfig;
+    if (soc.socialType === 'visit_house') {
+      if (currentZone === 'outside') {
+        return getLocalPlotDoorTarget(
+          localPlayer.displayName,
+          localAssignedPlotIndex,
+          `#${mission.id} Visit House`,
+        );
+      }
+      if (currentZone !== 'house') {
+        return getExitDoorTarget(currentZone);
+      }
+      return null;
+    }
+
+    if ((soc.socialType === 'emote_wave' || soc.socialType === 'emote_cheer') && currentZone === 'outside') {
+      if (mission.npcId !== 'until_companion') {
+        if (mission.npcId === 'officer_bob') {
+          return getOfficerBobTarget(missionNPC, `#${mission.id} ${soc.actionLabel}`);
+        }
+        const bot = roamingBots.find((b) => b.id === mission.npcId);
+        if (bot) {
+          const botKey = bot.id ?? mission.npcId;
+          return {
+            ownerId: `npc_${botKey}`,
+            label: `#${mission.id} ${soc.actionLabel}`,
+            zone: 'outside',
+            x: bot.x,
+            y: bot.y,
+            headHeight: 2.72,
+            ringRadius: 1.15,
+            actionType: 'roaming_npc',
+            matchKey: botKey,
+          };
+        }
+      }
+    }
+
+    // try_shop_item, send_chat, pet_until are triggered directly via UI or Until — no misleading Bob beacon!
+    return null;
+  }
+
+  return null;
+}
+
 /**
- * Global Active Mission Target Resolver (works across all 4 Rank Regions, Mission 1..100, and all World Quests):
- * Automatically follows the local player's current objective — whether it's an NPC (Officer Bob / Ms. Clara / Luna),
- * a mission item pickup, a building entrance/exit door, a rideable vehicle, or an animal.
+ * Global Active Mission Target Resolver (works across all 4 Rank Regions, Unique Missions 1..100, and World Quests):
+ * Automatically follows the local player's current objective — whether it's a zone specialist NPC,
+ * a 3D World Activity spot (pier, garden, landmark, bench), a rideable vehicle, an animal, or a building.
  */
 export function resolveActiveMissionTarget(
   state: PersistedGameState,
   missionNPC: NPCEntity,
   animals: AnimalEntity[],
   localAssignedPlotIndex = 0,
+  roamingBots: NPCEntity[] = [],
 ): ActiveMissionTarget | null {
   const localPlayer = getLocalPlayer(state);
   const heldItem = localPlayer.heldItem;
@@ -219,36 +445,23 @@ export function resolveActiveMissionTarget(
     };
   }
 
-  // 2. If local player is currently inside a building that contains an active World Quest item pickup, point directly to it!
-  if (currentZone === 'house' && !done('wrench_to_bob') && heldItem !== 'wrench') {
-    const t = getPickupTarget(state, 'wrench', 'house', 'Wrench');
-    if (t) return t;
-  }
-  if (currentZone === 'school' && !done('book_to_market') && heldItem !== 'blue_book') {
-    const t = getPickupTarget(state, 'blue_book', 'school', 'Blue Book');
-    if (t) return t;
-  }
-  if (
-    currentZone === 'market' &&
-    (!done('apple_to_teacher') || !done('feed_horse_apple')) &&
-    heldItem !== 'apple'
-  ) {
-    const t = getPickupTarget(state, 'apple', 'market', 'Apple');
-    if (t) return t;
+  // 2. Active Unique Main Mission (1..100 — NO modulo, routed to its exact NPC / Landmark / Activity!)
+  const activeMainMission = getNextActiveMission(state.completedMissionIds ?? []);
+  if (activeMainMission) {
+    return resolveMainMissionTarget(
+      activeMainMission,
+      state,
+      missionNPC,
+      animals,
+      roamingBots,
+      localAssignedPlotIndex,
+    );
   }
 
-  // 3. Main English Curriculum Mission (Officer Bob — active across ALL 4 Rank Regions from Mission 1 to 100!)
-  if (state.dailyCount < 10) {
-    if (currentZone !== 'outside') {
-      return getExitDoorTarget(currentZone);
-    }
-    return getOfficerBobTarget(missionNPC);
-  }
-
-  // 4. After Daily 10/10 Main Missions are complete, seamlessly guide local player through remaining World Quests!
+  // 3. After Daily 10/10 Main Missions (or all 100 complete), guide local player through remaining World Quests
   const nextQuest = WORLD_QUESTS.find((q) => !done(q.id));
   if (!nextQuest) {
-    return currentZone === 'outside' ? getOfficerBobTarget(missionNPC) : null;
+    return null;
   }
 
   if (nextQuest.id === 'wrench_to_bob') {
@@ -256,23 +469,7 @@ export function resolveActiveMissionTarget(
       return getPickupTarget(state, 'wrench', 'house', 'Wrench');
     }
     if (currentZone === 'outside') {
-      const plot =
-        RESIDENTIAL_HOUSE_PLOTS[
-          Math.max(0, Math.min(RESIDENTIAL_HOUSE_PLOTS.length - 1, localAssignedPlotIndex))
-        ] ?? RESIDENTIAL_HOUSE_PLOTS[0];
-      const doorWorld = getPlotDoorWorldPos(plot);
-      const doorGame = worldToGame(doorWorld.doorWx, doorWorld.doorWz, 'outside');
-      return {
-        ownerId: `plot_house_${plot.id}`,
-        label: `${localPlayer.displayName}'s House (Plot #${plot.plotNumber})`,
-        zone: 'outside',
-        x: doorGame.x,
-        y: doorGame.y,
-        headHeight: 3.1,
-        ringRadius: 1.5,
-        actionType: 'enter_building',
-        matchKey: 'house',
-      };
+      return getLocalPlotDoorTarget(localPlayer.displayName, localAssignedPlotIndex);
     }
     return getExitDoorTarget(currentZone);
   }
@@ -346,15 +543,15 @@ export function isTargetMissionAction(
   const heldItem = localPlayer.heldItem;
   const currentZone = localPlayer.currentZone;
 
-  // Officer Bob is always a main mission NPC whenever daily missions are open OR delivering wrench
-  if (target.type === 'mission_npc') {
-    return (
-      state.dailyCount < 10 ||
-      (heldItem === 'wrench' && !state.completedWorldQuests.includes('wrench_to_bob'))
-    );
+  // Delivering active quest items to Officer Bob, interior NPCs, or Horse
+  if (
+    target.type === 'mission_npc' &&
+    heldItem === 'wrench' &&
+    !state.completedWorldQuests.includes('wrench_to_bob')
+  ) {
+    return true;
   }
 
-  // Delivering active quest items to interior NPCs or Horse
   if (
     target.type === 'interior_npc' &&
     ((target.npcId === 'teacher' &&
@@ -380,12 +577,18 @@ export function isTargetMissionAction(
   if (!activeMission || activeMission.zone !== currentZone) return false;
   if (target.type !== activeMission.actionType) return false;
 
+  if (target.type === 'mission_npc') return activeMission.matchKey === 'officer_bob';
+  if (target.type === 'roaming_npc') return target.npcId === activeMission.matchKey;
+  if (target.type === 'world_activity_spot') {
+    return String(target.missionId) === activeMission.matchKey;
+  }
   if (target.type === 'enter_building') return target.zone === activeMission.matchKey;
   if (target.type === 'exit_building') return activeMission.matchKey === 'exit';
   if (target.type === 'pickup_item') return target.itemId === activeMission.matchKey;
   if (target.type === 'ride_vehicle') return target.vehicleId === activeMission.matchKey;
   if (target.type === 'animal') return target.animalId === activeMission.matchKey;
   if (target.type === 'interior_npc') return target.npcId === activeMission.matchKey;
+  if (target.type === 'furniture') return true;
 
   return false;
 }
