@@ -22,7 +22,13 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { getNextRankProgress, getRegionById } from '../data/regions';
+import {
+  DAILY_MAIN_MISSION_LIMIT,
+  getNextRankProgress,
+  getRegionById,
+  getTimeUntilDailyReset,
+  isDailyMainMissionLimitReached,
+} from '../data/regions';
 import { getNextActiveMission, MISSION_CATEGORY_META } from '../data/missions';
 import { CARRY_ITEMS, INTERIOR_ROOMS, VEHICLES, WORLD_QUESTS } from '../data/world';
 import { useFullscreen } from '../hooks/useFullscreen';
@@ -91,10 +97,14 @@ export const TopHud: React.FC<TopHudProps> = ({
   const activeMissionCatStyle = activeMainMission
     ? MISSION_CATEGORY_META[activeMainMission.category]
     : null;
+  const dailyLimitReached = isDailyMainMissionLimitReached(state.dailyCount, state.dailyDate);
+  const dailyResetInfo = dailyLimitReached ? getTimeUntilDailyReset() : null;
 
-  const trackerDesc = activeMainMission
-    ? activeMainMission.instruction
-    : 'All 100 Unique Missions Complete! Explore buildings, vehicles & socialize!';
+  const trackerDesc = !activeMainMission
+    ? 'All 100 Unique Missions Complete! Explore buildings, vehicles & socialize!'
+    : dailyLimitReached
+      ? `Kuota harian ${DAILY_MAIN_MISSION_LIMIT}/${DAILY_MAIN_MISSION_LIMIT} Misi Utama selesai! Misi #${activeMainMission.id} terbuka besok (reset dalam ${dailyResetInfo?.labelId}). Kamu tetap bebas kerjakan World Quest & eksplorasi!`
+      : activeMainMission.instruction;
 
   // Signature representing meaningful mission/quest changes (main missions + world quests + rank)
   const missionSignature = [
@@ -234,9 +244,23 @@ export const TopHud: React.FC<TopHudProps> = ({
             <span aria-hidden="true" className="text-slate-600">
               ·
             </span>
-            <span className="inline-flex items-center gap-1 font-[var(--font-mono)] whitespace-nowrap text-emerald-300 tabular-nums">
+            <span
+              title={
+                dailyLimitReached
+                  ? `Daily Main Mission Quota Complete · Resets in ${dailyResetInfo?.labelEn}`
+                  : `Daily Main Mission Quota (${Math.min(state.dailyCount, DAILY_MAIN_MISSION_LIMIT)}/${DAILY_MAIN_MISSION_LIMIT})`
+              }
+              className={`inline-flex items-center gap-1 font-[var(--font-mono)] whitespace-nowrap tabular-nums ${
+                dailyLimitReached ? 'text-amber-300' : 'text-emerald-300'
+              }`}
+            >
               <Target className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-              {state.dailyCount}/10
+              {Math.min(state.dailyCount, DAILY_MAIN_MISSION_LIMIT)}/{DAILY_MAIN_MISSION_LIMIT}
+              {dailyLimitReached && dailyResetInfo && (
+                <span className="text-[9.5px] font-bold text-amber-200">
+                  ({dailyResetInfo.labelEn})
+                </span>
+              )}
             </span>
             <span aria-hidden="true" className="text-slate-600">
               ·
@@ -419,15 +443,22 @@ export const TopHud: React.FC<TopHudProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-extrabold tracking-wider text-amber-400 uppercase">
                     <span>
-                      {activeMainMission
-                        ? `Mission #${activeMainMission.id}/100`
-                        : `Mastered · ${activeRegion.name}`}
+                      {!activeMainMission
+                        ? `Mastered · ${activeRegion.name}`
+                        : dailyLimitReached
+                          ? `Daily 10/10 Done · Next #${activeMainMission.id}`
+                          : `Mission #${activeMainMission.id}/100`}
                     </span>
-                    {activeMissionCatStyle && (
+                    {activeMissionCatStyle && !dailyLimitReached && (
                       <span
                         className={`rounded border px-1.5 py-0.5 text-[9.5px] font-extrabold normal-case ${activeMissionCatStyle.badgeClass}`}
                       >
                         {activeMissionCatStyle.label}
+                      </span>
+                    )}
+                    {activeMainMission && !dailyLimitReached && activeMainMission.lessons.length > 1 && (
+                      <span className="rounded border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 font-[var(--font-mono)] text-[9.5px] font-extrabold text-amber-200 normal-case tabular-nums">
+                        {activeMainMission.lessons.length} Steps
                       </span>
                     )}
                   </div>
@@ -439,7 +470,9 @@ export const TopHud: React.FC<TopHudProps> = ({
 
                 {activeMainMission && (
                   <div className="mt-1 text-xs font-extrabold text-white">
-                    {activeMainMission.title}
+                    {dailyLimitReached
+                      ? `Unlocks Tomorrow: ${activeMainMission.title}`
+                      : activeMainMission.title}
                   </div>
                 )}
 
@@ -447,7 +480,7 @@ export const TopHud: React.FC<TopHudProps> = ({
                   {trackerDesc}
                 </p>
 
-                {activeMainMission && (
+                {activeMainMission && !dailyLimitReached && (
                   <p className="mt-1 text-[10.5px] font-bold text-sky-300">
                     Target: {activeMainMission.npcName} · Reward +{activeMainMission.rewardCoins} 🪙
                   </p>

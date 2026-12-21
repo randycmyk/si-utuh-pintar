@@ -17,7 +17,13 @@ import {
   X,
 } from 'lucide-react';
 import { drawKenzo, drawUntil } from '../canvas/renderers';
-import { getNextRankProgress } from '../data/regions';
+import { getNextActiveMission } from '../data/missions';
+import {
+  DAILY_MAIN_MISSION_LIMIT,
+  getNextRankProgress,
+  getTimeUntilDailyReset,
+  isDailyMainMissionLimitReached,
+} from '../data/regions';
 import {
   getActiveRoomDisplayLabel,
   normalizePrivateRoomCode,
@@ -319,7 +325,12 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   const rankProgress = getNextRankProgress(state.completedMainMissions);
   const untilInfo = UNTIL_META[Math.min(state.rankIndex, UNTIL_META.length - 1)];
   const inputMode = getInputModeLabel(getInputMode(state.rankIndex, state.star));
-  const dailyPct = Math.min(100, (state.dailyCount / 10) * 100);
+  const dailyLimitReached = isDailyMainMissionLimitReached(state.dailyCount, state.dailyDate);
+  const dailyResetInfo = dailyLimitReached ? getTimeUntilDailyReset() : null;
+  const clampedDailyCount = Math.min(state.dailyCount, DAILY_MAIN_MISSION_LIMIT);
+  const dailyPct = Math.min(100, (clampedDailyCount / DAILY_MAIN_MISSION_LIMIT) * 100);
+  const activeMission = getNextActiveMission(state.completedMissionIds ?? []);
+  const activeMissionStepCount = Math.max(1, activeMission?.lessons.length ?? 1);
   const isMultiplayer = state.multiplayer.mode === 'multiplayer';
   const activeRoomLabel = getActiveRoomDisplayLabel(state.multiplayer);
   const hasPrivateRoomCode = normalizePrivateRoomCode(state.multiplayer.privateRoomCode).length > 0;
@@ -785,13 +796,17 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
             )}
           </div>
 
-          {/* Compact Daily Target & Day Streak Card */}
+          {/* Compact Daily Quota & Day Streak Card */}
           <div className="rounded-2xl border border-slate-700/75 bg-slate-900/90 px-3.5 py-2.5 shadow-xl sm:px-4 sm:py-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-baseline gap-2">
-                <h2 className="text-xs font-bold text-white sm:text-sm">Daily Target</h2>
-                <span className="font-[var(--font-mono)] text-xs font-bold text-emerald-300 tabular-nums">
-                  {state.dailyCount}/10
+                <h2 className="text-xs font-bold text-white sm:text-sm">Daily Quota</h2>
+                <span
+                  className={`font-[var(--font-mono)] text-xs font-bold tabular-nums ${
+                    dailyLimitReached ? 'text-amber-300' : 'text-emerald-300'
+                  }`}
+                >
+                  {clampedDailyCount}/{DAILY_MAIN_MISSION_LIMIT}
                 </span>
               </div>
               <div className="flex items-center gap-1 text-xs font-bold text-amber-300 sm:text-sm">
@@ -805,7 +820,11 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
             <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-[width] duration-300"
+                className={`h-full rounded-full transition-[width] duration-300 ${
+                  dailyLimitReached
+                    ? 'bg-gradient-to-r from-amber-400 to-orange-400'
+                    : 'bg-gradient-to-r from-emerald-500 to-teal-300'
+                }`}
                 style={{ width: `${dailyPct}%` }}
               />
             </div>
@@ -814,7 +833,15 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
               <span>
                 Mode: <strong className="text-slate-100">{inputMode}</strong>
               </span>
-              <span className="font-medium text-emerald-300/90">10/10 Missions = +100 LexBux</span>
+              {dailyLimitReached && dailyResetInfo ? (
+                <span className="font-semibold text-amber-300">
+                  Quota Done · Next in {dailyResetInfo.labelEn}
+                </span>
+              ) : (
+                <span className="font-medium text-emerald-300/90">
+                  Max 10/Day · 10/10 = +100 LexBux
+                </span>
+              )}
             </div>
           </div>
 
@@ -842,10 +869,13 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>{isMultiplayer ? activeRoomLabel : 'Solo'}</span>
-                  {(state.missionInProgress || state.activeLessonIdx > 0) && (
+                  {(state.missionInProgress || state.activeLessonIdx > 0) && activeMissionStepCount > 1 && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span>Lesson {state.activeLessonIdx + 1}/10</span>
+                      <span>
+                        Step {Math.min(state.activeLessonIdx + 1, activeMissionStepCount)}/
+                        {activeMissionStepCount}
+                      </span>
                     </>
                   )}
                 </span>

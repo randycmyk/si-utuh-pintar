@@ -35,6 +35,52 @@ export interface WorldRegionDef {
 export const MAX_MAIN_MISSIONS = 100;
 export const MISSIONS_PER_RANK = 25;
 export const MISSIONS_PER_STAR = 5;
+export const DAILY_MAIN_MISSION_LIMIT = 10;
+
+export function getLocalCalendarDateStr(now = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function isDailyMainMissionLimitReached(
+  dailyCount: number,
+  dailyDate?: string,
+  now = new Date(),
+): boolean {
+  if (dailyDate && dailyDate !== getLocalCalendarDateStr(now)) {
+    return false;
+  }
+  return dailyCount >= DAILY_MAIN_MISSION_LIMIT;
+}
+
+export function getTimeUntilDailyReset(now = new Date()): {
+  hours: number;
+  minutes: number;
+  labelEn: string;
+  labelId: string;
+} {
+  const nextMidnight = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + 1,
+    0,
+    0,
+    0,
+    0,
+  );
+  const diffMs = Math.max(60_000, nextMidnight.getTime() - now.getTime());
+  const totalMinutes = Math.ceil(diffMs / 60_000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return {
+    hours,
+    minutes,
+    labelEn: `${hours}h ${minutes}m`,
+    labelId: `${hours} jam ${minutes} menit`,
+  };
+}
 
 export const WORLD_REGIONS: WorldRegionDef[] = [
   {
@@ -189,6 +235,7 @@ export interface RankTierInfo {
   regionId: WorldRegionId;
   nextRankName: (typeof RANKS)[number] | null;
   nextRankAt: number;
+  challengeDepthLabel: string;
   accentTextClass: string;
   badgeClass: string;
 }
@@ -204,6 +251,7 @@ export const RANK_TIERS: RankTierInfo[] = [
     regionId: 'spawn_island',
     nextRankName: 'EXPLORER',
     nextRankAt: 25,
+    challengeDepthLabel: '1 step/mission · Word Blocks',
     accentTextClass: 'text-emerald-300',
     badgeClass: 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200',
   },
@@ -217,6 +265,7 @@ export const RANK_TIERS: RankTierInfo[] = [
     regionId: 'emerald_river',
     nextRankName: 'ADVENTURER',
     nextRankAt: 50,
+    challengeDepthLabel: '2–3 steps/mission · Typing & Mic',
     accentTextClass: 'text-teal-300',
     badgeClass: 'border-teal-400/50 bg-teal-500/15 text-teal-200',
   },
@@ -230,6 +279,7 @@ export const RANK_TIERS: RankTierInfo[] = [
     regionId: 'metro_town',
     nextRankName: 'PRO',
     nextRankAt: 75,
+    challengeDepthLabel: '2–4 steps/mission · No-Spoiler Typing & Mic',
     accentTextClass: 'text-sky-300',
     badgeClass: 'border-sky-400/50 bg-sky-500/15 text-sky-200',
   },
@@ -243,6 +293,7 @@ export const RANK_TIERS: RankTierInfo[] = [
     regionId: 'sky_citadel',
     nextRankName: null,
     nextRankAt: MAX_MAIN_MISSIONS,
+    challengeDepthLabel: '3–5 steps/mission · Full Mastery',
     accentTextClass: 'text-amber-300',
     badgeClass: 'border-amber-400/60 bg-amber-500/18 text-amber-200',
   },

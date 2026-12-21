@@ -85,11 +85,17 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
   const indoHelpLine = formatPlayerText(lesson.indoHelp, playerDisplayName);
   const mode: InputMode = getInputMode(rankIndex, star);
   const isVocabQuiz =
-    mission.actionKind === 'vocab_quiz' &&
     Array.isArray(lesson.vocabOptions) &&
     lesson.vocabOptions.length > 0;
   const npcVoiceProfile = mission.npcVoice ?? 'adult_male';
   const categoryStyle = mission.category ? MISSION_CATEGORY_META[mission.category] : null;
+  const sanitizedTypingPrompt = (lesson.typingCue || '')
+    .replace(/"[^"]*"/g, '')
+    .replace(/:\s*$/, '')
+    .trim();
+  const maskedTypingPattern = lesson.answer
+    .map((word) => (word.length <= 1 ? word : `${word[0]}${'_'.repeat(Math.min(word.length - 1, 5))}`))
+    .join(' ');
 
   const [hearts, setHearts] = useState(buffs.maxHearts);
   const [locked, setLocked] = useState(false);
@@ -547,8 +553,24 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
                   : 'Mic Speech'}
           </span>
           {mission.lessons.length > 1 && (
-            <span className="font-[var(--font-mono)] text-slate-400 tabular-nums">
-              ({lessonIdx + 1}/{mission.lessons.length})
+            <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 font-[var(--font-mono)] text-[10px] font-extrabold text-amber-200 tabular-nums">
+              <span>
+                Step {lessonIdx + 1}/{mission.lessons.length}
+              </span>
+              <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                {mission.lessons.map((_, stepIdx) => (
+                  <span
+                    key={stepIdx}
+                    className={`inline-block h-1.5 w-1.5 rounded-full ${
+                      stepIdx < lessonIdx
+                        ? 'bg-emerald-400'
+                        : stepIdx === lessonIdx
+                          ? 'bg-amber-300'
+                          : 'bg-slate-600'
+                    }`}
+                  />
+                ))}
+              </span>
             </span>
           )}
           {buffs.coinBonusPct > 0 && (
@@ -834,10 +856,24 @@ export const DialogPanel: React.FC<DialogPanelProps> = ({
         <form onSubmit={handleSubmitTyping} className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between text-xs font-bold text-slate-400">
             <span>Type {playerDisplayName}&apos;s English reply:</span>
-            <span className="text-emerald-400">Case &amp; punctuation tolerant</span>
+            <span className="font-[var(--font-mono)] text-emerald-400 tabular-nums">
+              {lesson.answer.length} {lesson.answer.length === 1 ? 'word' : 'words'} · Case tolerant
+            </span>
           </div>
-          <div className="rounded-xl border border-sky-400/35 bg-sky-500/10 px-3 py-2 text-xs font-bold text-sky-200">
-            Hint: {lesson.typingCue}
+          <div className="flex flex-col gap-1 rounded-xl border border-sky-400/35 bg-sky-500/10 px-3 py-2 text-xs font-bold text-sky-200">
+            <span>
+              Prompt: {sanitizedTypingPrompt || 'Write your complete English answer in your own words.'}
+            </span>
+            {(rankIndex <= 1 || showIndoHelp) && (
+              <span className="font-[var(--font-mono)] text-[11px] tracking-wider text-amber-200/95">
+                Pattern: {maskedTypingPattern}
+              </span>
+            )}
+            {rankIndex >= 2 && !showIndoHelp && (
+              <span className="text-[11px] font-semibold text-slate-300">
+                No-spoiler Rank {rankIndex === 2 ? 'ADVENTURER' : 'PRO'} mode — tap Until Hint if you need a clue.
+              </span>
+            )}
           </div>
           <input
             ref={typingInputRef}

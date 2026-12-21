@@ -1,6 +1,11 @@
 import React from 'react';
 import { Award, CheckCircle2, Lock } from 'lucide-react';
-import { getNextRankProgress, MAX_MAIN_MISSIONS, RANK_TIERS } from '../data/regions';
+import {
+  DAILY_MAIN_MISSION_LIMIT,
+  getNextRankProgress,
+  MAX_MAIN_MISSIONS,
+  RANK_TIERS,
+} from '../data/regions';
 
 interface RankSummaryCardProps {
   completedMainMissions: number;
@@ -49,12 +54,14 @@ export const RankSummaryCard: React.FC<RankSummaryCardProps> = ({
         <div className="grid grid-cols-[minmax(88px,auto)_minmax(108px,auto)_1fr] items-center gap-2 border-b border-slate-800 bg-slate-950/80 px-2.5 py-1.5 text-[10px] font-extrabold tracking-wider text-slate-400 uppercase">
           <span>Rank</span>
           <span>Missions</span>
-          <span className="text-right">Zone</span>
+          <span className="text-right">Zone &amp; Depth</span>
         </div>
         <div className="divide-y divide-slate-800/80">
           {RANK_TIERS.map((tier) => {
             const isCurrent = tier.rankIndex === rankProgress.rankIndex;
-            const isCleared = completedMainMissions > tier.maxMissions || (tier.rankIndex === 3 && completedMainMissions >= MAX_MAIN_MISSIONS);
+            const isCleared =
+              completedMainMissions > tier.maxMissions ||
+              (tier.rankIndex === 3 && completedMainMissions >= MAX_MAIN_MISSIONS);
             const isLocked = completedMainMissions < tier.minMissions;
 
             return (
@@ -89,18 +96,27 @@ export const RankSummaryCard: React.FC<RankSummaryCardProps> = ({
                   {tier.rangeLabel}
                 </span>
 
-                <span
-                  className={`truncate text-right text-[10.5px] font-semibold ${
-                    isCurrent ? 'text-sky-200' : isCleared ? 'text-slate-300' : 'text-slate-400'
-                  }`}
-                >
-                  {tier.zoneName}
-                </span>
+                <div className="min-w-0 text-right">
+                  <div
+                    className={`truncate text-[10.5px] font-semibold ${
+                      isCurrent ? 'text-sky-200' : isCleared ? 'text-slate-300' : 'text-slate-400'
+                    }`}
+                  >
+                    {tier.zoneName}
+                  </div>
+                  <div className="truncate text-[9.5px] font-medium text-slate-400">
+                    {tier.challengeDepthLabel}
+                  </div>
+                </div>
               </div>
             );
           })}
         </div>
       </div>
+
+      <p className="mt-2 text-[10.5px] font-semibold text-slate-400">
+        Daily Pacing: Max <strong className="text-emerald-300">{DAILY_MAIN_MISSION_LIMIT} Main Missions/day</strong> (25 missions/Rank ≈ 3 days per Rank). World Quests &amp; exploration remain unlimited!
+      </p>
     </div>
   );
 };

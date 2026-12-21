@@ -7,6 +7,7 @@ import {
   WORLD_QUESTS,
 } from '../data/world';
 import { getNextActiveMission } from '../data/missions';
+import { isDailyMainMissionLimitReached } from '../data/regions';
 import {
   AnimalEntity,
   InteractTarget,
@@ -446,16 +447,20 @@ export function resolveActiveMissionTarget(
   }
 
   // 2. Active Unique Main Mission (1..100 — NO modulo, routed to its exact NPC / Landmark / Activity!)
-  const activeMainMission = getNextActiveMission(state.completedMissionIds ?? []);
-  if (activeMainMission) {
-    return resolveMainMissionTarget(
-      activeMainMission,
-      state,
-      missionNPC,
-      animals,
-      roamingBots,
-      localAssignedPlotIndex,
-    );
+  // Once today's 10/10 Main Mission daily quota is complete, pause Main Mission routing until midnight reset
+  // so players can enjoy World Quests, exploration, and social hangouts without speedrunning an entire Rank in one day.
+  if (!isDailyMainMissionLimitReached(state.dailyCount, state.dailyDate)) {
+    const activeMainMission = getNextActiveMission(state.completedMissionIds ?? []);
+    if (activeMainMission) {
+      return resolveMainMissionTarget(
+        activeMainMission,
+        state,
+        missionNPC,
+        animals,
+        roamingBots,
+        localAssignedPlotIndex,
+      );
+    }
   }
 
   // 3. After Daily 10/10 Main Missions (or all 100 complete), guide local player through remaining World Quests

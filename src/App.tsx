@@ -31,7 +31,10 @@ import {
 import { getNextActiveMission, toMissionSet } from './data/missions';
 import {
   computeRankFromMainMissions,
+  DAILY_MAIN_MISSION_LIMIT,
   getRegionById,
+  getTimeUntilDailyReset,
+  isDailyMainMissionLimitReached,
   MAX_MAIN_MISSIONS,
 } from './data/regions';
 import { sanitizeStarterFields } from './data/starterAvatar';
@@ -133,6 +136,7 @@ export default function App() {
   // Active Mission Dialog (driven by 100% unique uncompleted mission — zero modulo recycling)
   const [dialogOpen, setDialogOpen] = useState(false);
   const completeMainMissionRef = useRef<((missionOverride?: MainMissionDef) => void) | null>(null);
+  const triggerActionMissionRef = useRef<((mission: MainMissionDef) => void) | null>(null);
 
   // Toast, Auto-saved indicator & Direct-Tap Until Speech Bubble
   const [toast, setToast] = useState<string | null>(null);
@@ -326,14 +330,17 @@ export default function App() {
         expiresAt: Date.now() + CHAT_BUBBLE_DURATION_MS,
       });
 
-      // Live completion check for Social "send_chat" unique missions
-      const activeMain = getNextActiveMission(gameStateRef.current.completedMissionIds ?? []);
-      if (
-        activeMain &&
-        activeMain.actionKind === 'social_action' &&
-        activeMain.socialConfig?.socialType === 'send_chat'
-      ) {
-        completeMainMissionRef.current?.(activeMain);
+      // Live completion / Field Check trigger for Social "send_chat" unique missions
+      const currSt = gameStateRef.current;
+      if (!isDailyMainMissionLimitReached(currSt.dailyCount, currSt.dailyDate)) {
+        const activeMain = getNextActiveMission(currSt.completedMissionIds ?? []);
+        if (
+          activeMain &&
+          activeMain.actionKind === 'social_action' &&
+          activeMain.socialConfig?.socialType === 'send_chat'
+        ) {
+          triggerActionMissionRef.current?.(activeMain);
+        }
       }
     },
     [sendPlayerChat],
@@ -494,6 +501,34 @@ export default function App() {
       return reconciled;
     });
   }, [screen]);
+
+  // Automatic local midnight rollover so tomorrow's 10 Main Missions unlock immediately without reload
+  useEffect(() => {
+    const checkDailyRollover = () => {
+      const today = getTodayStr();
+      if (gameStateRef.current.dailyDate === today) return;
+      setGameState((prev) => {
+        if (prev.dailyDate === today) return prev;
+        return {
+          ...prev,
+          dailyDate: today,
+          dailyCount: 0,
+          dailyBonusClaimed: false,
+          inspectedVocabIdsToday: [],
+          lastPlayedDate: today,
+        };
+      });
+      showToast('Hari baru dimulai! Kuota 10 Misi Utama hari ini sudah terbuka kembali!', 4200);
+    };
+    const timer = window.setInterval(checkDailyRollover, 30_000);
+    window.addEventListener('focus', checkDailyRollover);
+    document.addEventListener('visibilitychange', checkDailyRollover);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', checkDailyRollover);
+      document.removeEventListener('visibilitychange', checkDailyRollover);
+    };
+  }, [showToast]);
 
   // Mobile Back button history trap + beforeunload / backgrounding auto-save protection
   useEffect(() => {
@@ -886,8 +921,11 @@ export default function App() {
           { interrupt: true, voiceProfile: 'robot' },
         );
         if (validatedState.missionInProgress || validatedState.activeLessonIdx > 0) {
+          const resumingMission = getNextActiveMission(validatedState.completedMissionIds ?? []);
+          const totalSteps = Math.max(1, resumingMission?.lessons.length ?? 1);
+          const currentStep = Math.min(validatedState.activeLessonIdx + 1, totalSteps);
           showToast(
-            `Session resumed! Continue your active mission from Lesson ${validatedState.activeLessonIdx + 1}/10 with Officer Bob.`,
+            `Session resumed! Continue Mission #${resumingMission?.id ?? 1} from Step ${currentStep}/${totalSteps}.`,
             3400,
           );
         } else {
@@ -1037,14 +1075,16 @@ export default function App() {
         });
 
         if (isHouse) {
-          const activeMain = getNextActiveMission(curr.completedMissionIds ?? []);
-          if (
-            activeMain &&
-            activeMain.actionKind === 'social_action' &&
-            activeMain.socialConfig?.socialType === 'visit_house'
-          ) {
-            completeMainMissionRef.current?.(activeMain);
-            return;
+          if (!isDailyMainMissionLimitReached(curr.dailyCount, curr.dailyDate)) {
+            const activeMain = getNextActiveMission(curr.completedMissionIds ?? []);
+            if (
+              activeMain &&
+              activeMain.actionKind === 'social_action' &&
+              activeMain.socialConfig?.socialType === 'visit_house'
+            ) {
+              triggerActionMissionRef.current?.(activeMain);
+              return;
+            }
           }
           const lvl = ownerHouseProfile.houseLevel;
           if (isOwnHouse) {
@@ -1079,10 +1119,18 @@ export default function App() {
       }
 
       if (target.type === 'world_activity_spot') {
+        if (isDailyMainMissionLimitReached(curr.dailyCount, curr.dailyDate)) {
+          const reset = getTimeUntilDailyReset();
+          showToast(
+            `Kuota ${DAILY_MAIN_MISSION_LIMIT}/${DAILY_MAIN_MISSION_LIMIT} Misi Utama hari ini selesai! Misi berikutnya terbuka besok (reset dalam ${reset.labelId}).`,
+            4600,
+          );
+          return;
+        }
         const activeMain = getNextActiveMission(curr.completedMissionIds ?? []);
         if (activeMain && activeMain.id === target.missionId) {
           worldRef.current?.spawnBurst('player', '#FACC15', 24);
-          completeMainMissionRef.current?.(activeMain);
+          triggerActionMissionRef.current?.(activeMain);
         }
         return;
       }
@@ -1142,16 +1190,19 @@ export default function App() {
           badge: firstInspectToday ? `${badgeLabel} · +5 LexBux` : badgeLabel,
           voiceProfile: 'robot',
         });
-        const activeMainForFurn = getNextActiveMission(curr.completedMissionIds ?? []);
-        if (
-          activeMainForFurn &&
-          activeMainForFurn.actionKind === 'world_activity' &&
-          activeMainForFurn.activityConfig?.activityType === 'inspect_furniture' &&
-          (!activeMainForFurn.activityConfig.buildingZone ||
-            activeMainForFurn.activityConfig.buildingZone === lp.currentZone)
-        ) {
-          completeMainMissionRef.current?.(activeMainForFurn);
-          return;
+        if (!isDailyMainMissionLimitReached(curr.dailyCount, curr.dailyDate)) {
+          const activeMainForFurn = getNextActiveMission(curr.completedMissionIds ?? []);
+          if (
+            activeMainForFurn &&
+            activeMainForFurn.actionKind === 'world_activity' &&
+            activeMainForFurn.activityConfig?.activityType === 'inspect_furniture' &&
+            (!activeMainForFurn.activityConfig.buildingZone ||
+              activeMainForFurn.activityConfig.buildingZone === lp.currentZone)
+          ) {
+            setLearningCard(null);
+            triggerActionMissionRef.current?.(activeMainForFurn);
+            return;
+          }
         }
         VoiceMgr.speak(`${furn.nameEn}. ${sentEn}`, 'en-US', {
           interrupt: true,
@@ -1208,16 +1259,18 @@ export default function App() {
           }),
         );
         showToast(`Naik ${vMeta.nameEn} (+${vMeta.speedBonusPct}% Kecepatan)!`, 2800);
-        const activeMainForVehicle = getNextActiveMission(curr.completedMissionIds ?? []);
-        if (
-          activeMainForVehicle &&
-          activeMainForVehicle.actionKind === 'world_activity' &&
-          activeMainForVehicle.activityConfig?.activityType === 'ride_vehicle' &&
-          (!activeMainForVehicle.activityConfig.vehicleId ||
-            activeMainForVehicle.activityConfig.vehicleId === target.vehicleId)
-        ) {
-          completeMainMissionRef.current?.(activeMainForVehicle);
-          return;
+        if (!isDailyMainMissionLimitReached(curr.dailyCount, curr.dailyDate)) {
+          const activeMainForVehicle = getNextActiveMission(curr.completedMissionIds ?? []);
+          if (
+            activeMainForVehicle &&
+            activeMainForVehicle.actionKind === 'world_activity' &&
+            activeMainForVehicle.activityConfig?.activityType === 'ride_vehicle' &&
+            (!activeMainForVehicle.activityConfig.vehicleId ||
+              activeMainForVehicle.activityConfig.vehicleId === target.vehicleId)
+          ) {
+            triggerActionMissionRef.current?.(activeMainForVehicle);
+            return;
+          }
         }
         VoiceMgr.speak(vMeta.sentenceEn, 'en-US', { interrupt: true, voiceProfile: 'robot' });
         return;
@@ -1233,16 +1286,18 @@ export default function App() {
           completeWorldQuest('feed_horse_apple', true);
           return;
         }
-        const activeMainForAnimal = getNextActiveMission(curr.completedMissionIds ?? []);
-        if (
-          activeMainForAnimal &&
-          activeMainForAnimal.actionKind === 'world_activity' &&
-          activeMainForAnimal.activityConfig?.activityType === 'interact_animal' &&
-          (!activeMainForAnimal.activityConfig.animalId ||
-            activeMainForAnimal.activityConfig.animalId === target.animalId)
-        ) {
-          completeMainMissionRef.current?.(activeMainForAnimal);
-          return;
+        if (!isDailyMainMissionLimitReached(curr.dailyCount, curr.dailyDate)) {
+          const activeMainForAnimal = getNextActiveMission(curr.completedMissionIds ?? []);
+          if (
+            activeMainForAnimal &&
+            activeMainForAnimal.actionKind === 'world_activity' &&
+            activeMainForAnimal.activityConfig?.activityType === 'interact_animal' &&
+            (!activeMainForAnimal.activityConfig.animalId ||
+              activeMainForAnimal.activityConfig.animalId === target.animalId)
+          ) {
+            triggerActionMissionRef.current?.(activeMainForAnimal);
+            return;
+          }
         }
         setLearningCard({
           category: 'Animal',
@@ -1357,13 +1412,23 @@ export default function App() {
             activeMain.actionKind === 'word_blocks' ||
             activeMain.actionKind === 'dialogue_roleplay')
         ) {
-          setGameState((prev) => ({
-            ...prev,
-            activeLessonIdx: 0,
-            missionInProgress: true,
-          }));
-          setDialogOpen(true);
-          return;
+          if (isDailyMainMissionLimitReached(curr.dailyCount, curr.dailyDate)) {
+            const reset = getTimeUntilDailyReset();
+            showToast(
+              `Kuota harian ${DAILY_MAIN_MISSION_LIMIT}/${DAILY_MAIN_MISSION_LIMIT} Misi Utama selesai! Misi #${activeMain.id} terbuka lagi besok (${reset.labelId}).`,
+              4600,
+            );
+          } else {
+            setGameState((prev) => ({
+              ...prev,
+              activeLessonIdx: prev.missionInProgress
+                ? Math.min(prev.activeLessonIdx, Math.max(0, activeMain.lessons.length - 1))
+                : 0,
+              missionInProgress: true,
+            }));
+            setDialogOpen(true);
+            return;
+          }
         }
 
         const prevCount = curr.npcTalkCounts[target.npcId] ?? 0;
@@ -1401,6 +1466,19 @@ export default function App() {
           return;
         }
         const activeMain = getNextActiveMission(curr.completedMissionIds ?? []);
+        if (activeMain && isDailyMainMissionLimitReached(curr.dailyCount, curr.dailyDate)) {
+          const reset = getTimeUntilDailyReset();
+          showToast(
+            `Officer Bob: Kuota ${DAILY_MAIN_MISSION_LIMIT}/${DAILY_MAIN_MISSION_LIMIT} Misi Utama hari ini sudah tuntas! Misi #${activeMain.id} terbuka besok (${reset.labelId}).`,
+            4800,
+          );
+          VoiceMgr.speak(
+            `Awesome discipline today, ${playerName}! You finished all ten daily main missions. Rest up and return tomorrow for mission number ${activeMain.id}!`,
+            'en-US',
+            { interrupt: true, voiceProfile: 'adult_male' },
+          );
+          return;
+        }
         if (
           activeMain &&
           activeMain.npcId === 'officer_bob' &&
@@ -1410,7 +1488,9 @@ export default function App() {
         ) {
           setGameState((prev) => ({
             ...prev,
-            activeLessonIdx: 0,
+            activeLessonIdx: prev.missionInProgress
+              ? Math.min(prev.activeLessonIdx, Math.max(0, activeMain.lessons.length - 1))
+              : 0,
             missionInProgress: true,
           }));
           setDialogOpen(true);
@@ -1474,6 +1554,16 @@ export default function App() {
       setDialogOpen(false);
 
       const curr = gameStateRef.current;
+      // Daily Main Mission Quota guard (max 10 Main Missions per calendar day for balanced multi-day pacing)
+      if (isDailyMainMissionLimitReached(curr.dailyCount, curr.dailyDate)) {
+        const reset = getTimeUntilDailyReset();
+        showToast(
+          `Kuota ${DAILY_MAIN_MISSION_LIMIT}/${DAILY_MAIN_MISSION_LIMIT} Misi Utama hari ini sudah penuh! Kembali besok (reset dalam ${reset.labelId}).`,
+          4600,
+        );
+        return;
+      }
+
       const existingIds = curr.completedMissionIds ?? [];
       const mission = missionOverride ?? getNextActiveMission(existingIds);
       // Anti-duplicate guard: never credit the same unique mission twice!
@@ -1593,16 +1683,17 @@ export default function App() {
           { voiceProfile: 'robot' },
         );
       } else if (dailyJustFinished) {
+        const reset = getTimeUntilDailyReset();
         setCelebration({
           emoji: '🎉',
           title: rankedUp
             ? `UNTIL EVOLVED: ${nextUntilMeta.title.toUpperCase()}!`
-            : `MISSION #${mission.id} & DAILY TARGET COMPLETE!`,
-          desc: `Finished "${mission.title}" [${mission.category}]! Daily Target 10/10 reached · Progress: ${nextCompletedMain}/${MAX_MAIN_MISSIONS} (${nextRankName} ★${nextProgress.star}).`,
+            : `DAILY QUOTA 10/10 COMPLETE!`,
+          desc: `Finished "${mission.title}" [${mission.category}]! Today's ${DAILY_MAIN_MISSION_LIMIT}/${DAILY_MAIN_MISSION_LIMIT} Main Missions are complete · Next Main Mission unlocks in ${reset.labelEn}. You can still explore, do World Quests & chat with NPCs!`,
           reward: rewardSummary,
         });
         VoiceMgr.speak(
-          `Awesome job, ${playerName}! Your daily target of ten missions is complete!`,
+          `Awesome job, ${playerName}! You completed all ten daily main missions for today! Come back tomorrow to keep climbing your rank!`,
           'en-US',
           { voiceProfile: 'robot' },
         );
@@ -1640,36 +1731,76 @@ export default function App() {
   );
   completeMainMissionRef.current = completeMainMission;
 
+  // Advanced Ranks (EXPLORER, ADVENTURER, PRO) attach a 2–3 step English Field Check after 3D World Activity / Social actions.
+  const triggerActionMissionStep = useCallback(
+    (mission: MainMissionDef) => {
+      const curr = gameStateRef.current;
+      if (isDailyMainMissionLimitReached(curr.dailyCount, curr.dailyDate)) {
+        const reset = getTimeUntilDailyReset();
+        showToast(
+          `Kuota ${DAILY_MAIN_MISSION_LIMIT}/${DAILY_MAIN_MISSION_LIMIT} Misi Utama hari ini sudah selesai! Misi #${mission.id} terbuka besok (${reset.labelId}).`,
+          4400,
+        );
+        return;
+      }
+      if (mission.lessons && mission.lessons.length > 0) {
+        setShopOpen(false);
+        setGameState((prev) => ({
+          ...prev,
+          activeLessonIdx: prev.missionInProgress
+            ? Math.min(prev.activeLessonIdx, Math.max(0, mission.lessons.length - 1))
+            : 0,
+          missionInProgress: true,
+        }));
+        setDialogOpen(true);
+        showToast(
+          `Aksi 3D selesai! Jawab ${mission.lessons.length} tahap English Field Check untuk menuntaskan Misi #${mission.id}!`,
+          3800,
+        );
+      } else {
+        completeMainMissionRef.current?.(mission);
+      }
+    },
+    [showToast],
+  );
+  triggerActionMissionRef.current = triggerActionMissionStep;
+
   const handlePlayerEmote = useCallback((emote: 'wave' | 'cheer') => {
-    const activeMain = getNextActiveMission(gameStateRef.current.completedMissionIds ?? []);
+    const curr = gameStateRef.current;
+    if (isDailyMainMissionLimitReached(curr.dailyCount, curr.dailyDate)) return;
+    const activeMain = getNextActiveMission(curr.completedMissionIds ?? []);
     if (!activeMain || activeMain.actionKind !== 'social_action' || !activeMain.socialConfig) return;
     if (
       (emote === 'wave' && activeMain.socialConfig.socialType === 'emote_wave') ||
       (emote === 'cheer' && activeMain.socialConfig.socialType === 'emote_cheer')
     ) {
-      completeMainMissionRef.current?.(activeMain);
+      triggerActionMissionRef.current?.(activeMain);
     }
   }, []);
 
   const handlePlayerSit = useCallback((_seatLabel: string | null) => {
-    const activeMain = getNextActiveMission(gameStateRef.current.completedMissionIds ?? []);
+    const curr = gameStateRef.current;
+    if (isDailyMainMissionLimitReached(curr.dailyCount, curr.dailyDate)) return;
+    const activeMain = getNextActiveMission(curr.completedMissionIds ?? []);
     if (
       activeMain &&
       activeMain.actionKind === 'world_activity' &&
       activeMain.activityConfig?.activityType === 'sit_bench'
     ) {
-      completeMainMissionRef.current?.(activeMain);
+      triggerActionMissionRef.current?.(activeMain);
     }
   }, []);
 
   const handleTryShopItem = useCallback((_id: ShopItemId) => {
-    const activeMain = getNextActiveMission(gameStateRef.current.completedMissionIds ?? []);
+    const curr = gameStateRef.current;
+    if (isDailyMainMissionLimitReached(curr.dailyCount, curr.dailyDate)) return;
+    const activeMain = getNextActiveMission(curr.completedMissionIds ?? []);
     if (
       activeMain &&
       activeMain.actionKind === 'social_action' &&
       activeMain.socialConfig?.socialType === 'try_shop_item'
     ) {
-      completeMainMissionRef.current?.(activeMain);
+      triggerActionMissionRef.current?.(activeMain);
     }
   }, []);
 
@@ -1798,13 +1929,17 @@ export default function App() {
     const curr = gameStateRef.current;
     const lp = getLocalPlayer(curr);
     const activeMain = getNextActiveMission(curr.completedMissionIds ?? []);
-    if (activeMain && activeMain.npcId === 'until_companion') {
+    if (
+      activeMain &&
+      activeMain.npcId === 'until_companion' &&
+      !isDailyMainMissionLimitReached(curr.dailyCount, curr.dailyDate)
+    ) {
       if (
         activeMain.actionKind === 'social_action' &&
         activeMain.socialConfig?.socialType === 'pet_until'
       ) {
         worldRef.current?.spawnBurst('until', '#38BDF8', 22);
-        completeMainMissionRef.current?.(activeMain);
+        triggerActionMissionRef.current?.(activeMain);
         return;
       }
       if (
@@ -1814,7 +1949,9 @@ export default function App() {
       ) {
         setGameState((prev) => ({
           ...prev,
-          activeLessonIdx: 0,
+          activeLessonIdx: prev.missionInProgress
+            ? Math.min(prev.activeLessonIdx, Math.max(0, activeMain.lessons.length - 1))
+            : 0,
           missionInProgress: true,
         }));
         setDialogOpen(true);

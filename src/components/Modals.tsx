@@ -1139,6 +1139,8 @@ export const ExitSummaryModal: React.FC<ExitSummaryModalProps> = ({
 
   const remaining = Math.max(0, 10 - state.dailyCount);
   const playerDisplayName = getLocalPlayer(state).displayName;
+  const activeMission = getNextActiveMission(state.completedMissionIds ?? []);
+  const activeStepCount = Math.max(1, activeMission?.lessons.length ?? 1);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
@@ -1185,21 +1187,25 @@ export const ExitSummaryModal: React.FC<ExitSummaryModalProps> = ({
           <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2.5">
             <span className="font-semibold text-slate-300">Daily Missions</span>
             <span className="font-[var(--font-mono)] font-bold text-white tabular-nums">
-              {state.dailyCount}/10 Today
+              {Math.min(state.dailyCount, 10)}/10 Today
             </span>
           </div>
           <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2.5">
-            <span className="font-semibold text-slate-300">Daily Target Left</span>
+            <span className="font-semibold text-slate-300">Daily Quota Left</span>
             <span className="font-bold text-sky-300">
-              {remaining === 0 ? 'Complete!' : `${remaining} More Missions`}
+              {remaining === 0 ? 'Done! Resets Tomorrow' : `${remaining} More Missions`}
             </span>
           </div>
         </div>
 
         {unfinishedLessonNumber !== null && (
           <div className="mb-4 rounded-xl border border-sky-400/40 bg-sky-500/12 px-3.5 py-2 text-left text-xs leading-relaxed text-sky-200">
-            <strong>Note:</strong> You are on <strong>Lesson {unfinishedLessonNumber}/10</strong>{' '}
-            of your active mission. Your progress &amp; LexBux are <strong>safely saved</strong>.
+            <strong>Note:</strong> You are on{' '}
+            <strong>
+              Step {Math.min(unfinishedLessonNumber, activeStepCount)}/{activeStepCount}
+            </strong>{' '}
+            of Mission #{activeMission?.id ?? 1}. Your progress &amp; LexBux are{' '}
+            <strong>safely saved</strong>.
           </div>
         )}
 

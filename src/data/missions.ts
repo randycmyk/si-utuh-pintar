@@ -179,6 +179,30 @@ export function validateUniqueMissions(): MissionValidationReport {
       errors.push(`Mission #${m.id} (${m.actionKind}) is missing lessons`);
     }
 
+    const isActionMission =
+      m.actionKind === 'world_activity' || m.actionKind === 'social_action';
+    const minExpectedSteps =
+      m.rankIndex === 3
+        ? isActionMission
+          ? 3
+          : 5
+        : m.rankIndex === 2
+          ? isActionMission
+            ? 2
+            : 4
+          : m.rankIndex === 1
+            ? isActionMission
+              ? 2
+              : 3
+            : isActionMission
+              ? 0
+              : 1;
+    if ((m.lessons?.length ?? 0) < minExpectedSteps) {
+      errors.push(
+        `Mission #${m.id} (Rank ${m.rankIndex} ${m.actionKind}) has ${m.lessons?.length ?? 0} steps (expected >= ${minExpectedSteps})`,
+      );
+    }
+
     if (m.lessons) {
       for (const lesson of m.lessons) {
         const normNpc = lesson.npc.trim().toLowerCase();
