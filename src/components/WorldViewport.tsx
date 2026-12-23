@@ -119,6 +119,7 @@ import {
 } from '../data/houseProfiles';
 import type { InteriorRoomDef } from '../data/world';
 import { getNextActiveMission } from '../data/missions';
+import { isDailyMainMissionLimitReached } from '../data/regions';
 import { getCompactRoomLabel } from '../lib/supabaseClient';
 import { PlayerChatHud, type PlayerChatHudProps } from './PlayerChatHud';
 import {
@@ -2079,34 +2080,47 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             }
           } else {
             const activeMainMissionForSpot = getNextActiveMission(st.completedMissionIds ?? []);
-            const activeTargetPreview = resolveActiveMissionTarget(
-              st,
-              missionNPC,
-              animals,
-              localPlotOutRef.current.current,
-              roamingBots,
-            );
+            const dailyQuotaReached = isDailyMainMissionLimitReached(st.dailyCount, st.dailyDate);
 
-            // Check live 3D World Activity spot first when player reaches the glowing Golden Beacon!
+            // Check live 3D World Activity spot directly from the active Main Mission
+            // (never suppressed by held World Quest items or vehicles, with a generous radius around the landmark/campfire!)
             if (
+              !dailyQuotaReached &&
               activeMainMissionForSpot?.actionKind === 'world_activity' &&
               activeMainMissionForSpot.activityConfig &&
-              activeTargetPreview?.actionType === 'world_activity_spot' &&
-              activeTargetPreview.zone === 'outside' &&
-              Math.hypot(player.x - activeTargetPreview.x, player.y - activeTargetPreview.y) < 58
+              (activeMainMissionForSpot.activityConfig.activityType === 'fish_at_pier' ||
+                activeMainMissionForSpot.activityConfig.activityType === 'water_plants' ||
+                activeMainMissionForSpot.activityConfig.activityType === 'visit_landmark' ||
+                activeMainMissionForSpot.activityConfig.activityType === 'sit_bench')
             ) {
-              nearest = {
-                type: 'world_activity_spot',
-                missionId: activeMainMissionForSpot.id,
-                activityType: activeMainMissionForSpot.activityConfig.activityType,
-                actionLabel: activeMainMissionForSpot.activityConfig.actionLabel,
-                label:
-                  activeMainMissionForSpot.activityConfig.landmarkName ??
-                  activeMainMissionForSpot.activityConfig.actionLabel,
-                x: activeTargetPreview.x,
-                y: activeTargetPreview.y,
-                isMissionAction: true,
-              };
+              const actCfg = activeMainMissionForSpot.activityConfig;
+              let spotGx = actCfg.spotX;
+              let spotGy = actCfg.spotY;
+              if (
+                (spotGx === undefined || spotGy === undefined) &&
+                actCfg.spotWx !== undefined &&
+                actCfg.spotWz !== undefined
+              ) {
+                const gp = worldToGame(actCfg.spotWx, actCfg.spotWz, 'outside');
+                spotGx = gp.x;
+                spotGy = gp.y;
+              }
+              if (
+                spotGx !== undefined &&
+                spotGy !== undefined &&
+                Math.hypot(player.x - spotGx, player.y - spotGy) < 92
+              ) {
+                nearest = {
+                  type: 'world_activity_spot',
+                  missionId: activeMainMissionForSpot.id,
+                  activityType: actCfg.activityType,
+                  actionLabel: actCfg.actionLabel,
+                  label: actCfg.landmarkName ?? actCfg.actionLabel,
+                  x: spotGx,
+                  y: spotGy,
+                  isMissionAction: true,
+                };
+              }
             }
 
             if (!nearest && Math.hypot(player.x - missionNPC.x, player.y - missionNPC.y) < 52) {
@@ -2272,7 +2286,7 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
             localPlotOutRef.current.current,
             roamingBots,
           );
-          if (nearest) {
+          if (nearest && nearest.type !== 'world_activity_spot') {
             nearest.isMissionAction = isTargetMissionAction(nearest, activeTargetForProximity, st);
           }
 
@@ -4106,51 +4120,66 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               ) : null
             }
             sitButton={
-              !state.ridingVehicle ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const act = playerActionRef.current;
-                    const nextSit = !act.isSitting;
-                    setEmoteMenuOpen(false);
-                    if (nextSit) {
-                      act.emoteType = null;
-                      act.emoteTimer = 0;
-                      setActiveEmoteUi(null);
-                      const p = playerRef.current;
-                      const zone = stateRef.current.currentZone;
-                      const wp = gameToWorld(p.x, p.y, zone);
-                      const snap = findNearbySeatSpot(zone, wp.x, wp.z, p.x, p.y);
-                      if (snap) {
-                        p.x = snap.gx;
-                        p.y = snap.gy;
-                        p.yaw = snap.yaw;
-                        act.sitSeatOffsetY = snap.seatHeightOffset;
+              !state.ridingVehicle ? (() => {
+                const activeMainForSit = getNextActiveMission(state.completedMissionIds ?? []);
+                const isSitMissionHighlight =
+                  !isDailyMainMissionLimitReached(state.dailyCount, state.dailyDate) &&
+                  activeMainForSit?.actionKind === 'world_activity' &&
+                  activeMainForSit.activityConfig?.activityType === 'sit_bench';
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const act = playerActionRef.current;
+                      const nextSit = !act.isSitting;
+                      setEmoteMenuOpen(false);
+                      if (nextSit) {
+                        act.emoteType = null;
+                        act.emoteTimer = 0;
+                        setActiveEmoteUi(null);
+                        const p = playerRef.current;
+                        const zone = stateRef.current.currentZone;
+                        const wp = gameToWorld(p.x, p.y, zone);
+                        const snap = findNearbySeatSpot(zone, wp.x, wp.z, p.x, p.y);
+                        if (snap) {
+                          p.x = snap.gx;
+                          p.y = snap.gy;
+                          p.yaw = snap.yaw;
+                          act.sitSeatOffsetY = snap.seatHeightOffset;
+                        } else {
+                          act.sitSeatOffsetY = 0;
+                        }
+                        act.isSitting = true;
+                        setIsSittingUi(true);
+                        onPlayerSit?.(snap?.label ?? null);
                       } else {
+                        act.isSitting = false;
                         act.sitSeatOffsetY = 0;
+                        setIsSittingUi(false);
                       }
-                      act.isSitting = true;
-                      setIsSittingUi(true);
-                      onPlayerSit?.(snap?.label ?? null);
-                    } else {
-                      act.isSitting = false;
-                      act.sitSeatOffsetY = 0;
-                      setIsSittingUi(false);
+                      AudioMgr.playSFX('click');
+                    }}
+                    aria-label="Sit"
+                    title={
+                      isSitMissionHighlight
+                        ? 'Mission Action: Sit to start the Field Check!'
+                        : 'Sit on nearby bench/pier or relax in place'
                     }
-                    AudioMgr.playSFX('click');
-                  }}
-                  aria-label="Sit"
-                  title="Sit on nearby bench/pier or relax in place"
-                  className={`flex h-12 w-[58px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 px-1.5 text-[10px] leading-none font-black shadow-lg transition-transform active:scale-95 sm:w-[66px] ${
-                    isSittingUi
-                      ? 'border-sky-200 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-[0_3px_0_#1e3a8a,0_0_16px_rgba(56,189,248,0.55)]'
-                      : 'border-slate-500/85 bg-slate-950/90 text-white shadow-[0_3px_0_#0f172a] hover:bg-slate-900'
-                  }`}
-                >
-                  <span className="text-sm leading-none">🪑</span>
-                  <span className="mt-0.5">{isSittingUi ? 'Stand' : 'Sit'}</span>
-                </button>
-              ) : null
+                    className={`flex h-12 w-[58px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 px-1.5 text-[10px] leading-none font-black shadow-lg transition-transform active:scale-95 sm:w-[66px] ${
+                      isSitMissionHighlight && !isSittingUi
+                        ? 'animate-pulse border-yellow-200 bg-gradient-to-b from-amber-300 via-yellow-400 to-emerald-400 text-slate-950 shadow-[0_3px_0_#047857,0_0_20px_rgba(250,204,21,0.75)]'
+                        : isSittingUi
+                          ? 'border-sky-200 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-[0_3px_0_#1e3a8a,0_0_16px_rgba(56,189,248,0.55)]'
+                          : 'border-slate-500/85 bg-slate-950/90 text-white shadow-[0_3px_0_#0f172a] hover:bg-slate-900'
+                    }`}
+                  >
+                    <span className="text-sm leading-none">🪑</span>
+                    <span className="mt-0.5">
+                      {isSittingUi ? 'Stand' : isSitMissionHighlight ? 'Sit ★' : 'Sit'}
+                    </span>
+                  </button>
+                );
+              })() : null
             }
             dismountButton={
               state.ridingVehicle ? (
@@ -4178,7 +4207,29 @@ export const WorldViewport = React.forwardRef<WorldViewportHandle, WorldViewport
               {interactTarget.isMissionAction ? (
                 <button
                   type="button"
-                  onClick={() => onInteract(interactTarget)}
+                  onClick={() => {
+                    if (
+                      interactTarget.type === 'world_activity_spot' &&
+                      interactTarget.activityType === 'sit_bench'
+                    ) {
+                      const act = playerActionRef.current;
+                      const p = playerRef.current;
+                      const zone = stateRef.current.currentZone;
+                      const wp = gameToWorld(interactTarget.x, interactTarget.y, zone);
+                      const snap = findNearbySeatSpot(zone, wp.x, wp.z, interactTarget.x, interactTarget.y);
+                      if (snap) {
+                        p.x = snap.gx;
+                        p.y = snap.gy;
+                        p.yaw = snap.yaw;
+                        act.sitSeatOffsetY = snap.seatHeightOffset;
+                      } else {
+                        act.sitSeatOffsetY = 0;
+                      }
+                      act.isSitting = true;
+                      setIsSittingUi(true);
+                    }
+                    onInteract(interactTarget);
+                  }}
                   className="animate-pulse-pop inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border-2 border-yellow-100 bg-gradient-to-br from-amber-300 via-yellow-400 to-emerald-400 px-4 py-2 text-sm font-black tracking-tight text-slate-950 shadow-[0_4px_0_#047857,0_0_24px_rgba(250,204,21,0.72)] transition-transform active:scale-95"
                 >
                   <Sparkles className="h-4 w-4 text-emerald-950" />

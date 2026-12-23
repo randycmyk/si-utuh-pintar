@@ -44,13 +44,20 @@ export const OUTDOOR_SEAT_SPOTS: SeatSnapSpot[] = [
     seatHeightOffset: 0.22,
     label: 'Tepi Dermaga',
   },
-  // Explorer Ridge Highland Camp & Stream Lookout
+  // Explorer Ridge Expedition Campfire Log Benches (around campfire at wx = -46, wz = -284)
   {
-    wx: -22,
-    wz: -292,
-    yaw: Math.PI * 0.15,
-    seatHeightOffset: 0.26,
-    label: 'Perkemahan Explorer',
+    wx: -39.5,
+    wz: -284.5,
+    yaw: -Math.PI / 2,
+    seatHeightOffset: 0.42,
+    label: 'Bangku Api Unggun Kemah',
+  },
+  {
+    wx: -46,
+    wz: -276.8,
+    yaw: Math.PI,
+    seatHeightOffset: 0.42,
+    label: 'Bangku Api Unggun Kemah',
   },
   // Adventurer Tech Plaza Reflecting Pool Ledge
   {
@@ -272,8 +279,8 @@ export function createUpperZoneInteractiveNPCs(): (NPCEntity & { yaw: number })[
     {
       id: 'bot_ranger_kai',
       name: 'Ranger Kai',
-      wx: -22,
-      wz: -282,
+      wx: -33,
+      wz: -287,
       shirtColor: '#16A34A',
       skinColor: '#FDBA74',
       hatColor: '#78350F',

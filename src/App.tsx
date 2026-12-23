@@ -1429,6 +1429,14 @@ export default function App() {
             setDialogOpen(true);
             return;
           }
+        } else if (
+          activeMain &&
+          activeMain.npcId === target.npcId &&
+          activeMain.actionKind === 'world_activity' &&
+          activeMain.activityConfig?.activityType === 'sit_bench'
+        ) {
+          triggerActionMissionRef.current?.(activeMain);
+          return;
         }
 
         const prevCount = curr.npcTalkCounts[target.npcId] ?? 0;
@@ -1767,7 +1775,6 @@ export default function App() {
 
   const handlePlayerEmote = useCallback((emote: 'wave' | 'cheer') => {
     const curr = gameStateRef.current;
-    if (isDailyMainMissionLimitReached(curr.dailyCount, curr.dailyDate)) return;
     const activeMain = getNextActiveMission(curr.completedMissionIds ?? []);
     if (!activeMain || activeMain.actionKind !== 'social_action' || !activeMain.socialConfig) return;
     if (
@@ -1780,7 +1787,6 @@ export default function App() {
 
   const handlePlayerSit = useCallback((_seatLabel: string | null) => {
     const curr = gameStateRef.current;
-    if (isDailyMainMissionLimitReached(curr.dailyCount, curr.dailyDate)) return;
     const activeMain = getNextActiveMission(curr.completedMissionIds ?? []);
     if (
       activeMain &&
@@ -1793,7 +1799,6 @@ export default function App() {
 
   const handleTryShopItem = useCallback((_id: ShopItemId) => {
     const curr = gameStateRef.current;
-    if (isDailyMainMissionLimitReached(curr.dailyCount, curr.dailyDate)) return;
     const activeMain = getNextActiveMission(curr.completedMissionIds ?? []);
     if (
       activeMain &&

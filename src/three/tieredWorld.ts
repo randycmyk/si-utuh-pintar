@@ -759,6 +759,32 @@ export function buildUnifiedTieredWorld(maxAnisotropy: number): UnifiedTieredWor
   campfireFlame.position.set(8, 1.7, 0);
   campGroup.add(campfireFlame);
 
+  // Two rustic wooden campfire log benches right beside the warm campfire (world coords: (-39.5, -284.5) and (-46, -276.8))
+  const benchLogMat = makeStdMat('#92400E', 0.82);
+  const benchSupportMat = makeStdMat('#78350F', 0.88);
+  const addCampfireLogBench = (bx: number, bz: number, rotY: number) => {
+    const bg = new THREE.Group();
+    bg.position.set(bx, 0, bz);
+    bg.rotation.y = rotY;
+    const logMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.58, 0.62, 5.2, 10),
+      benchLogMat,
+    );
+    logMesh.rotation.z = Math.PI / 2;
+    logMesh.position.y = 0.72;
+    logMesh.castShadow = true;
+    const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.75, 8), benchSupportMat);
+    legL.position.set(-1.7, 0.36, 0);
+    const legR = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.75, 8), benchSupportMat);
+    legR.position.set(1.7, 0.36, 0);
+    bg.add(logMesh, legL, legR);
+    campGroup.add(bg);
+  };
+  // East campfire log bench (wx = -39.5, wz = -284.5) facing west toward fire
+  addCampfireLogBench(14.5, -0.5, Math.PI / 2);
+  // South campfire log bench (wx = -46, wz = -276.8) facing north toward fire
+  addCampfireLogBench(8, 7.2, 0);
+
   for (const [cx, cz] of [
     [-2, 10],
     [1.8, 11.4],
